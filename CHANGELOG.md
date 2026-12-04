@@ -2,6 +2,9 @@
 
 ## 1.39.0 (not yet released)
 
+- MAINT: `TOPOBANK_PROCESSING_STEPS` lists the files derived from a measurement,
+  and the JPEG deep zoom images are a step of ce-ui (`ce_ui.steps.DeepZoomStep`);
+  topobank no longer writes thumbnails and deep zoom images unless asked to
 - ENH: An account is created with an ORCID iD and no other way. Registration
   with an email address and a password is closed, and a provider outside
   `SOCIALACCOUNT_SIGNUP_PROVIDERS` cannot create an account either; the page

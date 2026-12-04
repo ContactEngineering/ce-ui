@@ -1,0 +1,42 @@
+"""The files contact.engineering derives from a measurement."""
+
+import pytest
+from django.conf import settings
+from topobank.testing.factories import Topography1DFactory, Topography2DFactory
+
+
+def test_the_steps_are_listed():
+    assert settings.TOPOBANK_PROCESSING_STEPS == [
+        "squeezed",
+        "thumbnail",
+        "ce_ui.steps.DeepZoomStep",
+    ]
+
+
+@pytest.mark.django_db
+def test_a_map_gets_its_thumbnail_and_deep_zoom_images():
+    topo = Topography2DFactory(size_x=1, size_y=1)
+
+    names = set(topo.derived.files.values_list("filename", flat=True))
+    assert {"squeezed.nc", "thumbnail.jpeg", "dzi.json"} <= names
+    assert any(name.startswith("dzi_files/") for name in names)
+    # The JPEG images only
+    assert "pyramid.ozx" not in names
+    # What the measurement page reads
+    assert topo.thumbnail is not None
+    assert topo.squeezed_datafile is not None
+    assert topo.deepzoom.find_file("dzi.json") is not None
+    assert dict(topo.processing_steps.values_list("name", "version")) == {
+        "squeezed": "1",
+        "thumbnail": "1",
+        "deepzoom": "2",
+    }
+
+
+@pytest.mark.django_db
+def test_a_line_scan_has_no_deep_zoom_images():
+    topo = Topography1DFactory()
+
+    assert topo.thumbnail is not None
+    assert topo.deepzoom is None
+    assert "deepzoom" not in topo.processing_steps.values_list("name", flat=True)
