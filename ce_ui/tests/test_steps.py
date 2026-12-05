@@ -26,11 +26,10 @@ def test_a_map_gets_its_thumbnail_and_deep_zoom_images():
     assert topo.thumbnail is not None
     assert topo.squeezed_datafile is not None
     assert topo.deepzoom.find_file("dzi.json") is not None
-    assert dict(topo.processing_steps.values_list("name", "version")) == {
-        "squeezed": "1",
-        "thumbnail": "1",
-        "deepzoom": "2",
-    }
+    versions = dict(topo.processing_steps.values_list("name", "version"))
+    # The squeezed datafile's version follows topobank's step
+    assert set(versions) == {"squeezed", "thumbnail", "deepzoom"}
+    assert (versions["thumbnail"], versions["deepzoom"]) == ("1", "2")
 
 
 @pytest.mark.django_db
