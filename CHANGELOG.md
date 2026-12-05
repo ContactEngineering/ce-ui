@@ -18,6 +18,7 @@ Style for this changelog (keep to it so entries stay uniform):
 v1.39.0 (not yet released)
 --------------------------
 
+- BUILD: Requires Python 3.11 or newer, as topobank does
 - BUG: The notification list no longer fails for users who still had
   notifications from old analysis collections, which are removed on upgrade
 - ENH: Accounts can only be created with an ORCID iD, which cannot be
