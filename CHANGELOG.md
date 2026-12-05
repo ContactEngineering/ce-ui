@@ -18,6 +18,7 @@ Style for this changelog (keep to it so entries stay uniform):
 v1.39.0 (not yet released)
 --------------------------
 
+- BUILD: Requires Python 3.11 or newer, as topobank does
 - BUG: The buttons in the selection, notification and user menus react to clicks
   anywhere on them, and look disabled when they are
 - ENH: Accounts can only be created with an ORCID iD, which cannot be
