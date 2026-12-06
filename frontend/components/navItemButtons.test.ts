@@ -29,7 +29,8 @@ describe("BNavItem", () => {
             // quoted attribute values (e.g. v-if="n > 1")
             const tags = source.match(/<BNavItem\b(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? [];
             return tags
-                .filter(tag => /\sclass="[^"]*\bbtn\b/.test(tag))
+                // Either quote style, with or without whitespace around "="
+                .filter(tag => /\sclass\s*=\s*(?:"[^"]*\bbtn\b|'[^']*\bbtn\b)/.test(tag))
                 .map(tag => `${path.relative(FRONTEND, file)}: ${tag.replace(/\s+/g, " ")}`);
         });
         expect(offenders).toEqual([]);
