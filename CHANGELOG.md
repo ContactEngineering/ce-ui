@@ -18,6 +18,8 @@ Style for this changelog (keep to it so entries stay uniform):
 v1.39.0 (not yet released)
 --------------------------
 
+- BUG: Downloading analysis data as TXT or CSV no longer fails silently in Safari
+- BUILD: Requires Python 3.11 or newer, as topobank does
 - ENH: Accounts can only be created with an ORCID iD, which cannot be
   disconnected later; other sign-up attempts land on a page explaining this
 - ENH: Sign in with Google or with an email address and password, in addition
