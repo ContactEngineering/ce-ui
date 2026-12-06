@@ -15,6 +15,7 @@ import {useToast} from "@/composables/toast";
 import { useActiveTab } from "@/stores/tabs";
 
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
+import { deepZoomFolderUrl } from "@/utils/derived";
 
 import Attachments from "@/components/manager/Attachments.vue";
 import TopographyBadges from "@/components/manager/TopographyBadges.vue";
@@ -109,6 +110,9 @@ async function forceInspect() {
     }
 }
 
+// The folder with the deep zoom images of a map, or null if it has none
+const _deepZoomFolderUrl = computed(() => deepZoomFolderUrl(_topography.value));
+
 const base64Subjects = computed(() => {
     return subjectsToBase64({
         topography: [_topography.value.id]
@@ -161,7 +165,7 @@ const base64Subjects = computed(() => {
                         <!-- Processing succeeded: show the visualization. -->
                         <template v-else>
                             <BAlert variant="warning"
-                                    :show="_topography.deepzoom === null && _topography.size_y !== null">
+                                    :show="_deepZoomFolderUrl === null && _topography.size_y !== null">
                                 <p class="mb-2">
                                     <i class="fa-solid fa-triangle-exclamation me-2"></i>This measurement does not have a zoomable image.
                                 </p>
@@ -171,12 +175,13 @@ const base64Subjects = computed(() => {
                                 </BButton>
                             </BAlert>
                             <LineScanPlot v-if="_topography.size_y === null"
-                                          :topography="_topography">
+                                          :topography="_topography"
+                                          @retry="forceInspect">
                             </LineScanPlot>
                             <DeepZoomImage
-                                v-if="_topography.deepzoom !== null && _topography.size_y !== null"
+                                v-if="_deepZoomFolderUrl !== null && _topography.size_y !== null"
                                 :colorbar="true"
-                                :folder-url="_topography.deepzoom">
+                                :folder-url="_deepZoomFolderUrl">
                             </DeepZoomImage>
                         </template>
                     </BTab>

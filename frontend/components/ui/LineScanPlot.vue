@@ -2,70 +2,98 @@
 
 import axios from "axios";
 import {onBeforeUnmount, onMounted, ref} from "vue";
+import {BAlert, BButton} from "bootstrap-vue-next";
 import {ColumnDataSource, Plotting} from "@bokeh/bokehjs";
 import {NetCDFReader} from 'netcdfjs';
 
 import {applyDefaultBokehStyle} from "@/utils/bokeh";
+import {squeezedDatafileUrl} from "@/utils/derived";
 import {maxAbsolute, rescaleLengthUnit} from "@/utils/units";
+
+import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 
 const props = defineProps({
     topography: Object
 });
 
+// Asks to process the measurement again, e.g. because there is no plot data
+const emit = defineEmits(["retry"]);
+
 const _bokehPlotElement = ref(null);
+
+// "loading", "plotted", or "missing" if there is no plot data (the squeezed
+// datafile is missing, e.g. because its processing step failed, or unreadable)
+const _state = ref("loading");
 
 // Bokeh objects, kept so they can be disposed on unmount
 let _figure = null;
 let _view = null;
 
-onMounted(() => {
-    axios.get(props.topography.squeezed_datafile?.file, {responseType: 'arraybuffer'})
-        .then(response => {
-            const netcdfReader = new NetCDFReader(response.data);
-            const x = netcdfReader.getDataVariable('x');
-            const heights = netcdfReader.getDataVariable('heights');
+let isMounted = false;
 
-            // Position and height are stored in the same unit but routinely
-            // differ by orders of magnitude — a scan micrometres long is often
-            // only nanometres tall — so each axis gets the unit that suits its
-            // own data and reads without an exponent.
-            const positionScale = rescaleLengthUnit(maxAbsolute(x), props.topography.unit);
-            const heightScale = rescaleLengthUnit(maxAbsolute(heights), props.topography.unit);
+onMounted(async () => {
+    isMounted = true;
+    let x, heights;
+    try {
+        const url = await squeezedDatafileUrl(props.topography);
+        if (url == null) {
+            _state.value = "missing";
+            return;
+        }
+        const response = await axios.get(url, {responseType: 'arraybuffer'});
+        const netcdfReader = new NetCDFReader(response.data);
+        x = netcdfReader.getDataVariable('x');
+        heights = netcdfReader.getDataVariable('heights');
+    } catch (error) {
+        _state.value = "missing";
+        return;
+    }
+    if (!isMounted) {
+        return;
+    }
+    _state.value = "plotted";
 
-            const figure = new Plotting.figure({
-                x_axis_label: `Position (${positionScale.unit})`,
-                y_axis_label: `Height (${heightScale.unit})`,
-                output_backend: 'svg',
-                sizing_mode: 'stretch_width'
-            });
+    // Position and height are stored in the same unit but routinely
+    // differ by orders of magnitude — a scan micrometres long is often
+    // only nanometres tall — so each axis gets the unit that suits its
+    // own data and reads without an exponent.
+    const positionScale = rescaleLengthUnit(maxAbsolute(x), props.topography.unit);
+    const heightScale = rescaleLengthUnit(maxAbsolute(heights), props.topography.unit);
 
-            // Apply default settings
-            applyDefaultBokehStyle(figure);
+    const figure = new Plotting.figure({
+        x_axis_label: `Position (${positionScale.unit})`,
+        y_axis_label: `Height (${heightScale.unit})`,
+        output_backend: 'svg',
+        sizing_mode: 'stretch_width'
+    });
 
-            // Construct data source
-            // `Array.from` rather than `map`, so scaling a typed integer array
-            // cannot silently truncate the result back to integers.
-            const plot_source = new ColumnDataSource({
-                data: {
-                    x: Array.from(x, (v: number) => v * positionScale.factor),
-                    heights: Array.from(heights, (v: number) => v * heightScale.factor)
-                }
-            });
+    // Apply default settings
+    applyDefaultBokehStyle(figure);
 
-            // Construct glyphs
-            figure.line({
-                x: {field: 'x'},
-                y: {field: 'heights'},
-                source: plot_source
-            });
+    // Construct data source
+    // `Array.from` rather than `map`, so scaling a typed integer array
+    // cannot silently truncate the result back to integers.
+    const plot_source = new ColumnDataSource({
+        data: {
+            x: Array.from(x, (v: number) => v * positionScale.factor),
+            heights: Array.from(heights, (v: number) => v * heightScale.factor)
+        }
+    });
 
-            // Render to component
-            _figure = figure;
-            _view = Plotting.show(figure, _bokehPlotElement.value);
-        });
+    // Construct glyphs
+    figure.line({
+        x: {field: 'x'},
+        y: {field: 'heights'},
+        source: plot_source
+    });
+
+    // Render to component
+    _figure = figure;
+    _view = Plotting.show(figure, _bokehPlotElement.value);
 });
 
 onBeforeUnmount(() => {
+    isMounted = false;
     /* Dispose the embedded Bokeh view and clear the figure's document so they do not leak. */
     if (_view != null) {
         Promise.resolve(_view).then(view => {
@@ -93,5 +121,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+    <LoadingIndicator v-if="_state === 'loading'"/>
+    <BAlert variant="warning" :show="_state === 'missing'">
+        <p class="mb-2">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i>There is no plot data for this measurement.
+        </p>
+        <BButton variant="secondary"
+                 @click="emit('retry')">
+            Retry
+        </BButton>
+    </BAlert>
     <div ref="_bokehPlotElement"></div>
 </template>
