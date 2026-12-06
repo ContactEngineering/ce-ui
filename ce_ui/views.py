@@ -3,7 +3,7 @@ from html import unescape
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import Http404
 from django.urls import reverse
 from django.views.generic import (DetailView, ListView, RedirectView,
@@ -22,6 +22,12 @@ from topobank_rest_api.analysis.serializers import WorkflowDetailSerializer
 from topobank_rest_api.manager.v1.serializers import (SurfaceSerializer,
                                                       TopographySerializer)
 from topobank_rest_api.manager.v2.serializers import SurfaceV2Serializer
+
+try:
+    # The thumbnails of the measurement summaries lie in their derived folders
+    from topobank_rest_api.manager.derived import prefetch_derived_files
+except ImportError:  # topobank-rest-api reads the deprecated `thumbnail` field
+    prefetch_derived_files = None
 
 from ce_ui import breadcrumb
 from ce_ui.publication_metadata import publication_metadata
@@ -105,6 +111,16 @@ class DatasetDetailView(AppDetailView):
     def get_queryset(self):
         # Everything the v2 serializer touches, so serialization does not
         # degenerate into per-relation queries
+        if prefetch_derived_files is None:
+            thumbnails = ["topography_set__thumbnail"]
+        else:
+            thumbnails = [
+                Prefetch(
+                    "topography_set",
+                    queryset=Topography.objects.select_related("derived"),
+                ),
+                prefetch_derived_files("topography_set__derived"),
+            ]
         qs = Surface.objects.select_related(
             "permissions",
             "created_by",
@@ -112,7 +128,7 @@ class DatasetDetailView(AppDetailView):
             "owned_by",
             "attachments",
         ).prefetch_related(
-            "topography_set__thumbnail",
+            *thumbnails,
             "properties",
             "tags",
             "permissions__user_permissions__user",

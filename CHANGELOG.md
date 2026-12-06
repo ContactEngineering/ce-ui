@@ -18,6 +18,7 @@ Style for this changelog (keep to it so entries stay uniform):
 v1.39.0 (not yet released)
 --------------------------
 
+- BUILD: Requires Python 3.11 or newer, as topobank does
 - ENH: Accounts can only be created with an ORCID iD, which cannot be
   disconnected later; other sign-up attempts land on a page explaining this
 - ENH: Sign in with Google or with an email address and password, in addition
@@ -42,12 +43,16 @@ v1.39.0 (not yet released)
   from the Surface-Topography Challenge study, behind an optional toggle
 - ENH: Individual plot lines can have a fixed color and dash style and can
   hide their point markers, independently of the rest of the plot
+- ENH: A line scan whose plot data is missing shows "no plot data" with a Retry
+  button instead of an empty plot
 - BUG: Fixed a landing page test that failed for two hours a day because of
   a timezone mismatch in the citation date
 - DOC: New guide to how users sign in and how to obtain credentials for each
   identity provider, including the Google consent screen setup
 - MAINT: The user, permission and organization apps were folded into this
   package; existing databases need no migration and custom models still work
+- MAINT: Line scan plots and zoomable images read their files from the folder
+  of files derived from the measurement, where the API provides it
 
 v1.38.0 (04Aug26)
 -----------------
