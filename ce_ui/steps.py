@@ -6,7 +6,7 @@ topobank writes the derived files of a measurement in steps, listed in
 import path. This module holds ours.
 """
 
-from topobank.manager.processing import visualization_topography, write_deepzoom
+from topobank_file_processing.rendering import visualization_topography, write_deepzoom
 
 
 class DeepZoomStep:
