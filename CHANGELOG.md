@@ -49,6 +49,8 @@ v1.39.0 (not yet released)
 - MAINT: The user, permission and organization apps were folded into this
   package; existing databases need no migration and custom models still work
 - MAINT: Works with TopoBank 1.75
+- BUILD: Python 3.10 is no longer supported; the minimum is 3.11, as for TopoBank
+  1.75
 
 v1.38.0 (04Aug26)
 -----------------
