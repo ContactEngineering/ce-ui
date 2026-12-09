@@ -48,6 +48,7 @@ v1.39.0 (not yet released)
   identity provider, including the Google consent screen setup
 - MAINT: The user, permission and organization apps were folded into this
   package; existing databases need no migration and custom models still work
+- MAINT: Works with TopoBank 1.75
 
 v1.38.0 (04Aug26)
 -----------------

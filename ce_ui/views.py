@@ -350,7 +350,7 @@ class AnalysisDetailView(AppDetailView):
 
         workflow = self.object
         # Check if user is allowed to use this function
-        if workflow.name not in get_workflow_names(self.request.user):
+        if workflow.name not in get_workflow_names():
             raise PermissionDenied()
 
         # Decide whether to open extra tabs for surface/topography details
