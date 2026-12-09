@@ -802,6 +802,10 @@ DELETE_EXISTING_FILES = env.bool("TOPOBANK_DELETE_EXISTING_FILES", default=False
 # TOPOBANK SPECIFIC
 # ------------------------------------------------------------------------------
 TOPOBANK_THUMBNAIL_FORMAT = "jpeg"  # File format for thumbnails
+# The files derived from each measurement's data file: the squeezed datafile
+# (analyses, downloads, the line scan plot), the thumbnail, and the JPEG deep
+# zoom images of maps (`ce_ui.steps`)
+TOPOBANK_PROCESSING_STEPS = ["squeezed", "thumbnail", "ce_ui.steps.DeepZoomStep"]
 TOPOBANK_DELETE_DELAY = timedelta(days=7)  # Hold deleted datasets this long
 
 # Memory budget for a single analysis, in bytes. An analysis predicted to need
