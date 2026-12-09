@@ -85,6 +85,23 @@ export function assignElementColors(elements: CategoryElement[],
  * Assign line styles to the elements of the second category, cycling through
  * the available dash patterns.
  */
+/**
+ * SVG `stroke-dasharray` that draws a Bokeh named line dash, so the plot
+ * controls can show a sample of the line style. Bokeh defines the patterns in
+ * screen pixels; an unknown or solid dash gives "none".
+ */
+const DASH_ARRAYS: Record<string, string> = {
+    solid: "none",
+    dashed: "6",
+    dotted: "2 4",
+    dotdash: "2 4 6 4",
+    dashdot: "6 4 2 4",
+};
+
+export function dashArray(dash: string | null | undefined): string {
+    return (dash != null && DASH_ARRAYS[dash]) || "none";
+}
+
 export function assignElementDashes(elements: CategoryElement[],
                                     dashes: readonly string[] = DASHES): void {
     for (const [elementIndex, element] of elements.entries()) {

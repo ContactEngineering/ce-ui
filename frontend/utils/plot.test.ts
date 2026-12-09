@@ -4,6 +4,7 @@ import {
     assignElementColors,
     assignElementDashes,
     buildCategoryElements,
+    dashArray,
     DASHES,
     legendLabel
 } from "@/utils/plot";
@@ -92,6 +93,20 @@ describe("assignElementDashes", () => {
         expect(elements[0].dash).toBe("solid");
         expect(elements[1].dash).toBe("dashed");
         expect(elements[DASHES.length].dash).toBe("solid");
+    });
+});
+
+describe("dashArray", () => {
+    it("has a pattern for every dash that is assigned", () => {
+        for (const dash of DASHES.filter(d => d !== "solid")) {
+            expect(dashArray(dash)).not.toBe("none");
+        }
+    });
+
+    it("draws solid, unknown and missing dashes as a solid line", () => {
+        expect(dashArray("solid")).toBe("none");
+        expect(dashArray("wiggly")).toBe("none");
+        expect(dashArray(null)).toBe("none");
     });
 });
 
