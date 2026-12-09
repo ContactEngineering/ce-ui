@@ -23,9 +23,9 @@ def test_a_map_gets_its_thumbnail_and_deep_zoom_images():
     # The JPEG images only
     assert "pyramid.ozx" not in names
     # What the measurement page reads
-    assert topo.thumbnail is not None
-    assert topo.squeezed_datafile is not None
-    assert topo.deepzoom.find_file("dzi.json") is not None
+    assert topo.thumbnail_file() is not None
+    assert topo.derived_file("squeezed.nc") is not None
+    assert topo.derived_file("dzi.json") is not None
     versions = dict(topo.processing_steps.values_list("name", "version"))
     # The squeezed datafile's version follows topobank's step
     assert set(versions) == {"squeezed", "thumbnail", "deepzoom"}
@@ -36,6 +36,6 @@ def test_a_map_gets_its_thumbnail_and_deep_zoom_images():
 def test_a_line_scan_has_no_deep_zoom_images():
     topo = Topography1DFactory()
 
-    assert topo.thumbnail is not None
-    assert topo.deepzoom is None
+    assert topo.thumbnail_file() is not None
+    assert topo.derived_file("dzi.json") is None
     assert "deepzoom" not in topo.processing_steps.values_list("name", flat=True)
