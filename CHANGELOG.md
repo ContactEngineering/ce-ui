@@ -1,10 +1,14 @@
 # Changelog for plugin *ce-ui*
 
 <!--
-Style for this changelog (keep to it so entries stay uniform):
+Don't edit this file by hand. Each pull request adds its entry as a fragment in
+changelog.d/, and the release turns the fragments into a new version section
+here with towncrier. File names, style and the release steps are in
+changelog.d/README.md.
+
+Style, in short (keep to it so entries stay uniform):
 
 - Newest version first. Heading `vX.Y.Z (DDMonYY)`, underlined with dashes.
-  A version not yet released is headed `vX.Y.Z (not yet released)`.
 - One bullet per user-visible change, at most two lines (about 200
   characters). Say what changed for the user and, if useful, why or by how
   much. Omit internals: no function, class, file or variable names, no
@@ -15,44 +19,7 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
-v1.39.0 (not yet released)
---------------------------
-
-- BUILD: Requires Python 3.11 or newer, as topobank does
-- ENH: Accounts can only be created with an ORCID iD, which cannot be
-  disconnected later; other sign-up attempts land on a page explaining this
-- ENH: Sign in with Google or with an email address and password, in addition
-  to ORCID; the sign-in page offers every provider the deployment configured
-- ENH: Google sign-in connects to an existing account with the same address
-  only if it was confirmed, so an unconfirmed claim cannot capture a sign-in
-- ENH: Users are emailed when a password, email address or connected identity
-  changes, saying where it came from and what to do if it was not them
-- ENH: Account emails (confirmation, password reset) are written and styled
-  for contact.engineering, with a branded HTML part alongside the plain text
-- BUG: Account email subjects no longer start with a placeholder site name
-  ("example.com") on deployments that never edited it
-- ENH: Connecting an identity provider adds the addresses it has verified, so
-  a Google account brings its address and no confirmation email is needed
-- ENH: New connected identities page, linked from the user menu and profile,
-  to list, connect and disconnect the ways of signing in
-- ENH: Warn when an account has no confirmed email address, which leaves it
-  without Google or password sign-in and no way to recover access
-- ENH: Publishing a dataset or collection requires a connected ORCID iD,
-  enforced for API clients too and explained up front on the publish pages
-- ENH: Power spectral density and RMS height cards can overlay reference data
-  from the Surface-Topography Challenge study, behind an optional toggle
-- ENH: Individual plot lines can have a fixed color and dash style and can
-  hide their point markers, independently of the rest of the plot
-- ENH: A line scan whose plot data is missing shows "no plot data" with a Retry
-  button instead of an empty plot
-- BUG: Fixed a landing page test that failed for two hours a day because of
-  a timezone mismatch in the citation date
-- DOC: New guide to how users sign in and how to obtain credentials for each
-  identity provider, including the Google consent screen setup
-- MAINT: The user, permission and organization apps were folded into this
-  package; existing databases need no migration and custom models still work
-- MAINT: Line scan plots and zoomable images read their files from the folder
-  of files derived from the measurement, where the API provides it
+<!-- towncrier release notes start -->
 
 v1.38.0 (04Aug26)
 -----------------
