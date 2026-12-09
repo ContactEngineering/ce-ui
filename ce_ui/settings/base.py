@@ -351,9 +351,32 @@ CELERY_TASK_ROUTES = {
 
 # https://docs.celeryproject.org/en/stable/userguide/configuration.html#worker-cancel-long-running-tasks-on-connection-loss
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
+# Detect a dead broker connection. `CELERY_BROKER_HEARTBEAT` only applies to
+# AMQP; with Redis it does nothing, and a worker whose route to Redis silently
+# disappears (as happens when a Swarm node loses its overlay state) would
+# otherwise wait on the dead socket forever without logging anything. With
+# these options redis-py pings idle connections and gives up on unanswered
+# reads, so the worker raises a connection error and reconnects (or keeps
+# logging that it cannot), and the container health check can replace it.
+# `socket_timeout` must stay well above the worker's BRPOP polling timeout
+# (1 s by default).
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html#broker-transport-options
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": env.int("CELERY_BROKER_SOCKET_CONNECT_TIMEOUT", default=10),
+    "socket_timeout": env.int("CELERY_BROKER_SOCKET_TIMEOUT", default=30),
+    "socket_keepalive": True,
+    "health_check_interval": env.int("CELERY_BROKER_HEALTH_CHECK_INTERVAL", default=30),
+    "retry_on_timeout": True,
+}
 # https://docs.celeryproject.org/en/stable/userguide/configuration.html?highlight=heartbeat#broker-heartbeat
 CELERY_BROKER_HEARTBEAT = 60
+# Same for the result backend connection.
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-settings
 CELERY_REDIS_BACKEND_HEALTH_CHECK_INTERVAL = 30
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = 10
+CELERY_REDIS_SOCKET_TIMEOUT = 30
+CELERY_REDIS_SOCKET_KEEPALIVE = True
+CELERY_REDIS_RETRY_ON_TIMEOUT = True
 
 # django-allauth
 # ------------------------------------------------------------------------------
