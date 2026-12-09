@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
 
 <template>
     <LoadingIndicator v-if="_state === 'loading'"/>
-    <BAlert variant="warning" :show="_state === 'missing'">
+    <BAlert variant="warning" :model-value="_state === 'missing'">
         <p class="mb-2">
             <i class="fa-solid fa-triangle-exclamation me-2"></i>There is no plot data for this measurement.
         </p>

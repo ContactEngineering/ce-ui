@@ -165,7 +165,7 @@ const base64Subjects = computed(() => {
                         <!-- Processing succeeded: show the visualization. -->
                         <template v-else>
                             <BAlert variant="warning"
-                                    :show="_deepZoomFolderUrl === null && _topography.size_y !== null">
+                                    :model-value="_deepZoomFolderUrl === null && _topography.size_y !== null">
                                 <p class="mb-2">
                                     <i class="fa-solid fa-triangle-exclamation me-2"></i>This measurement does not have a zoomable image.
                                 </p>
