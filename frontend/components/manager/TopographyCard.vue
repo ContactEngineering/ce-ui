@@ -7,6 +7,7 @@ import TopographyErrorCard from "@/components/manager/TopographyErrorCard.vue";
 import TopographyPendingCard from "@/components/manager/TopographyPendingCard.vue";
 import TopographyUpdateCard from "@/components/manager/TopographyUpdateCard.vue";
 import TopographyUploadCard from "@/components/manager/TopographyUploadCard.vue";
+import {hasFileToUpload, needsStateCheck} from "@/utils/topographyState";
 
 const props = defineProps({
     disabled: {
@@ -61,16 +62,16 @@ onBeforeUnmount(() => {
     }
 });
 
-const isUploading = computed(() => {
-    return props.topography !== null && props.topography.datafile?.upload_instructions != null;
-});
+// Only while there is a local file to upload; a server response that still
+// carries upload instructions after the upload keeps the card polling
+const isUploading = computed(() => hasFileToUpload(props.topography));
 
 function scheduleStateCheck(topography) {
     if (_currentTimeout != null) {
         clearTimeout(_currentTimeout);
         _currentTimeout = null;
     }
-    if (topography != null && topography.datafile?.upload_instructions == null && ['no', 'pe', 'st'].includes(topography.task_state)) {
+    if (needsStateCheck(topography)) {
         _currentTimeout = setTimeout(checkState, props.pollingInterval);
     }
 }
