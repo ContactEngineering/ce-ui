@@ -26,7 +26,7 @@
     "bootstrap": "^5.3.7",
     "bootstrap-vue-next": "^1.0.0",
     "datatables.net-bs5": "^3.0.0",
-    "datatables.net-vue3": "^3.0.4",
+    "datatables.net-vue3": "^4.0.0",
     "lodash": "^4.17.21",
     "netcdfjs": "^4.0.0",
     "openseadragon": "^6.0.0",
