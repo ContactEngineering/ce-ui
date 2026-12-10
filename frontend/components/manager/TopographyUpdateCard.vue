@@ -23,7 +23,10 @@ import {subjectsToBase64} from "@/utils/api";
 import {
     DATA_HISTORY_CHOICES,
     DATA_HISTORY_NOT_SPECIFIED,
+    dataHistoryDiffersFromDetected,
+    dataHistoryLabel,
     describeDetrend,
+    describeProcessingSteps,
     filterTopographyForPatchRequest
 } from "@/utils/topography";
 import {formatSignificant} from "@/utils/formatting";
@@ -134,6 +137,19 @@ const _instrumentChoices = [
    necessarily the one currently selected. */
 const detrendDescription = computed(() => {
     return describeDetrend(props.topography?.detrend_parameters, props.topography?.unit);
+});
+
+/* How the data was processed, as its data file says: read-only, determined
+   when the file is read. */
+const detectedDataHistoryLabel = computed(() => {
+    return dataHistoryLabel(props.topography?.detected_data_history);
+});
+const dataHistoryDiffersFromFile = computed(() => {
+    return dataHistoryDiffersFromDetected(props.topography?.data_history,
+                                          props.topography?.detected_data_history);
+});
+const processingSteps = computed(() => {
+    return describeProcessingSteps(props.topography?.data_processing_steps);
 });
 
 const _detrendChoices = [
@@ -648,6 +664,30 @@ const sizeYModel = croppedSizeModel('size_y');
                                     v-model="dataHistoryModel"
                                     :disabled="!_editing">
                         </BFormSelect>
+                        <div v-if="detectedDataHistoryLabel != null"
+                             class="form-text mt-0 mb-1">
+                            Detected from data file: {{ detectedDataHistoryLabel }}
+                            <span v-if="dataHistoryDiffersFromFile" class="fst-italic">
+                                (differs from the selection)
+                            </span>
+                            <HelpTooltip
+                                text="What the data file itself records about how its data was processed. It is filled in as the data history unless you choose one; your choice is kept."/>
+                        </div>
+                    </div>
+                    <div v-if="processingSteps.length > 0" class="col-6 mt-1">
+                        <label id="processing-steps-label">Processing steps in data file
+                            <HelpTooltip
+                                text="The processing the data file lists as applied to the data before it was uploaded, by the instrument or in software. TopoBank does not apply these steps itself."/>
+                        </label>
+                        <ol aria-labelledby="processing-steps-label" class="list-unstyled small mb-1">
+                            <li v-for="(step, index) in processingSteps" :key="index">
+                                <span class="fw-semibold">{{ step.name }}</span>
+                                <span v-if="step.appliedBy != null" class="text-muted">
+                                    {{ step.appliedBy }}</span>
+                                <span v-if="step.parameters != null" class="text-muted">
+                                    ({{ step.parameters }})</span>
+                            </li>
+                        </ol>
                     </div>
                 </div>
             </div>

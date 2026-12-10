@@ -3,9 +3,15 @@ import {describe, expect, it} from "vitest";
 import {
     DATA_HISTORY_CHOICES,
     DATA_HISTORY_NOT_SPECIFIED,
+    dataHistoryDiffersFromDetected,
+    dataHistoryLabel,
+    describeAppliedBy,
     describeDetrend,
+    describeProcessingParameters,
+    describeProcessingSteps,
     emptyTopography,
-    filterTopographyForPatchRequest
+    filterTopographyForPatchRequest,
+    MAX_PARAMETERS_LENGTH
 } from "@/utils/topography";
 
 describe("emptyTopography", () => {
@@ -125,5 +131,99 @@ describe("data history", () => {
     it("is left unchanged when null, e.g. in batch editing", () => {
         expect(filterTopographyForPatchRequest({...emptyTopography(), data_history: null}))
             .toEqual({tags: []});
+    });
+});
+
+describe("detected data history", () => {
+    it("is labeled as the choices are", () => {
+        expect(dataHistoryLabel("instrument-processed"))
+            .toBe("Automatically post-processed by my instrument");
+        expect(dataHistoryLabel("raw")).toBe("Raw measurement");
+    });
+
+    it("has no label where it is unknown", () => {
+        expect(dataHistoryLabel(null)).toBeNull();
+        expect(dataHistoryLabel(undefined)).toBeNull();
+        expect(dataHistoryLabel(DATA_HISTORY_NOT_SPECIFIED)).toBeNull();
+        expect(dataHistoryLabel("cooked")).toBeNull();
+    });
+
+    it("differs from a different choice of the user", () => {
+        expect(dataHistoryDiffersFromDetected("raw", "manually-processed")).toBe(true);
+        expect(dataHistoryDiffersFromDetected("raw", "raw")).toBe(false);
+    });
+
+    it("does not differ where either is unknown", () => {
+        expect(dataHistoryDiffersFromDetected(null, "raw")).toBe(false);
+        expect(dataHistoryDiffersFromDetected(DATA_HISTORY_NOT_SPECIFIED, "raw")).toBe(false);
+        expect(dataHistoryDiffersFromDetected("raw", null)).toBe(false);
+    });
+
+    it("is not sent, nor are the steps", () => {
+        const topography = {
+            ...emptyTopography(),
+            data_history: "raw",
+            detected_data_history: "raw",
+            data_processing_steps: [{name: "plane fit"}]
+        };
+        expect(emptyTopography()).toHaveProperty("detected_data_history", null);
+        expect(emptyTopography()).toHaveProperty("data_processing_steps", null);
+        expect(filterTopographyForPatchRequest(topography))
+            .toEqual({data_history: "raw", tags: []});
+    });
+});
+
+describe("processing steps", () => {
+    it("tell who applied them", () => {
+        expect(describeAppliedBy({name: "x", applied_by: "instrument"})).toBe("by the instrument");
+        expect(describeAppliedBy({name: "x", applied_by: "instrument", software: "NanoScope"}))
+            .toBe("by the instrument (NanoScope)");
+        expect(describeAppliedBy({name: "x", applied_by: "software", software: "Gwyddion"}))
+            .toBe("in Gwyddion");
+        expect(describeAppliedBy({name: "x", applied_by: "software"})).toBe("in software");
+        expect(describeAppliedBy({name: "x", software: "Gwyddion"})).toBe("in Gwyddion");
+        expect(describeAppliedBy({name: "x"})).toBeNull();
+    });
+
+    it("describe their parameters compactly", () => {
+        expect(describeProcessingParameters({order: 1, cutoff_wavelength: 0.0000025, robust: true}))
+            .toBe("order 1, cutoff wavelength 2.5×10⁻⁶, robust yes");
+        expect(describeProcessingParameters({direction: "x", size: [3, 3], window: {kind: "hann"}}))
+            .toBe("direction x, size [3, 3], window {kind hann}");
+        expect(describeProcessingParameters({scale: 1.23456, missing: null}))
+            .toBe("scale 1.23, missing –");
+    });
+
+    it("have no description of parameters where there are none", () => {
+        expect(describeProcessingParameters(null)).toBeNull();
+        expect(describeProcessingParameters({})).toBeNull();
+        expect(describeProcessingParameters([1, 2])).toBeNull();
+        expect(describeProcessingParameters("order 1")).toBeNull();
+    });
+
+    it("cut long parameters", () => {
+        const parameters = Object.fromEntries(
+            Array.from({length: 40}, (_, i) => [`parameter${i}`, i]));
+        const text = describeProcessingParameters(parameters)!;
+        expect(text.length).toBe(MAX_PARAMETERS_LENGTH);
+        expect(text.endsWith("…")).toBe(true);
+    });
+
+    it("are described in order, leaving out what is no step", () => {
+        expect(describeProcessingSteps([
+            {name: "plane fit", applied_by: "software", software: "Gwyddion", parameters: {order: 1}},
+            null,
+            {applied_by: "instrument"},
+            {name: "line leveling", applied_by: "instrument"}
+        ])).toEqual([
+            {name: "plane fit", appliedBy: "in Gwyddion", parameters: "order 1"},
+            {name: "line leveling", appliedBy: "by the instrument", parameters: null}
+        ]);
+    });
+
+    it("are none where the file says nothing", () => {
+        expect(describeProcessingSteps(null)).toEqual([]);
+        expect(describeProcessingSteps(undefined)).toEqual([]);
+        expect(describeProcessingSteps("plane fit")).toEqual([]);
     });
 });
