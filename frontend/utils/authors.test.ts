@@ -1,9 +1,12 @@
 import {describe, expect, it} from "vitest";
 
 import {
+    authorsFromJson,
+    authorsToJson,
     emptyAffiliation,
     emptyAuthor,
     formatAuthorList,
+    isPristineAuthorList,
     isValidOrcidId,
     isValidRorId,
     validateAuthors
@@ -78,5 +81,109 @@ describe("formatAuthorList", () => {
     it("joins authors with commas", () => {
         expect(formatAuthorList([author("Ada", "Lovelace"), author("Charles", "Babbage")]))
             .toBe("Ada Lovelace, Charles Babbage");
+    });
+});
+
+describe("authorsFromJson", () => {
+    it("maps the stored authors of a publication to wizard authors", () => {
+        const authors = authorsFromJson([
+            {
+                first_name: "Hermione",
+                last_name: "Granger",
+                orcid_id: "9999-9999-9999-999X",
+                affiliations: [{name: "Hogwarts", ror_id: null}]
+            },
+            {
+                first_name: "Harry",
+                last_name: "Potter",
+                orcid_id: null,
+                affiliations: [{name: "University of Freiburg", ror_id: "0245cg223"}]
+            }
+        ]);
+
+        expect(authors).toEqual([
+            {
+                person: {
+                    firstName: "Hermione", firstNameValid: null,
+                    lastName: "Granger", lastNameValid: null,
+                    orcidId: "9999-9999-9999-999X", orcidIdValid: null
+                },
+                affiliations: [{name: "Hogwarts", nameValid: null, rorId: "", rorIdValid: null}]
+            },
+            {
+                person: {
+                    firstName: "Harry", firstNameValid: null,
+                    lastName: "Potter", lastNameValid: null,
+                    orcidId: "", orcidIdValid: null
+                },
+                affiliations: [{
+                    name: "University of Freiburg", nameValid: null,
+                    rorId: "0245cg223", rorIdValid: null
+                }]
+            }
+        ]);
+    });
+
+    it("tolerates missing optional fields and missing input", () => {
+        expect(authorsFromJson([{first_name: "A", last_name: "B"}])).toEqual([
+            {...author("A", "B"), affiliations: []}
+        ]);
+        expect(authorsFromJson(null)).toEqual([]);
+        expect(authorsFromJson(undefined)).toEqual([]);
+    });
+
+    it("round-trips through authorsToJson", () => {
+        const json = [
+            {
+                first_name: "Harry",
+                last_name: "Potter",
+                orcid_id: "9999-9999-9999-9999",
+                affiliations: [
+                    {name: "University of Freiburg", ror_id: "0245cg223"},
+                    {name: "Hogwarts", ror_id: ""}
+                ]
+            }
+        ];
+        expect(authorsToJson(authorsFromJson(json))).toEqual(json);
+    });
+
+    it("prefills authors that pass validation", () => {
+        const authors = authorsFromJson([
+            {first_name: "A", last_name: "B", orcid_id: null,
+             affiliations: [{name: "Hogwarts", ror_id: null}]}
+        ]);
+        expect(validateAuthors(authors)).toBe(true);
+    });
+});
+
+describe("authorsToJson", () => {
+    it("maps wizard authors to the structure the publish endpoint expects", () => {
+        const a = author("Jane", "Doe", "0000-0002-1825-0097");
+        a.affiliations.push({...emptyAffiliation(), name: "Uni", rorId: "0245cg223"});
+        expect(authorsToJson([a, author("John", "Roe")])).toEqual([
+            {
+                first_name: "Jane",
+                last_name: "Doe",
+                orcid_id: "0000-0002-1825-0097",
+                affiliations: [{name: "Uni", ror_id: "0245cg223"}]
+            },
+            {first_name: "John", last_name: "Roe", orcid_id: "", affiliations: []}
+        ]);
+    });
+});
+
+describe("isPristineAuthorList", () => {
+    it("is true for the list the wizard starts with", () => {
+        expect(isPristineAuthorList([emptyAuthor()])).toBe(true);
+    });
+
+    it("is false once anything was entered", () => {
+        expect(isPristineAuthorList([author("Jane", "")])).toBe(false);
+        expect(isPristineAuthorList([author("", "", "0000-0002-1825-0097")])).toBe(false);
+        const withAffiliation = emptyAuthor();
+        withAffiliation.affiliations.push(emptyAffiliation());
+        expect(isPristineAuthorList([withAffiliation])).toBe(false);
+        expect(isPristineAuthorList([emptyAuthor(), emptyAuthor()])).toBe(false);
+        expect(isPristineAuthorList([])).toBe(false);
     });
 });

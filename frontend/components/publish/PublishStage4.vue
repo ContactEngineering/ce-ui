@@ -1,12 +1,22 @@
 <script setup lang="ts">
 
-import { ref } from 'vue';
-import { BFormCheckbox, BButton, BSpinner } from 'bootstrap-vue-next';
+import { type PropType, ref } from 'vue';
+import { BFormCheckbox, BButton, BSpinner, BFormTextarea } from 'bootstrap-vue-next';
 
 const props = defineProps({
     stage: Number,
-    pending_request: Boolean
+    pending_request: Boolean,
+    // Number of the latest published version of this dataset, if any
+    previousVersion: {
+        type: Number as PropType<number | null>,
+        default: null
+    }
 });
+
+// Upper limit of the description of the changes, as enforced by the backend
+const MAX_LEN_VERSION_NOTES = 2000;
+
+const versionNotes = ref('');
 
 const emit = defineEmits(['back', 'publish']);
 
@@ -19,7 +29,7 @@ function checkAndPublish() {
     valid1.value = check1.value;
     valid2.value = check2.value;
     if (check1.value && check2.value) {
-        emit('publish');
+        emit('publish', props.previousVersion != null ? versionNotes.value.trim() : '');
     }
 }
 
@@ -59,6 +69,23 @@ function checkAndPublish() {
                     <h6 class="fw-bold mb-1">Irrevocable License</h6>
                     <p class="small text-muted mb-0">Your chosen open license is permanent. An immutable snapshot copy of your data will be created.</p>
                 </div>
+            </div>
+        </div>
+
+        <div v-if="props.previousVersion != null" class="mb-4">
+            <label for="version-notes" class="form-label fw-semibold">
+                What changed in this version?
+                <span class="fw-normal text-muted">(optional)</span>
+            </label>
+            <BFormTextarea id="version-notes" v-model="versionNotes" rows="4"
+                           :maxlength="MAX_LEN_VERSION_NOTES"
+                           placeholder="e.g. Added two measurements and corrected the instrument metadata." />
+            <div class="d-flex justify-content-between small text-muted mt-1">
+                <span>
+                    This becomes version {{ props.previousVersion + 1 }}. The description is stored
+                    with it and included in its DOI record.
+                </span>
+                <span class="ms-3 text-nowrap">{{ versionNotes.length }} / {{ MAX_LEN_VERSION_NOTES }}</span>
             </div>
         </div>
 
