@@ -24,6 +24,12 @@ const props = defineProps({
     limitsToFunctionKwargs: Object,
 });
 
+// Contact modulus E*; optional, the calculation itself is carried out in units
+// of E*, but knowing it lets the card show physical units
+const _enableElasticModulus = ref(kwargs.value?.elastic_modulus != null);
+const _elasticModulus = ref(kwargs.value?.elastic_modulus ?? null);
+const _elasticModulusUnit = ref(kwargs.value?.elastic_modulus_unit ?? "GPa");
+const _elasticModulusUnitOptions = ["GPa", "MPa", "kPa", "Pa"];
 const _enableHardness = ref(kwargs.value === undefined ? false : kwargs.value.hardness !== null);
 const _hardness = ref(kwargs.value === undefined ? null : kwargs.value.hardness);
 const _maxNbIter = ref(kwargs.value === undefined ? 100 : kwargs.value.maxiter);
@@ -46,6 +52,15 @@ function validateParameters(event) {
     if (_enableHardness.value) {
         if (_hardness.value < 0) {
             _hardness.value = 0;
+            _recalculateWarning.value = true;
+        }
+    }
+
+    if (_enableElasticModulus.value) {
+        const value = parseFloat(_elasticModulus.value);
+        if (!(value > 0)) {
+            // Contact modulus must be positive; switch it off rather than guess
+            _enableElasticModulus.value = false;
             _recalculateWarning.value = true;
         }
     }
@@ -99,6 +114,10 @@ function validateParameters(event) {
         nsteps: _pressureSelection.value === "automatic" ? parseInt(_nbSteps.value) : null,
         pressures: _pressureSelection.value !== "automatic" ? _pressures.value : null,
         maxiter: parseInt(_maxNbIter.value),
+        elastic_modulus: _enableElasticModulus.value ? parseFloat(_elasticModulus.value) : null,
+        // Without E* the unit is meaningless; keep the default so that the
+        // parameters match existing calculations
+        elastic_modulus_unit: _enableElasticModulus.value ? _elasticModulusUnit.value : "GPa",
     }
 
     emit('updateKwargs', kwargs.value);
@@ -146,6 +165,34 @@ function pressureValidator(str) {
                         The latter option corresponds to mapping the surface topography
                         on a
                         flat punch.
+                    </small>
+                </div>
+            </div>
+
+            <!-- Contact modulus input -->
+            <BInputGroup prepend="Contact modulus E*">
+                <BInputGroupText>
+                    <BFormCheckbox v-model="_enableElasticModulus"></BFormCheckbox>
+                </BInputGroupText>
+                <BFormInput type="number"
+                            min="0"
+                            v-model="_elasticModulus"
+                            :disabled="!_enableElasticModulus">
+                </BFormInput>
+                <BFormSelect v-model="_elasticModulusUnit"
+                             :options="_elasticModulusUnitOptions"
+                             :disabled="!_enableElasticModulus"
+                             style="max-width: 8em">
+                </BFormSelect>
+            </BInputGroup>
+            <div class="row mb-3">
+                <div class="col-12">
+                    <small>
+                        The calculation is carried out in units of the contact
+                        modulus E*. If you enter its value, results are shown in
+                        physical (SI) units by default; for free boundaries, the
+                        load is then reported as the total force. Hardness and
+                        pressures below are still given in units of E*.
                     </small>
                 </div>
             </div>

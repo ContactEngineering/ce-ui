@@ -11,6 +11,18 @@ import { useActiveTab } from "@/stores/tabs";
 
 import { subjectsToBase64 } from "@/utils/api";
 import {
+    canShowDimensional,
+    CONTACT_AREA_QUANTITY,
+    contactModulusFromKwargs,
+    effectiveUnitMode,
+    gapQuantity,
+    loadIsForce,
+    loadQuantity,
+    pressureDistributionAxes,
+    scaleDistributionDensity,
+    scaleDistributionValues
+} from "@/utils/contactUnits";
+import {
     buildColumnsCsvRows,
     describeRequestError,
     toCsvText,
@@ -67,6 +79,9 @@ const _limitsToFunctionKwargs = ref(null);
 const _outputBackend = ref("svg");
 const _selection = ref(null);
 const _isLoading = ref(false);
+// Units the user picked with the toggle on the card; null until they do, in
+// which case the card shows physical units if E* is known
+const _requestedUnitMode = ref(null);
 
 // GUI logic
 const _nbPendingAjaxRequests = ref(0);
@@ -154,45 +169,77 @@ function onSelected(obj, data) {
     });
 }
 
+/* Analyses whose results are plotted, i.e. those behind the data sources */
+const plottedAnalyses = computed(() => {
+    if (_dataSources.value == null || _analyses.value == null) {
+        return [];
+    }
+    return _dataSources.value
+        .map(dataSource => _analysesById[parseInt(dataSource.sourceName.split("-")[1])])
+        .filter(analysis => analysis != null);
+});
+
+/* Physical units can only be shown if every plotted calculation knows E* */
+const dimensionalAvailable = computed(() => canShowDimensional(plottedAnalyses.value));
+
+const unitMode = computed(() => effectiveUnitMode(dimensionalAvailable.value, _requestedUnitMode.value));
+
+/* Quantities of the summary plots and the CSV download, in the displayed units */
+const summaryQuantities = computed(() => {
+    return {
+        load: loadQuantity(unitMode.value, loadIsForce(unitMode.value, plottedAnalyses.value)),
+        area: CONTACT_AREA_QUANTITY,
+        gap: gapQuantity(unitMode.value)
+    };
+});
+
 const contactMechanicsPlots = computed(() => {
+    const {load, area, gap} = summaryQuantities.value;
     return [{
         title: "Contact area vs load",
-        xData: data => data.mean_pressures,
-        yData: data => data.total_contact_areas,
+        xData: load.values,
+        yData: area.values,
         auxiliaryDataColumns: {
             dataPath: "data_paths"
         },
         alphaData: data => data.converged.map(value => value ? 1.0 : 0.3),
-        xAxisLabel: "$$p/E^*$$",
-        yAxisLabel: "$$A/A_0$$",
+        xAxisLabel: load.axisLabel,
+        yAxisLabel: area.axisLabel,
         xAxisType: "log",
         yAxisType: "log"
     }, {
         title: "Load vs displacement",
-        xData: data => data.mean_gaps,
-        yData: data => data.mean_pressures,
+        xData: gap.values,
+        yData: load.values,
         auxiliaryDataColumns: {
             dataPath: "data_paths"
         },
         alphaData: data => data.converged.map(value => value ? 1.0 : 0.3),
-        xAxisLabel: "$$u/h_\\text{rms}$$",
-        yAxisLabel: "$$p/E^*$$",
+        xAxisLabel: gap.axisLabel,
+        yAxisLabel: load.axisLabel,
         xAxisType: "linear",
         yAxisType: "log"
     }];
 });
+
+/* BokehPlot builds its figures once, so it is recreated when the axes change */
+const contactMechanicsPlotKey = computed(() => `${unitMode.value}-${summaryQuantities.value.load.key}`);
 
 const contactMechanicsCategories = computed(() => {
     return [{ key: "subjectName", title: "Measurements" }];
 });
 
 const pressureDistributionPlot = computed(() => {
+    // The distribution is stored in units of E* or, if E* was given, in the
+    // unit of E* (see `pressureUnit`)
+    const analysis = _analysesById[_selection.value?.analysisId];
+    const axes = pressureDistributionAxes(unitMode.value, contactModulusFromKwargs(analysis?.kwargs));
     return [{
         title: "Pressure",
-        xData: data => data.pressure,
-        yData: data => data.pressureProbabilityDensity,
-        xAxisLabel: "$$p\\text{ (}E^*\\text{)}$$",
-        yAxisLabel: "$$P(p)\\text{ (}E^{*-1}\\text{)}$$"
+        xData: data => scaleDistributionValues(data.pressure, axes.factor(data.pressureUnit)),
+        yData: data => scaleDistributionDensity(data.pressureProbabilityDensity, axes.factor(data.pressureUnit)),
+        xAxisLabel: axes.xAxisLabel,
+        yAxisLabel: axes.yAxisLabel
     }];
 });
 
@@ -235,15 +282,24 @@ const hasData = computed(() => {
     return _dataSources.value != null && _dataSources.value.length > 0;
 });
 
-/* Columns of the summary data, i.e. of what the two plots of this card show. These are the keys of the result of a
-   contact mechanics calculation, one entry per calculation step. */
-const SUMMARY_COLUMNS = [
-    { key: "mean_pressures", title: "Normalized pressure p/E*" },
-    { key: "total_contact_areas", title: "Fractional contact area A/A0" },
-    { key: "mean_gaps", title: "Normalized mean gap u/h_rms" },
+/* Columns of the summary data, i.e. of what the two plots of this card show, in the displayed units; one entry per
+   calculation step. */
+const PASSTHROUGH_COLUMNS = [
     { key: "converged", title: "Converged" },
     { key: "data_paths", title: "Directory of the detailed results" }
 ];
+
+function summaryColumns() {
+    return [...Object.values(summaryQuantities.value), ...PASSTHROUGH_COLUMNS].map(({key, title}) => ({key, title}));
+}
+
+/* The columns of one result.json, converted to the displayed units */
+function summaryData(data) {
+    return {
+        ...Object.fromEntries(Object.values(summaryQuantities.value).map(q => [q.key, q.values(data)])),
+        ...Object.fromEntries(PASSTHROUGH_COLUMNS.map(({key}) => [key, data[key]]))
+    };
+}
 
 /* Download the summary data of the plots as a CSV file. This is the data the card has already fetched from the object
    store, so no server-side conversion is involved. The maps of the individual calculation steps are much larger and are
@@ -259,11 +315,11 @@ async function downloadCsv() {
         const responses = await Promise.all(dataSources.map(dataSource => axios.get(dataSource.url)));
         const groups = dataSources.map((dataSource, index) => ({
             label: dataSource.subjectName,
-            data: responses[index].data
+            data: summaryData(responses[index].data)
         }));
         triggerBrowserDownload(
             "contact-mechanics.csv",
-            toCsvText(buildColumnsCsvRows(groups, SUMMARY_COLUMNS, "Measurement")),
+            toCsvText(buildColumnsCsvRows(groups, summaryColumns(), "Measurement")),
             "text/csv;charset=utf-8");
     } catch (error) {
         toast.create({
@@ -327,7 +383,30 @@ function downloadZip() {
         </template>
         <div class="row">
             <div :class="{ 'col-6': enlarged, 'col-12': !enlarged }">
+                <!-- Physical units need E*, so the choice is only offered if it is known -->
+                <div v-if="hasData && dimensionalAvailable"
+                     class="btn-group btn-group-sm mb-2"
+                     role="group"
+                     aria-label="Units of the plots">
+                    <button :class="unitMode === 'dimensional' ? 'btn-primary' : 'btn-outline-primary'"
+                            :aria-pressed="unitMode === 'dimensional'"
+                            class="btn"
+                            title="Pressures, forces and lengths in SI units"
+                            type="button"
+                            @click="_requestedUnitMode = 'dimensional'">
+                        Dimensional (SI)
+                    </button>
+                    <button :class="unitMode === 'nondimensional' ? 'btn-primary' : 'btn-outline-primary'"
+                            :aria-pressed="unitMode === 'nondimensional'"
+                            class="btn"
+                            title="Pressures in units of E*, gaps in units of the rms height"
+                            type="button"
+                            @click="_requestedUnitMode = 'nondimensional'">
+                        Nondimensional
+                    </button>
+                </div>
                 <BokehPlot
+                    :key="contactMechanicsPlotKey"
                     ref="_plot"
                     :categories="contactMechanicsCategories"
                     :data-sources="_dataSources"
@@ -372,6 +451,7 @@ function downloadZip() {
                     </BTab>
                     <BTab id="contact-pressure-distribution" title="Pressure distribution">
                         <BokehPlot v-if="_selection != null"
+                                   :key="unitMode"
                                    :data-sources="distributionDataSources"
                                    :options-widgets='["layout", "lineWidth", "symbolSize"]'
                                    :output-backend="_outputBackend"
