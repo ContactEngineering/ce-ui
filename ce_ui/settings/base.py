@@ -351,9 +351,47 @@ CELERY_TASK_ROUTES = {
 
 # https://docs.celeryproject.org/en/stable/userguide/configuration.html#worker-cancel-long-running-tasks-on-connection-loss
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
+# Detect a dead broker connection. `CELERY_BROKER_HEARTBEAT` only applies to
+# AMQP; with Redis it does nothing, and a worker whose route to Redis silently
+# disappears (as happens when a Swarm node loses its overlay state) would
+# otherwise wait on the dead socket forever without logging anything.
+#
+# What bounds the wait is kombu (>= 5.7, required in pyproject.toml), not
+# redis-py: the worker waits for its BRPOP reply in the event loop, where no
+# socket timeout applies, and redis-py's health checks only run before a
+# command. Every `health_check_interval` seconds kombu drops a BRPOP
+# connection whose reply is overdue by `brpop_timeout + health_check_interval`
+# and reconnects, logging "Redis BRPOP got no reply ...", so a black-holed
+# worker notices within `brpop_timeout + 2 * health_check_interval` seconds
+# (61 s here; 55-57 s measured). `socket_timeout` bounds the synchronous
+# commands (publishing, acknowledging), which would otherwise block the event
+# loop and with it that check; it must stay well above the worker's BRPOP
+# polling timeout (1 s by default). Keepalive only keeps idle connections
+# through NAT and firewalls; with the operating system's timings it detects
+# nothing within hours.
+#
+# The worker must run with `--without-heartbeat`. Celery publishes its worker
+# heartbeat with unlimited retries, so on a dead route the event loop stays
+# inside that publish, silently, until the route comes back, and kombu's check
+# never runs (measured: no detection within 200 s). Celery has no setting to
+# bound those retries.
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html#broker-transport-options
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": env.int("CELERY_BROKER_SOCKET_CONNECT_TIMEOUT", default=10),
+    "socket_timeout": env.int("CELERY_BROKER_SOCKET_TIMEOUT", default=30),
+    "socket_keepalive": True,
+    "health_check_interval": env.int("CELERY_BROKER_HEALTH_CHECK_INTERVAL", default=30),
+    "retry_on_timeout": True,
+}
 # https://docs.celeryproject.org/en/stable/userguide/configuration.html?highlight=heartbeat#broker-heartbeat
 CELERY_BROKER_HEARTBEAT = 60
+# Same for the result backend connection.
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-settings
 CELERY_REDIS_BACKEND_HEALTH_CHECK_INTERVAL = 30
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = 10
+CELERY_REDIS_SOCKET_TIMEOUT = 30
+CELERY_REDIS_SOCKET_KEEPALIVE = True
+CELERY_REDIS_RETRY_ON_TIMEOUT = True
 
 # django-allauth
 # ------------------------------------------------------------------------------

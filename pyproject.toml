@@ -37,6 +37,9 @@ dependencies = [
     'django-notifications-hq',
     'django-termsandconditions>=2.0.8',
     'celery[redis]',
+    # 5.7 drops a BRPOP connection whose reply is overdue, which is what
+    # detects a dead broker route (see CELERY_BROKER_TRANSPORT_OPTIONS)
+    'kombu>=5.7.0',
     'boto3',
     'argon2-cffi',
     'servestatic',
