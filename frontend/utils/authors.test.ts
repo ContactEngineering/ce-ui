@@ -1,8 +1,10 @@
 import {describe, expect, it} from "vitest";
+import {isProxy, ref} from "vue";
 
 import {
     authorsFromJson,
     authorsToJson,
+    copyAuthors,
     emptyAffiliation,
     emptyAuthor,
     formatAuthorList,
@@ -185,5 +187,33 @@ describe("isPristineAuthorList", () => {
         expect(isPristineAuthorList([withAffiliation])).toBe(false);
         expect(isPristineAuthorList([emptyAuthor(), emptyAuthor()])).toBe(false);
         expect(isPristineAuthorList([])).toBe(false);
+    });
+});
+
+describe("copyAuthors", () => {
+    it("copies a list held by Vue, which structuredClone cannot", () => {
+        const held = ref(authorsFromJson([
+            {first_name: "Ada", last_name: "Lovelace", affiliations: [{name: "Analytical Engines"}]}
+        ]));
+        expect(() => structuredClone(held.value)).toThrow();
+        const copy = copyAuthors(held.value);
+        expect(copy).toEqual(held.value);
+        expect(isProxy(copy)).toBe(false);
+        expect(isProxy(copy[0].person)).toBe(false);
+        expect(isProxy(copy[0].affiliations[0])).toBe(false);
+    });
+
+    it("shares no object with the list it copies", () => {
+        const authors = authorsFromJson([
+            {first_name: "Ada", last_name: "Lovelace", affiliations: [{name: "Analytical Engines"}]}
+        ]);
+        const copy = copyAuthors(authors);
+        copy[0].person.firstName = "Augusta";
+        copy[0].affiliations[0].name = "Babbage & Co";
+        copy[0].affiliations.push(emptyAffiliation());
+        expect(authors[0].person.firstName).toBe("Ada");
+        expect(authors[0].affiliations).toEqual([
+            {...emptyAffiliation(), name: "Analytical Engines"}
+        ]);
     });
 });

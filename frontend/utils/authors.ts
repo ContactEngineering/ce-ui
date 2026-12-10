@@ -149,6 +149,17 @@ export function authorsFromJson(authors: AuthorJson[] | null | undefined): Autho
 }
 
 /**
+ * A copy of `authors` that shares no object with them, made of plain objects.
+ * `structuredClone` cannot copy a list held by Vue, which is a reactive proxy.
+ */
+export function copyAuthors(authors: Author[]): Author[] {
+    return authors.map(({person, affiliations}) => ({
+        person: {...person},
+        affiliations: affiliations.map(affiliation => ({...affiliation}))
+    }));
+}
+
+/**
  * Whether an author list is still as the wizard starts it: a single author
  * with nothing filled in. Prefilled authors only replace such a list, so that
  * nothing the user has typed is overwritten.

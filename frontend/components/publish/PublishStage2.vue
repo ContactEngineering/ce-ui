@@ -7,6 +7,7 @@ import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 
 import {
     type Author,
+    copyAuthors,
     emptyAffiliation,
     emptyAuthor,
     formatAuthorList,
@@ -42,7 +43,7 @@ const prefilled = ref(false);
 // touched yet.
 watch(() => props.initialAuthors, (initialAuthors) => {
     if (initialAuthors.length > 0 && isPristineAuthorList(authors.value)) {
-        authors.value = structuredClone(initialAuthors);
+        authors.value = copyAuthors(initialAuthors);
         prefilled.value = true;
     }
 }, { immediate: true });
