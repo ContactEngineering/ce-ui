@@ -114,10 +114,11 @@ export interface ContactResult {
     elastic_modulus_unit?: string | null;
     rms_height?: number | null;
     scan_area?: number | null;
-    mean_pressures?: number[];
-    mean_forces?: number[];
-    mean_gaps?: number[];
-    total_contact_areas?: number[];
+    // JSON has no NaN: a value that is not finite is stored as null
+    mean_pressures?: (number | null)[];
+    mean_forces?: (number | null)[];
+    mean_gaps?: (number | null)[];
+    total_contact_areas?: (number | null)[];
 
     [key: string]: unknown;
 }
@@ -130,13 +131,16 @@ export interface SummaryQuantity {
     title: string;
     /** Axis label (Bokeh LaTeX). */
     axisLabel: string;
-    /** Values of one result in the displayed unit. */
-    values: (data: ContactResult) => number[];
+    /** Values of one result in the displayed unit; missing ones are null or NaN. */
+    values: (data: ContactResult) => (number | null)[];
 }
 
-/** Scale `values`, or turn them into NaN if no factor is available. */
-function scaled(values: number[] | undefined, factor: number | null): number[] {
-    return (values ?? []).map(value => factor == null ? NaN : factor * value);
+/**
+ * Scale `values`, or turn them into NaN if no factor is available. A missing
+ * value (null) becomes NaN too, and not zero, as `factor * null` would.
+ */
+function scaled(values: (number | null)[] | undefined, factor: number | null): number[] {
+    return (values ?? []).map(value => factor == null || value == null ? NaN : factor * value);
 }
 
 /** E* of a result in pascal. */
@@ -148,12 +152,12 @@ function resultModulusInPa(data: ContactResult): number | null {
 }
 
 /** Total force of a result in units of E*·unit². */
-function forcesInModulusUnits(data: ContactResult): number[] | undefined {
+function forcesInModulusUnits(data: ContactResult): (number | null)[] | undefined {
     if (data.mean_forces != null) {
         return data.mean_forces;
     }
     const scanArea = data.scan_area;
-    return scanArea == null ? undefined : data.mean_pressures?.map(value => value * scanArea);
+    return scanArea == null ? undefined : data.mean_pressures?.map(value => value == null ? null : value * scanArea);
 }
 
 /** The load quantity (x axis of "contact area vs load", y axis of "load vs displacement"). */
@@ -266,11 +270,11 @@ export function pressureDistributionAxes(mode: ContactUnitMode,
 }
 
 /** Pressures of a distribution in the displayed unit. */
-export function scaleDistributionValues(values: number[] | undefined, factor: number | null): number[] {
+export function scaleDistributionValues(values: (number | null)[] | undefined, factor: number | null): number[] {
     return scaled(values, factor);
 }
 
 /** Probability density of a distribution in the displayed unit. */
-export function scaleDistributionDensity(values: number[] | undefined, factor: number | null): number[] {
+export function scaleDistributionDensity(values: (number | null)[] | undefined, factor: number | null): number[] {
     return scaled(values, factor == null ? null : 1 / factor);
 }

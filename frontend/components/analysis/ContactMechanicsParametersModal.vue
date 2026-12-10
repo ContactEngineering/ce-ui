@@ -172,14 +172,18 @@ function pressureValidator(str) {
             <!-- Contact modulus input -->
             <BInputGroup prepend="Contact modulus E*">
                 <BInputGroupText>
-                    <BFormCheckbox v-model="_enableElasticModulus"></BFormCheckbox>
+                    <BFormCheckbox v-model="_enableElasticModulus"
+                                   aria-label="Give the contact modulus E*">
+                    </BFormCheckbox>
                 </BInputGroupText>
                 <BFormInput type="number"
                             min="0"
                             v-model="_elasticModulus"
+                            aria-label="Contact modulus E*"
                             :disabled="!_enableElasticModulus">
                 </BFormInput>
                 <BFormSelect v-model="_elasticModulusUnit"
+                             aria-label="Unit of the contact modulus E*"
                              :options="_elasticModulusUnitOptions"
                              :disabled="!_enableElasticModulus"
                              style="max-width: 8em">

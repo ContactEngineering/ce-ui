@@ -163,6 +163,24 @@ describe("summary quantities", () => {
         expect(gapQuantity("dimensional").values(result).every(isNaN)).toBe(true);
     });
 
+    it("keeps missing values missing instead of turning them into zero", () => {
+        // A value that is not finite arrives as null
+        const result = {...RESULT, mean_pressures: [0.002, null], mean_forces: [0.0002, null],
+            mean_gaps: [null, 1]};
+        const {mean_forces, ...withoutForces} = result;
+        for (const values of [
+            loadQuantity("dimensional", false).values(result),
+            loadQuantity("dimensional", true).values(result),
+            loadQuantity("dimensional", true).values(withoutForces),
+            gapQuantity("dimensional").values(result).slice().reverse(),
+        ]) {
+            expect(values[0]).toBeGreaterThan(0);
+            expect(values[1]).toBeNaN();
+        }
+        expect(scaleDistributionValues([1, null], 2)).toEqual([2, NaN]);
+        expect(scaleDistributionDensity([null, 1], 2)).toEqual([NaN, 0.5]);
+    });
+
     it("keeps the contact area dimensionless", () => {
         expect(CONTACT_AREA_QUANTITY.values(RESULT)).toEqual(RESULT.total_contact_areas);
     });
