@@ -246,7 +246,10 @@ body {
        breadcrumbs with `.fixed-top` (components/layout/AppFrame.vue), which
        takes them out of flow, so without this the page would start underneath
        them. Pages rendered by Django alone keep their chrome in normal flow
-       and set this back to zero; see `noapp.html`. */
+       and set this back to zero; see `noapp.html`. This is the height of the
+       chrome on one line, for the first paint; AppFrame then keeps the padding
+       equal to the measured height (utils/layout.ts), which grows when the
+       breadcrumbs wrap. */
     padding-top: 105px;
     display: flex;
     flex-direction: column;
