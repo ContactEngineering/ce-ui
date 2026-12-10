@@ -28,10 +28,26 @@ export function emptyTopography(): any {
         instrument_name: null,
         instrument_type: null,
         instrument_parameters: null,
+        data_history: null,
         thumbnail: null,
         tags: []
     };
 }
+
+/**
+ * What has been done to the data of a measurement before it was uploaded, as
+ * stored in its `data_history`. The empty string is the choice of leaving it
+ * unspecified: the API stores it as null (unknown), while a null in the PATCH
+ * request means "leave unchanged" (see `filterTopographyForPatchRequest`).
+ */
+export const DATA_HISTORY_NOT_SPECIFIED = '';
+
+export const DATA_HISTORY_CHOICES = [
+    {value: DATA_HISTORY_NOT_SPECIFIED, text: 'Not specified'},
+    {value: 'raw', text: 'Raw measurement'},
+    {value: 'instrument-processed', text: 'Automatically post-processed by my instrument'},
+    {value: 'manually-processed', text: 'Manually post-processed'}
+];
 
 /**
  * Reduce a topography object to the subset of non-null entries that may be
@@ -40,7 +56,7 @@ export function emptyTopography(): any {
 export function filterTopographyForPatchRequest(topography: any): any {
     const writeableEntries: string[] = [
         'description', 'instrument_name', 'instrument_parameters', 'instrument_type', 'measurement_date', 'name',
-        'tags', 'detrend_mode', 'fill_undefined_data_mode', 'data_source'
+        'tags', 'detrend_mode', 'fill_undefined_data_mode', 'data_source', 'data_history'
     ];
     if (topography.size_editable) {
         writeableEntries.push('size_x', 'size_y');
