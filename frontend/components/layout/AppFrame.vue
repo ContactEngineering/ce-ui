@@ -1,9 +1,11 @@
 <script setup lang="ts">
 
 import { BOrchestrator } from "bootstrap-vue-next";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import Breadcrumbs from "@/components/layout/Breadcrumbs.vue";
 import Topnav from "@/components/layout/Topnav.vue";
+import { reserveSpaceForFixedHeader } from "@/utils/layout";
 
 const props = defineProps({
     vueComponent: { type: String, default: null },
@@ -13,11 +15,22 @@ const props = defineProps({
     messages: Array
 });
 
+// The pinned header is out of flow; keep the page's top padding equal to its
+// real height so that it never covers (and swallows clicks on) the page.
+const header = ref<HTMLElement | null>(null);
+let stopReserving: (() => void) | null = null;
+onMounted(() => {
+    if (header.value != null) {
+        stopReserving = reserveSpaceForFixedHeader(header.value);
+    }
+});
+onBeforeUnmount(() => stopReserving?.());
+
 </script>
 
 <template>
     <BOrchestrator></BOrchestrator>
-    <div class="fixed-top">
+    <div ref="header" class="fixed-top">
         <Topnav :messages="messages"></Topnav>
         <Breadcrumbs :tabs="breadcrumbs"></Breadcrumbs>
     </div>
