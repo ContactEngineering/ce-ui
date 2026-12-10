@@ -34,8 +34,11 @@ import {slugifyFilename} from "@/utils/download";
 import {
     assignElementColors,
     assignElementDashes,
+    applySeriesDashes,
+    dashArray,
     buildCategoryElements,
-    legendLabel
+    legendLabel,
+    seriesDash
 } from "@/utils/plot";
 
 import BokehPlotOptions from "@/components/ui/BokehPlotOptions.vue";
@@ -198,6 +201,7 @@ function updateCategoryElements() {
         assignElementColors(elementsPerCategory[0], _parentColorPalette, _childColorPalette);
         if (elementsPerCategory[1] != null) {
             assignElementDashes(elementsPerCategory[1]);
+            applySeriesDashes(elementsPerCategory[1], props.categories[1], props.dataSources);
         }
     }
 
@@ -497,9 +501,7 @@ function createPlots() {
                 {
                     ...attrs,
                     ...{
-                        // A data source can pin its own dash, bypassing the one
-                        // otherwise cycled from its position among the plot's series.
-                        dash: dataSource.dash ?? (secondElement == null ? 'solid' : secondElement.dash),
+                        dash: seriesDash(dataSource, secondElement),
                         width: Number(_lineWidth.value) * dataSource.width
                     }
                 });
@@ -696,6 +698,11 @@ onBeforeUnmount(() => {
                                          @click="child.selected = !child.selected">
                                         <span v-if="child.color != null"
                                               class="dot-indicator" :style="`background-color: #${child.color.toString(16)}`"></span>
+                                        <svg v-if="child.dash != null" class="dash-indicator"
+                                             viewBox="0 0 24 8" aria-hidden="true">
+                                            <line x1="0" y1="4" x2="24" y2="4" stroke="currentColor"
+                                                  stroke-width="2" :stroke-dasharray="dashArray(child.dash)"/>
+                                        </svg>
                                         <span>{{ child.title }}</span>
                                     </div>
                                 </div>
@@ -726,6 +733,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.dash-indicator {
+    width: 24px;
+    height: 8px;
+    flex-shrink: 0;
+}
 .dot-indicator {
     display: inline-block;
     width: 8px;
