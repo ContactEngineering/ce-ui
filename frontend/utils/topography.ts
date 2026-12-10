@@ -29,6 +29,10 @@ export function emptyTopography(): any {
         instrument_type: null,
         instrument_parameters: null,
         data_history: null,
+        // How the data was processed, as its data file says: read-only, never
+        // sent (see `filterTopographyForPatchRequest`)
+        detected_data_history: null,
+        data_processing_steps: null,
         thumbnail: null,
         tags: []
     };
@@ -48,6 +52,124 @@ export const DATA_HISTORY_CHOICES = [
     {value: 'instrument-processed', text: 'Automatically post-processed by my instrument'},
     {value: 'manually-processed', text: 'Manually post-processed'}
 ];
+
+/**
+ * The label of a data history (`DATA_HISTORY_CHOICES`), or null for one that is
+ * unknown or not specified.
+ */
+export function dataHistoryLabel(value: string | null | undefined): string | null {
+    if (value == null || value === DATA_HISTORY_NOT_SPECIFIED) {
+        return null;
+    }
+    const choice = DATA_HISTORY_CHOICES.find(c => c.value === value);
+    return choice == null ? null : choice.text;
+}
+
+/**
+ * Whether the data history a user chose differs from the one the data file
+ * says (`detected_data_history`). Only a choice can differ: a history that is
+ * not specified, or a file that says nothing, does not.
+ */
+export function dataHistoryDiffersFromDetected(chosen: string | null | undefined,
+                                               detected: string | null | undefined): boolean {
+    return dataHistoryLabel(chosen) != null && dataHistoryLabel(detected) != null
+        && chosen !== detected;
+}
+
+/** A processing step as the data file lists it (`data_processing_steps`). */
+export interface ProcessingStep {
+    name: string;
+    applied_by?: "instrument" | "software" | null;
+    software?: string | null;
+    parameters?: Record<string, any> | null;
+}
+
+/** A processing step, described for display. */
+export interface ProcessingStepDescription {
+    name: string;
+    /** Who applied it, e.g. "by the instrument" or "in Gwyddion"; null if unknown */
+    appliedBy: string | null;
+    /** Its parameters, e.g. "order 1, cutoff 2.5 µm"; null if there are none */
+    parameters: string | null;
+}
+
+/** The longest description of a step's parameters, beyond which it is cut */
+export const MAX_PARAMETERS_LENGTH = 120;
+
+/**
+ * Describe who applied a processing step: the instrument, or a software,
+ * named where the file names it.
+ */
+export function describeAppliedBy(step: ProcessingStep): string | null {
+    const software = typeof step.software === "string" && step.software.trim() !== ""
+        ? step.software.trim() : null;
+    if (step.applied_by === "instrument") {
+        return software == null ? "by the instrument" : `by the instrument (${software})`;
+    }
+    if (step.applied_by === "software" || software != null) {
+        return software == null ? "in software" : `in ${software}`;
+    }
+    return null;
+}
+
+function formatParameterValue(value: any): string {
+    if (value == null) {
+        return "–";
+    }
+    if (typeof value === "boolean") {
+        return value ? "yes" : "no";
+    }
+    if (typeof value === "number") {
+        return Number.isInteger(value) && Math.abs(value) < 1e6
+            ? String(value) : formatQuantity(value);
+    }
+    if (Array.isArray(value)) {
+        return `[${value.map(formatParameterValue).join(", ")}]`;
+    }
+    if (typeof value === "object") {
+        return `{${formatParameters(value)}}`;
+    }
+    return String(value);
+}
+
+function formatParameters(parameters: Record<string, any>): string {
+    return Object.entries(parameters)
+        .map(([key, value]) => `${key.replace(/_/g, " ")} ${formatParameterValue(value)}`)
+        .join(", ");
+}
+
+/**
+ * Describe the parameters of a processing step compactly, e.g.
+ * "order 1, cutoff 2.5×10⁻³, robust yes"; cut to `MAX_PARAMETERS_LENGTH`.
+ * Null where there are none.
+ */
+export function describeProcessingParameters(parameters: any): string | null {
+    if (parameters == null || typeof parameters !== "object" || Array.isArray(parameters)
+        || Object.keys(parameters).length === 0) {
+        return null;
+    }
+    const text = formatParameters(parameters);
+    return text.length > MAX_PARAMETERS_LENGTH
+        ? `${text.slice(0, MAX_PARAMETERS_LENGTH - 1)}…` : text;
+}
+
+/**
+ * Describe the processing steps a data file lists (`data_processing_steps`),
+ * in their order. Entries that are no step (without a name) are left out.
+ * Empty where there are none, or the file says nothing (null).
+ */
+export function describeProcessingSteps(steps: any): ProcessingStepDescription[] {
+    if (!Array.isArray(steps)) {
+        return [];
+    }
+    return steps
+        .filter(step => step != null && typeof step.name === "string" && step.name !== "")
+        .map(step => ({
+            name: step.name,
+            appliedBy: describeAppliedBy(step),
+            parameters: describeProcessingParameters(step.parameters)
+        }));
+}
 
 /**
  * Reduce a topography object to the subset of non-null entries that may be
