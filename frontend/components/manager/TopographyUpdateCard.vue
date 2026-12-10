@@ -20,7 +20,12 @@ import {
 import {useToast} from "@/composables/toast";
 
 import {subjectsToBase64} from "@/utils/api";
-import {describeDetrend, filterTopographyForPatchRequest} from "@/utils/topography";
+import {
+    DATA_HISTORY_CHOICES,
+    DATA_HISTORY_NOT_SPECIFIED,
+    describeDetrend,
+    filterTopographyForPatchRequest
+} from "@/utils/topography";
 import {formatSignificant} from "@/utils/formatting";
 
 import TopographyBadges from "@/components/manager/TopographyBadges.vue";
@@ -291,6 +296,21 @@ function croppedSizeModel(field: string) {
         }
     });
 }
+
+// An unknown data history (null) is shown as "Not specified". In batch editing
+// null means "leave unchanged" instead, which shows as no selection.
+const dataHistoryModel = computed({
+    get() {
+        const value = props.topography?.data_history;
+        if (value == null && !props.batchEdit) {
+            return DATA_HISTORY_NOT_SPECIFIED;
+        }
+        return value;
+    },
+    set(value) {
+        props.topography.data_history = value;
+    }
+});
 
 const sizeXModel = croppedSizeModel('size_x');
 const sizeYModel = croppedSizeModel('size_y');
@@ -614,6 +634,20 @@ const sizeYModel = croppedSizeModel('size_y');
                                         :disabled="!_editing">
                             </BFormSelect>
                         </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-6 mt-1">
+                        <label for="input-data-history">Data history
+                            <HelpTooltip
+                                text="Whether the uploaded data is the raw measurement, has been post-processed automatically by the instrument (e.g. filtered or leveled by its software), or has been post-processed manually (e.g. to remove artifacts)."/>
+                        </label>
+                        <BFormSelect id="input-data-history"
+                                    :options="DATA_HISTORY_CHOICES"
+                                    :class="highlightInput('data_history')"
+                                    v-model="dataHistoryModel"
+                                    :disabled="!_editing">
+                        </BFormSelect>
                     </div>
                 </div>
             </div>

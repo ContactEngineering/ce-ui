@@ -1,6 +1,12 @@
 import {describe, expect, it} from "vitest";
 
-import {describeDetrend, emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
+import {
+    DATA_HISTORY_CHOICES,
+    DATA_HISTORY_NOT_SPECIFIED,
+    describeDetrend,
+    emptyTopography,
+    filterTopographyForPatchRequest
+} from "@/utils/topography";
 
 describe("emptyTopography", () => {
     it("has no server-side representation and no data", () => {
@@ -91,5 +97,33 @@ describe("describeDetrend", () => {
 
     it("leaves the unit off when the measurement has none", () => {
         expect(describeDetrend({radius_x: 50}, null)).toBe("radius 50 in x");
+    });
+});
+
+describe("data history", () => {
+    it("offers the three histories and leaving it unspecified", () => {
+        expect(DATA_HISTORY_CHOICES.map(c => c.value)).toEqual(
+            [DATA_HISTORY_NOT_SPECIFIED, "raw", "instrument-processed", "manually-processed"]);
+        expect(DATA_HISTORY_CHOICES.map(c => c.text)).toEqual([
+            "Not specified",
+            "Raw measurement",
+            "Automatically post-processed by my instrument",
+            "Manually post-processed"
+        ]);
+    });
+
+    it("is sent when chosen", () => {
+        expect(filterTopographyForPatchRequest({data_history: "manually-processed"}))
+            .toEqual({data_history: "manually-processed"});
+    });
+
+    it("is sent when reset to unspecified, which the API stores as unknown", () => {
+        expect(filterTopographyForPatchRequest({data_history: DATA_HISTORY_NOT_SPECIFIED}))
+            .toEqual({data_history: ""});
+    });
+
+    it("is left unchanged when null, e.g. in batch editing", () => {
+        expect(filterTopographyForPatchRequest({...emptyTopography(), data_history: null}))
+            .toEqual({tags: []});
     });
 });
