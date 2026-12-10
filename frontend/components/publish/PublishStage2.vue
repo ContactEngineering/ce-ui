@@ -1,20 +1,32 @@
 <script setup lang="ts">
 
-import { computed, inject, ref } from "vue";
+import { computed, inject, type PropType, ref, watch } from "vue";
 import { BCard, BButton, BButtonGroup, BFormInput, BFormInvalidFeedback, BAlert } from "bootstrap-vue-next";
 
 import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 
 import {
     type Author,
+    copyAuthors,
     emptyAffiliation,
     emptyAuthor,
     formatAuthorList,
+    isPristineAuthorList,
     validateAuthors
 } from "@/utils/authors";
 
 const props = defineProps({
-    stage: Number
+    stage: Number,
+    // Authors of the latest published version of this dataset, if any
+    initialAuthors: {
+        type: Array as PropType<Author[]>,
+        default: () => []
+    },
+    // Number of the latest published version of this dataset, if any
+    previousVersion: {
+        type: Number as PropType<number | null>,
+        default: null
+    }
 });
 
 const appProps = inject("appProps") as any;
@@ -22,6 +34,19 @@ const appProps = inject("appProps") as any;
 const emit = defineEmits(["back", "continue"]);
 
 const authors = ref<Author[]>([emptyAuthor()]);
+
+// Whether the authors shown were taken over from the previous version
+const prefilled = ref(false);
+
+// The previous version is fetched while the wizard is already shown, so its
+// authors may arrive late; they only replace an author list the user has not
+// touched yet.
+watch(() => props.initialAuthors, (initialAuthors) => {
+    if (initialAuthors.length > 0 && isPristineAuthorList(authors.value)) {
+        authors.value = copyAuthors(initialAuthors);
+        prefilled.value = true;
+    }
+}, { immediate: true });
 
 function fillAuthor(index: number) {
     authors.value[index].person = {
@@ -105,6 +130,12 @@ const authorsString = computed(() => formatAuthorList(authors.value));
                 <p class="text-muted mb-0">Specify the primary authors and institutional affiliations for this dataset citation.</p>
             </div>
         </div>
+
+        <BAlert :model-value="prefilled" variant="info" class="mb-4 shadow-sm">
+            <i class="fa-solid fa-clock-rotate-left me-2"></i>
+            The authors were taken over from version {{ props.previousVersion }} of this dataset.
+            Please check that they are still correct for the new version.
+        </BAlert>
 
         <BAlert :model-value="true" variant="primary" class="border-primary-subtle bg-primary-subtle text-primary-emphasis mb-4 shadow-sm">
             <div class="d-flex align-items-center">
