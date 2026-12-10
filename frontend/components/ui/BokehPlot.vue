@@ -34,9 +34,11 @@ import {slugifyFilename} from "@/utils/download";
 import {
     assignElementColors,
     assignElementDashes,
+    applySeriesDashes,
     dashArray,
     buildCategoryElements,
-    legendLabel
+    legendLabel,
+    seriesDash
 } from "@/utils/plot";
 
 import BokehPlotOptions from "@/components/ui/BokehPlotOptions.vue";
@@ -199,6 +201,7 @@ function updateCategoryElements() {
         assignElementColors(elementsPerCategory[0], _parentColorPalette, _childColorPalette);
         if (elementsPerCategory[1] != null) {
             assignElementDashes(elementsPerCategory[1]);
+            applySeriesDashes(elementsPerCategory[1], props.categories[1], props.dataSources);
         }
     }
 
@@ -498,9 +501,7 @@ function createPlots() {
                 {
                     ...attrs,
                     ...{
-                        // A data source can pin its own dash, bypassing the one
-                        // otherwise cycled from its position among the plot's series.
-                        dash: dataSource.dash ?? (secondElement == null ? 'solid' : secondElement.dash),
+                        dash: seriesDash(dataSource, secondElement),
                         width: Number(_lineWidth.value) * dataSource.width
                     }
                 });

@@ -2,11 +2,13 @@ import {describe, expect, it} from "vitest";
 
 import {
     assignElementColors,
+    applySeriesDashes,
     assignElementDashes,
     buildCategoryElements,
     dashArray,
     DASHES,
-    legendLabel
+    legendLabel,
+    seriesDash
 } from "@/utils/plot";
 
 const categories = [
@@ -93,6 +95,40 @@ describe("assignElementDashes", () => {
         expect(elements[0].dash).toBe("solid");
         expect(elements[1].dash).toBe("dashed");
         expect(elements[DASHES.length].dash).toBe("solid");
+    });
+});
+
+describe("seriesDash", () => {
+    const element = {title: "e", color: null, dash: "dotted", hasParent: false, visible: true};
+
+    it("prefers a dash the data source pins itself", () => {
+        expect(seriesDash({dash: "dashed"}, element)).toBe("dashed");
+    });
+
+    it("falls back to the dash cycled for the element, then to solid", () => {
+        expect(seriesDash({}, element)).toBe("dotted");
+        expect(seriesDash({}, null)).toBe("solid");
+    });
+});
+
+describe("applySeriesDashes", () => {
+    it("gives each element the dash its lines are drawn with", () => {
+        // Reference curves pin their dash (solid median, dashed IQR bounds),
+        // whatever their position among the plot's series would cycle to.
+        const dataSources = [
+            dataSource("topo-1", 0, "1D PSD", 0),
+            dataSource("STC", 1, "median (reference)", 1, {dash: "solid"}),
+            dataSource("STC", 1, "lower IQR (reference)", 2, {dash: "dashed"}),
+            dataSource("STC", 1, "upper IQR (reference)", 3, {dash: "dashed"}),
+            dataSource("topo-1", 0, "2D PSD", 4),
+        ];
+        const [, elements] = buildCategoryElements(categories, dataSources);
+        assignElementDashes(elements);
+        applySeriesDashes(elements, categories[1], dataSources);
+        expect(elements.map(e => e.dash)).toEqual(["solid", "solid", "dashed", "dashed", "dashdot"]);
+        for (const source of dataSources) {
+            expect(seriesDash(source, elements[source.seriesNameIndex])).toBe(elements[source.seriesNameIndex].dash);
+        }
     });
 });
 

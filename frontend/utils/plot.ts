@@ -82,10 +82,6 @@ export function assignElementColors(elements: CategoryElement[],
 }
 
 /**
- * Assign line styles to the elements of the second category, cycling through
- * the available dash patterns.
- */
-/**
  * SVG `stroke-dasharray` that draws a Bokeh named line dash, so the plot
  * controls can show a sample of the line style. Bokeh defines the patterns in
  * screen pixels; an unknown or solid dash gives "none".
@@ -102,10 +98,39 @@ export function dashArray(dash: string | null | undefined): string {
     return (dash != null && DASH_ARRAYS[dash]) || "none";
 }
 
+/**
+ * Assign line styles to the elements of the second category, cycling through
+ * the available dash patterns.
+ */
 export function assignElementDashes(elements: CategoryElement[],
                                     dashes: readonly string[] = DASHES): void {
     for (const [elementIndex, element] of elements.entries()) {
         element.dash = dashes[elementIndex % dashes.length];
+    }
+}
+
+/**
+ * The dash a data source's line is drawn with: a data source can pin its own
+ * `dash`, bypassing the one cycled for its element of the second category.
+ */
+export function seriesDash(dataSource: any, element: CategoryElement | null): string {
+    return dataSource.dash ?? element?.dash ?? 'solid';
+}
+
+/**
+ * Make each element of a category carry the dash its data sources are actually
+ * drawn with (see `seriesDash`), so that the sample shown in the plot controls
+ * matches the plot. The first data source of an element decides.
+ */
+export function applySeriesDashes(elements: CategoryElement[], category: Category,
+                                  dataSources: any[]): void {
+    const done = new Set<number>();
+    for (const dataSource of dataSources) {
+        const elementIndex = dataSource[category.key + 'Index'];
+        const element = elements[elementIndex];
+        if (element == null || done.has(elementIndex)) continue;
+        done.add(elementIndex);
+        element.dash = seriesDash(dataSource, element);
     }
 }
 
