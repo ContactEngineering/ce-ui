@@ -21,7 +21,10 @@ import {
 const datasets = ref<DeletedDataset[]>([]);
 const measurements = ref<DeletedMeasurement[]>([]);
 const isLoading = ref<boolean>(false);
+// Loading errors and restore errors are kept apart, so that the refresh after
+// a restore does not clear the reason a restore failed
 const errorMessage = ref<string | null>(null);
+const restoreErrorMessage = ref<string | null>(null);
 // Ids being restored, per kind, so each row shows its own spinner
 const restoring = ref<Set<string>>(new Set());
 // Messages about the restores done on this page
@@ -45,6 +48,7 @@ async function load() {
 async function restore(kind: "dataset" | "measurement", item: DeletedItem) {
     const key = `${kind}-${item.id}`;
     restoring.value.add(key);
+    restoreErrorMessage.value = null;
     try {
         const outcome = await restoreItem(axios, item);
         if (outcome.ok) {
@@ -55,7 +59,7 @@ async function restore(kind: "dataset" | "measurement", item: DeletedItem) {
                     : `/ui/topography/${item.id}/`
             });
         } else {
-            errorMessage.value = `"${item.name}" could not be restored. ${outcome.message}`;
+            restoreErrorMessage.value = `"${item.name}" could not be restored. ${outcome.message}`;
         }
     } finally {
         restoring.value.delete(key);
@@ -81,6 +85,10 @@ onMounted(() => load());
     <BAlert v-if="errorMessage != null" :model-value="true" variant="danger"
             dismissible @close="errorMessage = null">
         {{ errorMessage }}
+    </BAlert>
+    <BAlert v-if="restoreErrorMessage != null" :model-value="true" variant="danger"
+            dismissible @close="restoreErrorMessage = null">
+        {{ restoreErrorMessage }}
     </BAlert>
     <BAlert v-for="(entry, index) in restored" :key="entry.href"
             :model-value="true" variant="success" dismissible
