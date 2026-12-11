@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import axios from "axios";
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { describeVersions } from "@/utils/versions";
+import { describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
 
 import {
     BBadge,
@@ -94,6 +95,18 @@ const creationDatePretty = computed(() => {
     return new Date(props.dataset.created_at).toISOString().substring(0, 10);
 });
 
+/* Who published or created the dataset, and how many measurements it contains */
+const summary = computed(() => {
+    const count = props.dataset?.topographies?.length;
+    if (_publication.value != null) {
+        return describePublishedDataset(publicationAuthorsPretty.value, publicationDatePretty.value, count);
+    }
+    return describeUnpublishedDataset(
+        _creator.value,
+        props.dataset?.created_at != null ? creationDatePretty.value : null,
+        count);
+});
+
 </script>
 
 <template>
@@ -131,28 +144,17 @@ const creationDatePretty = computed(() => {
                     <i class="fa fa-layer-group"></i> {{ dataset.name }}
                 </p>
                 <p v-if="_publication != null" class="dataset-authors">
-                    This digital surface twin was published by {{ publicationAuthorsPretty }} on {{ publicationDatePretty }}
+                    {{ summary }}
                 </p>
                 <ThumbnailRow class="mb-3"
                               :data-sources="dataset.topographies">
                 </ThumbnailRow>
                 <p v-if="_publication == null" class="dataset-authors">
-                    This digital surface twin is unpublished.
-                    It was created
-                    <span v-if="_creator != null">
-                        by {{ _creator }}
-                    </span>
-                    <span v-if="dataset.created_at != null">
-                        on {{ creationDatePretty }}
-                    </span>.
+                    {{ summary }}
                 </p>
                 <p v-if="dataset.description != null && dataset.description !== ''"
                    class="dataset-description">
                     {{ dataset.description }}</p>
-                <p v-if="dataset.topographies != null" class="dataset-info">
-                    This digital surface twin contains
-                    {{ dataset.topographies.length }} measurements.
-                </p>
                 <!-- The list shows only the latest version of a dataset, so say
                      which one this is and offer the others. -->
                 <div v-if="dataset.version != null" class="dataset-info">
