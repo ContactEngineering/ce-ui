@@ -23,6 +23,28 @@ export interface Series {
     y: (number | null)[];
     /** Standard error of `y`, only present for averages over a dataset. */
     stdErrY?: (number | null)[] | null;
+    /** 25th percentile over the measurements, for the median of a dataset. */
+    lowerQuartileY?: (number | null)[] | null;
+    /** 75th percentile over the measurements, for the median of a dataset. */
+    upperQuartileY?: (number | null)[] | null;
+    /** Number of measurements that contribute to each point of a dataset's curve. */
+    nbMeasurements?: (number | null)[] | null;
+}
+
+/** The optional per-point columns a series may carry besides x and y. */
+type OptionalColumn = "stdErrY" | "lowerQuartileY" | "upperQuartileY" | "nbMeasurements";
+
+/**
+ * Titles of the optional columns, in the order they are written. `yLabel` is
+ * the label of the y column, including its unit.
+ */
+function optionalColumns(yLabel: string): { key: OptionalColumn, title: string }[] {
+    return [
+        {key: "stdErrY", title: `Standard error of ${yLabel}`},
+        {key: "lowerQuartileY", title: `Lower quartile (25th percentile) of ${yLabel}`},
+        {key: "upperQuartileY", title: `Upper quartile (75th percentile) of ${yLabel}`},
+        {key: "nbMeasurements", title: "Number of measurements"}
+    ];
 }
 
 /**
@@ -68,13 +90,18 @@ function scaleColumn(values: (number | null)[] | null | undefined,
  * exactly as the plot itself does, so an export matches what is on screen.
  */
 export function seriesFromDataSource(dataSource: any, data: any): Series {
-    const stdErrY = data.std_err_y == null ? null : scaleColumn(data.std_err_y, dataSource.yScaleFactor);
+    // Columns in the units of y are scaled like y
+    const scaledLikeY = (values: any) =>
+        values == null ? null : scaleColumn(values, dataSource.yScaleFactor);
     return {
         subjectName: dataSource.subjectName ?? null,
         seriesName: dataSource.seriesName ?? data.name ?? null,
         x: scaleColumn(data.x, dataSource.xScaleFactor),
         y: scaleColumn(data.y, dataSource.yScaleFactor),
-        stdErrY: stdErrY
+        stdErrY: scaledLikeY(data.std_err_y),
+        lowerQuartileY: scaledLikeY(data.y_lower_quartile),
+        upperQuartileY: scaledLikeY(data.y_upper_quartile),
+        nbMeasurements: data.nb_measurements ?? null
     };
 }
 
@@ -89,11 +116,10 @@ export function seriesFromDataSource(dataSource: any, data: any): Series {
  * @param yLabel Header for the y column, including its unit.
  */
 export function buildSeriesCsvRows(series: Series[], xLabel: string, yLabel: string): unknown[][] {
-    const hasStdErr = series.some(s => s.stdErrY != null);
-    const header = ["Subject", "Series", xLabel, yLabel];
-    if (hasStdErr) {
-        header.push(`Standard error of ${yLabel}`);
-    }
+    // An optional column is written if any series carries it; the others leave
+    // it empty
+    const columns = optionalColumns(yLabel).filter(column => series.some(s => s[column.key] != null));
+    const header = ["Subject", "Series", xLabel, yLabel, ...columns.map(column => column.title)];
 
     const rows: unknown[][] = [header];
     for (const s of series) {
@@ -101,11 +127,8 @@ export function buildSeriesCsvRows(series: Series[], xLabel: string, yLabel: str
         // only the points that have both coordinates.
         const nbPoints = Math.min(s.x?.length ?? 0, s.y?.length ?? 0);
         for (let i = 0; i < nbPoints; i++) {
-            const row: unknown[] = [s.subjectName ?? "", s.seriesName ?? "", s.x[i], s.y[i]];
-            if (hasStdErr) {
-                row.push(s.stdErrY?.[i] ?? "");
-            }
-            rows.push(row);
+            rows.push([s.subjectName ?? "", s.seriesName ?? "", s.x[i], s.y[i],
+                ...columns.map(column => s[column.key]?.[i] ?? "")]);
         }
     }
     return rows;
@@ -141,25 +164,31 @@ export function buildSeriesTxt(series: Series[],
         }
     }
 
+    // An optional column is written for every series if any series carries it,
+    // so that all data rows have the same number of columns and the file stays
+    // loadable with `numpy.loadtxt`; series without it get "nan"
+    const extraColumns = optionalColumns(options.yLabel).filter(column => series.some(s => s[column.key] != null));
+
     for (const s of series) {
         const heading = [s.subjectName, s.seriesName].filter(name => name != null && name !== "").join(" - ");
         const hasStdErr = s.stdErrY != null;
         lines.push("#");
         lines.push(`# ${heading}`);
         lines.push(`# ${"-".repeat(heading.length)}`);
-        lines.push(`# Columns: ${options.xLabel}, ${options.yLabel}`
-            + (hasStdErr ? `, standard error of ${options.yLabel}` : ""));
+        lines.push(`# Columns: ${[options.xLabel, options.yLabel, ...extraColumns.map(column =>
+            column.title.charAt(0).toLowerCase() + column.title.slice(1))].join(", ")}`);
         if (hasStdErr) {
             lines.push('# The value "nan" for the standard error of an average indicates that no error');
             lines.push("# could be computed because the average contains only a single data point.");
         }
+        if (s.lowerQuartileY != null || s.upperQuartileY != null) {
+            lines.push("# The quartiles are taken over the measurements that contribute to each point;");
+            lines.push("# where a single measurement contributes, they equal its value.");
+        }
 
         const nbPoints = Math.min(s.x?.length ?? 0, s.y?.length ?? 0);
         for (let i = 0; i < nbPoints; i++) {
-            const columns = [s.x[i], s.y[i]];
-            if (hasStdErr) {
-                columns.push(s.stdErrY?.[i] ?? null);
-            }
+            const columns = [s.x[i], s.y[i], ...extraColumns.map(column => s[column.key]?.[i] ?? null)];
             // "nan" keeps the column count constant so the file stays loadable
             // with `numpy.loadtxt`.
             lines.push(columns.map(value => value == null || isNaN(value) ? "nan" : value).join(" "));

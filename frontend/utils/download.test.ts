@@ -173,6 +173,54 @@ describe("buildSeriesTxt", () => {
     });
 });
 
+describe("the median of a dataset (topobank#1203, #1221)", () => {
+    const median = {
+        x: [1, 2], y: [10, 20],
+        y_lower_quartile: [8, 15], y_upper_quartile: [12, 30], nb_measurements: [3, 2]
+    };
+
+    it("reads the quartiles and the number of measurements, scaling the quartiles like y", () => {
+        const series = seriesFromDataSource(
+            {subjectName: "Median of »d«", seriesName: "1D PSD", xScaleFactor: 1, yScaleFactor: 2}, median);
+        expect(series.lowerQuartileY).toEqual([16, 30]);
+        expect(series.upperQuartileY).toEqual([24, 60]);
+        expect(series.nbMeasurements).toEqual([3, 2]);
+        expect(series.stdErrY).toBeNull();
+    });
+
+    it("writes them as labelled CSV columns, empty for a measurement", () => {
+        const rows = buildSeriesCsvRows([
+            seriesFromDataSource({subjectName: "Median of »d«", seriesName: "1D PSD"}, median),
+            seriesFromDataSource({subjectName: "m1", seriesName: "1D PSD"}, {x: [1], y: [9]})
+        ], "q (1/m)", "PSD (m³)");
+        expect(rows[0]).toEqual(["Subject", "Series", "q (1/m)", "PSD (m³)",
+            "Lower quartile (25th percentile) of PSD (m³)",
+            "Upper quartile (75th percentile) of PSD (m³)",
+            "Number of measurements"]);
+        expect(rows[1]).toEqual(["Median of »d«", "1D PSD", 1, 10, 8, 12, 3]);
+        expect(rows[3]).toEqual(["m1", "1D PSD", 1, 9, "", "", ""]);
+    });
+
+    it("writes and documents them in the text file", () => {
+        const txt = buildSeriesTxt([
+            seriesFromDataSource({subjectName: "Median of »d«", seriesName: "1D PSD"}, median)
+        ], {title: "T", xLabel: "x", yLabel: "y"});
+        expect(txt).toContain("# Columns: x, y, lower quartile (25th percentile) of y, "
+            + "upper quartile (75th percentile) of y, number of measurements");
+        expect(txt).toContain("# The quartiles are taken over the measurements");
+        expect(txt).toContain("1 10 8 12 3");
+    });
+
+    it("keeps the column count constant in a text file mixing median and measurement", () => {
+        const txt = buildSeriesTxt([
+            seriesFromDataSource({subjectName: "Median of »d«", seriesName: "1D PSD"}, median),
+            seriesFromDataSource({subjectName: "m1", seriesName: "1D PSD"}, {x: [1], y: [9]})
+        ], {title: "T", xLabel: "x", yLabel: "y"});
+        const dataLines = txt.split("\n").filter(line => line !== "" && !line.startsWith("#"));
+        expect(dataLines).toEqual(["1 10 8 12 3", "2 20 15 30 2", "1 9 nan nan nan"]);
+    });
+});
+
 describe("buildColumnsCsvRows", () => {
     const columns = [
         {key: "mean_pressures", title: "Normalized pressure p/E*"},
