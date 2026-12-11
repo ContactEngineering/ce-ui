@@ -164,10 +164,14 @@ export function buildSeriesTxt(series: Series[],
         }
     }
 
+    // An optional column is written for every series if any series carries it,
+    // so that all data rows have the same number of columns and the file stays
+    // loadable with `numpy.loadtxt`; series without it get "nan"
+    const extraColumns = optionalColumns(options.yLabel).filter(column => series.some(s => s[column.key] != null));
+
     for (const s of series) {
         const heading = [s.subjectName, s.seriesName].filter(name => name != null && name !== "").join(" - ");
         const hasStdErr = s.stdErrY != null;
-        const extraColumns = optionalColumns(options.yLabel).filter(column => s[column.key] != null);
         lines.push("#");
         lines.push(`# ${heading}`);
         lines.push(`# ${"-".repeat(heading.length)}`);

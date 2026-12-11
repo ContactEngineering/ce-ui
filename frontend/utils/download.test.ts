@@ -210,6 +210,15 @@ describe("the median of a dataset (topobank#1203, #1221)", () => {
         expect(txt).toContain("# The quartiles are taken over the measurements");
         expect(txt).toContain("1 10 8 12 3");
     });
+
+    it("keeps the column count constant in a text file mixing median and measurement", () => {
+        const txt = buildSeriesTxt([
+            seriesFromDataSource({subjectName: "Median of »d«", seriesName: "1D PSD"}, median),
+            seriesFromDataSource({subjectName: "m1", seriesName: "1D PSD"}, {x: [1], y: [9]})
+        ], {title: "T", xLabel: "x", yLabel: "y"});
+        const dataLines = txt.split("\n").filter(line => line !== "" && !line.startsWith("#"));
+        expect(dataLines).toEqual(["1 10 8 12 3", "2 20 15 30 2", "1 9 nan nan nan"]);
+    });
 });
 
 describe("buildColumnsCsvRows", () => {
