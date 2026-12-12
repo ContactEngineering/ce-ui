@@ -475,6 +475,29 @@ class StaffTaskDashboardView(StaffDashboardView):
     breadcrumb_tooltip = "Analysis tasks and Celery worker status"
 
 
+class RecycleBinView(AppView):
+    """Deleted datasets and measurements, which can be restored until they are
+    removed for good (topobank#1024)."""
+
+    vue_component = "RecycleBin"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        breadcrumb.add_generic(
+            context,
+            {
+                "title": "Recycle bin",
+                "icon": "trash-can",
+                "icon_style_prefix": "fas",
+                "href": self.request.path,
+                "active": True,
+                "login_required": True,
+                "tooltip": "Deleted digital surface twins and measurements",
+            },
+        )
+        return context
+
+
 class FileFormatsView(AppView):
     """Overview of the file formats supported for topography upload.
 
