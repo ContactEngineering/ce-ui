@@ -27,10 +27,10 @@ import {
     dataHistoryLabel,
     describeDetrend,
     describeProcessingSteps,
-    filterTopographyForPatchRequest,
-    isLineScan,
-    SCAN_LINE_ALIGNMENT_CHOICES,
-    SCAN_LINE_ALIGNMENT_DEGREE_CHOICES
+    describeRequestError,
+    DETREND_CHOICES,
+    detrendChoices,
+    filterTopographyForPatchRequest
 } from "@/utils/topography";
 import {formatSignificant} from "@/utils/formatting";
 
@@ -155,16 +155,10 @@ const processingSteps = computed(() => {
     return describeProcessingSteps(props.topography?.data_processing_steps);
 });
 
-const _detrendChoices = [
-    {value: 'center', text: 'No detrending, but subtract mean height'},
-    {value: 'height', text: 'Remove tilt'},
-    {value: 'curvature', text: 'Remove curvature and tilt'}
-];
-/* A line scan has a single scan line: nothing to align. */
-const showScanLineAlignment = computed(() => {
-    return props.batchEdit || !isLineScan(props.topography);
+/* A line scan has no scan lines to align */
+const _detrendChoices = computed(() => {
+    return props.batchEdit ? DETREND_CHOICES : detrendChoices(props.topography);
 });
-
 const _undefinedDataChoices = [
     {value: 'do-not-fill', text: 'Do not fill undefined data points'},
     {
@@ -184,7 +178,7 @@ function saveEdits() {
         }).catch(error => {
             toast.create({
                 title: "Failed to save changes",
-                body: error,
+                body: describeRequestError(error),
                 variant: 'danger'
             })?.show();
             emit('update:topography', _savedTopography);
@@ -704,7 +698,7 @@ const sizeYModel = croppedSizeModel('size_y');
                     <div class="col-6 mt-1">
                         <label for="input-detrending">Detrending
                             <HelpTooltip
-                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape."
+                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape. For maps, scan line alignment instead removes the offset and tilt of each scan line (along x or y) and aligns neighbouring lines, like Gwyddion's row alignment; use it for the stripes that drift or feedback errors leave in AFM images. It also removes real height variations across the lines."
                                 :link-url="paperSection('as3-2')"
                                 link-text="Preprocessing (§3.2)"/>
                         </label>
@@ -734,34 +728,6 @@ const sizeYModel = croppedSizeModel('size_y');
                                         v-model="topography.fill_undefined_data_mode"
                                         :class="highlightInput('fill_undefined_data_mode')"
                                         :disabled="!_editing">
-                            </BFormSelect>
-                        </div>
-                    </div>
-                </div>
-                <div v-if="showScanLineAlignment" class="row">
-                    <div class="col-6 mt-1">
-                        <label for="input-scan-line-alignment">Scan line alignment
-                            <HelpTooltip
-                                text="Removes the offset (and tilt or bow) of each scan line of a map and aligns it with its neighbours, like Gwyddion's row alignment. Use this for the stripes that drift or feedback errors leave in AFM images. It is applied before undefined data is filled in and before detrending. Height variations across the scan lines are removed along with the artifacts."/>
-                        </label>
-                        <div id="input-scan-line-alignment" class="input-group mb-1">
-                            <BFormSelect :options="SCAN_LINE_ALIGNMENT_CHOICES"
-                                        v-model="topography.scan_line_alignment"
-                                        :class="highlightInput('scan_line_alignment')"
-                                        :disabled="!_editing">
-                            </BFormSelect>
-                        </div>
-                    </div>
-                    <div class="col-6 mt-1">
-                        <label for="input-scan-line-alignment-degree">Removed from each scan line
-                            <HelpTooltip
-                                text="What is fitted and subtracted from each scan line before the lines are aligned: its offset, a straight line (offset and tilt), or a parabola (offset, tilt and bow). The median offsets of neighbouring lines are then matched."/>
-                        </label>
-                        <div id="input-scan-line-alignment-degree" class="input-group mb-1">
-                            <BFormSelect :options="SCAN_LINE_ALIGNMENT_DEGREE_CHOICES"
-                                        v-model="topography.scan_line_alignment_degree"
-                                        :class="highlightInput('scan_line_alignment_degree')"
-                                        :disabled="!_editing || (!batchEdit && topography.scan_line_alignment === 'off')">
                             </BFormSelect>
                         </div>
                     </div>

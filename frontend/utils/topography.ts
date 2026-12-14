@@ -24,8 +24,6 @@ export function emptyTopography(): any {
         height_scale: null,
         fill_undefined_surface_mode: null,
         detrend_mode: null,
-        scan_line_alignment: null,
-        scan_line_alignment_degree: null,
         is_periodic: null,
         instrument_name: null,
         instrument_type: null,
@@ -174,39 +172,61 @@ export function describeProcessingSteps(steps: any): ProcessingStepDescription[]
 }
 
 /**
- * Scan line alignment levels each scan line of a map and aligns it with its
- * neighbours, before undefined data is filled in and the map is detrended.
- * Off, or the direction the scan lines run in (usually the fast scan
- * direction).
+ * The detrend modes (`detrend_mode`). The scan line modes align the scan lines
+ * of a map, running along x or y: each line loses its offset and tilt, and
+ * neighbouring lines are aligned; then the mean height is subtracted.
  */
-export const SCAN_LINE_ALIGNMENT_CHOICES = [
-    {value: 'off', text: 'Do not align scan lines'},
-    {value: 'x', text: 'Align scan lines running along x'},
-    {value: 'y', text: 'Align scan lines running along y'}
+export const DETREND_CHOICES = [
+    {value: 'center', text: 'No detrending, but subtract mean height'},
+    {value: 'height', text: 'Remove tilt'},
+    {value: 'curvature', text: 'Remove curvature and tilt'},
+    {value: 'scan-line-x', text: 'Align scan lines along x (remove offset and tilt of each line)'},
+    {value: 'scan-line-y', text: 'Align scan lines along y (remove offset and tilt of each line)'}
 ];
 
-/** What is subtracted from each scan line: the degree of a polynomial. */
-export const SCAN_LINE_ALIGNMENT_DEGREE_CHOICES = [
-    {value: 0, text: 'Offset'},
-    {value: 1, text: 'Offset and tilt'},
-    {value: 2, text: 'Offset, tilt and bow'}
-];
+/** Detrend modes for maps only: a line scan has a single scan line. */
+export const MAP_ONLY_DETREND_MODES = ['scan-line-x', 'scan-line-y'];
 
 /**
- * Whether a measurement is known to be a line scan, which has a single scan
- * line and therefore nothing to align. Only once its file has been read (it has
- * a resolution); never for the template of a batch edit, which has no `url`.
+ * Whether a measurement is known to be a line scan. Only once its file has been
+ * read (it has a resolution); never for the template of a batch edit, which has
+ * no `url`.
  */
 export function isLineScan(topography: any): boolean {
     return topography.url != null && topography.resolution_x != null
         && topography.resolution_y == null;
 }
 
+/** The detrend modes a measurement can have: no scan line modes for line scans. */
+export function detrendChoices(topography: any): {value: string, text: string}[] {
+    return isLineScan(topography)
+        ? DETREND_CHOICES.filter(c => !MAP_ONLY_DETREND_MODES.includes(c.value))
+        : DETREND_CHOICES;
+}
+
+/**
+ * A message for a failed request: the server's reasons where it gives them
+ * (e.g. "detrend_mode: ..." for a value it refuses), else the error itself.
+ */
+export function describeRequestError(error: any): string {
+    const data = error?.response?.data;
+    if (data != null && typeof data === 'object' && !Array.isArray(data)) {
+        const parts = Object.entries(data).map(([key, value]) => {
+            const text = Array.isArray(value) ? value.join(' ') : String(value);
+            return key === 'non_field_errors' || key === 'detail' ? text : `${key}: ${text}`;
+        });
+        if (parts.length > 0) {
+            return parts.join('; ');
+        }
+    }
+    return String(error);
+}
+
 /**
  * Reduce a topography object to the subset of non-null entries that may be
- * sent in a PATCH request, honoring the server-side editability flags. The scan
- * line alignment is left out for line scans, which the server refuses to align,
- * so that a batch edit that turns it on leaves them alone.
+ * sent in a PATCH request, honoring the server-side editability flags. A detrend
+ * mode for maps only is left out for line scans, which the server refuses it
+ * for, so that a batch edit that chooses one leaves them alone.
  */
 export function filterTopographyForPatchRequest(topography: any): any {
     const writeableEntries: string[] = [
@@ -225,15 +245,15 @@ export function filterTopographyForPatchRequest(topography: any): any {
     if (topography.is_periodic_editable) {
         writeableEntries.push('is_periodic');
     }
-    if (!isLineScan(topography)) {
-        writeableEntries.push('scan_line_alignment', 'scan_line_alignment_degree');
-    }
 
     const patch: any = {};
     for (const e of writeableEntries) {
         if (topography[e] != null) {
             patch[e] = topography[e];
         }
+    }
+    if (MAP_ONLY_DETREND_MODES.includes(patch.detrend_mode) && isLineScan(topography)) {
+        delete patch.detrend_mode;
     }
     return patch;
 }
