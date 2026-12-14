@@ -11,6 +11,7 @@ import {
     describeProcessingSteps,
     emptyTopography,
     filterTopographyForPatchRequest,
+    isLineScan,
     MAX_PARAMETERS_LENGTH
 } from "@/utils/topography";
 
@@ -225,5 +226,32 @@ describe("processing steps", () => {
         expect(describeProcessingSteps(null)).toEqual([]);
         expect(describeProcessingSteps(undefined)).toEqual([]);
         expect(describeProcessingSteps("plane fit")).toEqual([]);
+    });
+});
+
+describe("scan line alignment", () => {
+    const map = {url: "/manager/api/topography/1/", resolution_x: 10, resolution_y: 12};
+    const lineScan = {url: "/manager/api/topography/2/", resolution_x: 10, resolution_y: null};
+
+    it("knows a line scan once its file has been read", () => {
+        expect(isLineScan(lineScan)).toBe(true);
+        expect(isLineScan(map)).toBe(false);
+        // Not read yet: unknown, so not a line scan
+        expect(isLineScan({...lineScan, resolution_x: null})).toBe(false);
+        // The template of a batch edit
+        expect(isLineScan(emptyTopography())).toBe(false);
+    });
+
+    it("is sent for maps and batch edits", () => {
+        const setting = {scan_line_alignment: "x", scan_line_alignment_degree: 0};
+        expect(filterTopographyForPatchRequest({...map, ...setting})).toEqual(setting);
+        expect(filterTopographyForPatchRequest({...emptyTopography(), ...setting}))
+            .toEqual({...setting, tags: []});
+    });
+
+    it("is left out for line scans, which have no scan lines to align", () => {
+        expect(filterTopographyForPatchRequest({
+            ...lineScan, name: "line", scan_line_alignment: "x", scan_line_alignment_degree: 1
+        })).toEqual({name: "line"});
     });
 });

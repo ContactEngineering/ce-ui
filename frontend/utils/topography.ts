@@ -24,6 +24,8 @@ export function emptyTopography(): any {
         height_scale: null,
         fill_undefined_surface_mode: null,
         detrend_mode: null,
+        scan_line_alignment: null,
+        scan_line_alignment_degree: null,
         is_periodic: null,
         instrument_name: null,
         instrument_type: null,
@@ -172,8 +174,39 @@ export function describeProcessingSteps(steps: any): ProcessingStepDescription[]
 }
 
 /**
+ * Scan line alignment levels each scan line of a map and aligns it with its
+ * neighbours, before undefined data is filled in and the map is detrended.
+ * Off, or the direction the scan lines run in (usually the fast scan
+ * direction).
+ */
+export const SCAN_LINE_ALIGNMENT_CHOICES = [
+    {value: 'off', text: 'Do not align scan lines'},
+    {value: 'x', text: 'Align scan lines running along x'},
+    {value: 'y', text: 'Align scan lines running along y'}
+];
+
+/** What is subtracted from each scan line: the degree of a polynomial. */
+export const SCAN_LINE_ALIGNMENT_DEGREE_CHOICES = [
+    {value: 0, text: 'Offset'},
+    {value: 1, text: 'Offset and tilt'},
+    {value: 2, text: 'Offset, tilt and bow'}
+];
+
+/**
+ * Whether a measurement is known to be a line scan, which has a single scan
+ * line and therefore nothing to align. Only once its file has been read (it has
+ * a resolution); never for the template of a batch edit, which has no `url`.
+ */
+export function isLineScan(topography: any): boolean {
+    return topography.url != null && topography.resolution_x != null
+        && topography.resolution_y == null;
+}
+
+/**
  * Reduce a topography object to the subset of non-null entries that may be
- * sent in a PATCH request, honoring the server-side editability flags.
+ * sent in a PATCH request, honoring the server-side editability flags. The scan
+ * line alignment is left out for line scans, which the server refuses to align,
+ * so that a batch edit that turns it on leaves them alone.
  */
 export function filterTopographyForPatchRequest(topography: any): any {
     const writeableEntries: string[] = [
@@ -191,6 +224,9 @@ export function filterTopographyForPatchRequest(topography: any): any {
     }
     if (topography.is_periodic_editable) {
         writeableEntries.push('is_periodic');
+    }
+    if (!isLineScan(topography)) {
+        writeableEntries.push('scan_line_alignment', 'scan_line_alignment_degree');
     }
 
     const patch: any = {};
