@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {
+    createRequestSequence,
     datasetContents,
     daysLeft,
     DeletedItem,
@@ -82,6 +83,32 @@ describe("restoreItem", () => {
         expect(outcome.message).toMatch(/no longer in the recycle bin/);
     });
 
+    it("reports DRF's reason in detail, e.g. for a 403", async () => {
+        const client: HttpClient = {
+            get: async () => ({data: null}),
+            post: async () => {
+                throw {
+                    response: {status: 403, data: {detail: "You do not have permission to perform this action."}},
+                    message: "Request failed with status code 403"
+                };
+            }
+        };
+        expect(await restoreItem(client, item())).toEqual({
+            ok: false, message: "You do not have permission to perform this action."
+        });
+    });
+
+    it("explains a 404 instead of DRF's \"Not found.\"", async () => {
+        const client: HttpClient = {
+            get: async () => ({data: null}),
+            post: async () => {
+                throw {response: {status: 404, data: {detail: "Not found."}}};
+            }
+        };
+        const outcome = await restoreItem(client, item());
+        expect(outcome.message).toMatch(/no longer in the recycle bin/);
+    });
+
     it("passes on other errors", async () => {
         const client: HttpClient = {
             get: async () => ({data: null}),
@@ -90,6 +117,32 @@ describe("restoreItem", () => {
             }
         };
         expect(await restoreItem(client, item())).toEqual({ok: false, message: "Network Error"});
+    });
+});
+
+describe("createRequestSequence", () => {
+    it("tells only the latest request that it is current", () => {
+        const sequence = createRequestSequence();
+        const first = sequence.begin();
+        expect(first()).toBe(true);
+        const second = sequence.begin();
+        expect(first()).toBe(false);
+        expect(second()).toBe(true);
+    });
+
+    it("drops a response that arrives after a newer one", async () => {
+        // Two refreshes overlap and the earlier one finishes last
+        const sequence = createRequestSequence();
+        let shown: string | null = null;
+        async function refresh(result: string, delay: number) {
+            const isLatest = sequence.begin();
+            await new Promise(resolve => setTimeout(resolve, delay));
+            if (isLatest()) {
+                shown = result;
+            }
+        }
+        await Promise.all([refresh("stale", 20), refresh("fresh", 0)]);
+        expect(shown).toBe("fresh");
     });
 });
 

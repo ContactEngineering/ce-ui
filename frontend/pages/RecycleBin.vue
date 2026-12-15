@@ -7,6 +7,7 @@ import {BAlert, BButton, BOverlay, BSpinner} from "bootstrap-vue-next";
 
 import {formatTimestamp} from "@/utils/paginatedList";
 import {
+    createRequestSequence,
     datasetContents,
     DELETED_DATASETS_URL,
     DELETED_MEASUREMENTS_URL,
@@ -30,18 +31,32 @@ const restoring = ref<Set<string>>(new Set());
 // Messages about the restores done on this page
 const restored = ref<{ name: string, href: string }[]>([]);
 
+// Restores of different rows can run at once, each followed by a refresh.
+// Only the latest refresh may update the page: an earlier one finishing last
+// would list an item restored meanwhile as deleted again.
+const loads = createRequestSequence();
+
 async function load() {
+    const isLatest = loads.begin();
     isLoading.value = true;
     errorMessage.value = null;
     try {
-        [datasets.value, measurements.value] = await Promise.all([
+        const [deletedDatasets, deletedMeasurements] = await Promise.all([
             fetchAll<DeletedDataset>(axios, DELETED_DATASETS_URL),
             fetchAll<DeletedMeasurement>(axios, DELETED_MEASUREMENTS_URL)
         ]);
+        if (isLatest()) {
+            datasets.value = deletedDatasets;
+            measurements.value = deletedMeasurements;
+        }
     } catch (error: any) {
-        errorMessage.value = error?.message ?? String(error);
+        if (isLatest()) {
+            errorMessage.value = error?.response?.data?.detail ?? error?.message ?? String(error);
+        }
     } finally {
-        isLoading.value = false;
+        if (isLatest()) {
+            isLoading.value = false;
+        }
     }
 }
 

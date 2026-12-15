@@ -68,18 +68,38 @@ export async function restoreItem(client: HttpClient, item: DeletedItem): Promis
         return {ok: true, url: response.data?.url};
     } catch (error: any) {
         const status = error?.response?.status;
-        const message = error?.response?.data?.message;
-        if (message) {
-            return {ok: false, message};
+        const data = error?.response?.data;
+        if (data?.message) {
+            return {ok: false, message: data.message};
         }
+        // Checked before `detail`, which on a 404 is only DRF's "Not found."
         if (status === 404) {
             return {
                 ok: false,
                 message: "It is no longer in the recycle bin: it was restored or removed for good meanwhile."
             };
         }
+        if (data?.detail) {
+            // DRF's errors, e.g. the reason for a 403
+            return {ok: false, message: data.detail};
+        }
         return {ok: false, message: error?.message ?? String(error)};
     }
+}
+
+/**
+ * Numbers requests so that only the response to the latest one is used.
+ * `begin()` starts a request and returns a function that tells whether it is
+ * still the latest.
+ */
+export function createRequestSequence(): { begin(): () => boolean } {
+    let latest = 0;
+    return {
+        begin() {
+            const id = ++latest;
+            return () => id === latest;
+        }
+    };
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
