@@ -273,6 +273,11 @@ ui_urlpatterns = [
         view=views.AnalysisDetailView.as_view(),
         name="results-detail",
     ),
+    path(
+        "recycle-bin/",
+        view=login_required(views.RecycleBinView.as_view()),
+        name="recycle-bin",
+    ),
     #
     # Staff dashboards. `staff_member_required` gates them on exactly the flag
     # that gates the Django admin, and redirects everybody else to the admin
