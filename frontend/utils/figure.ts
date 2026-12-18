@@ -189,13 +189,34 @@ export function dataDomain(values: Iterable<number | null>, type: AxisType): Dom
 }
 
 /**
+ * Whether an axis of the given type can show a domain: both ends finite (and
+ * positive on a logarithmic axis) and far enough apart to be told apart.
+ */
+export function isValidDomain(domain: Domain, type: AxisType): boolean {
+    if (!domain.every(value => isPlottable(value, type))) {
+        return false;
+    }
+    const lower = toAxisSpace(domain[0], type);
+    const upper = toAxisSpace(domain[1], type);
+    return isFinite(lower) && isFinite(upper)
+        && upper - lower > 1e-12 * Math.max(Math.abs(lower), Math.abs(upper));
+}
+
+/* The new domain if the axis can show it, else the one it replaces. Zooming
+   out far enough overflows a logarithmic axis to 0 and infinity, and zooming
+   in far enough collapses any axis to a point; the view stops there instead. */
+function validOr(domain: Domain, type: AxisType, current: Domain): Domain {
+    return isValidDomain(domain, type) ? domain : current;
+}
+
+/**
  * Shift a domain by a fraction of its length, as dragging the plot does.
  */
 export function panDomain(domain: Domain, type: AxisType, fraction: number): Domain {
     const lower = toAxisSpace(domain[0], type);
     const upper = toAxisSpace(domain[1], type);
     const shift = (upper - lower) * fraction;
-    return [fromAxisSpace(lower + shift, type), fromAxisSpace(upper + shift, type)];
+    return validOr([fromAxisSpace(lower + shift, type), fromAxisSpace(upper + shift, type)], type, domain);
 }
 
 /**
@@ -210,20 +231,20 @@ export function zoomDomain(domain: Domain, type: AxisType, factor: number, ancho
     const lower = toAxisSpace(domain[0], type);
     const upper = toAxisSpace(domain[1], type);
     const fixed = lower + (upper - lower) * anchor;
-    return [
+    return validOr([
         fromAxisSpace(fixed + (lower - fixed) * factor, type),
         fromAxisSpace(fixed + (upper - fixed) * factor, type)
-    ];
+    ], type, domain);
 }
 
 /** The part of a domain between two fractions of its length. */
 export function subDomain(domain: Domain, type: AxisType, from: number, to: number): Domain {
     const lower = toAxisSpace(domain[0], type);
     const upper = toAxisSpace(domain[1], type);
-    return [
+    return validOr([
         fromAxisSpace(lower + (upper - lower) * Math.min(from, to), type),
         fromAxisSpace(lower + (upper - lower) * Math.max(from, to), type)
-    ];
+    ], type, domain);
 }
 
 function* seriesValues(spec: FigureSpec, axis: "x" | "y"): Iterable<number | null> {

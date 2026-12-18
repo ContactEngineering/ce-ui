@@ -4,6 +4,8 @@ import {
     barAt,
     buildFigure,
     dataDomain,
+    type Domain,
+    isValidDomain,
     legendItems,
     nearestPoint,
     panDomain,
@@ -76,6 +78,39 @@ describe("panDomain, zoomDomain and subDomain", () => {
         const [lower, upper] = subDomain([1, 10000], "log", 0.25, 0.5);
         expect(lower).toBeCloseTo(10);
         expect(upper).toBeCloseTo(100);
+    });
+
+    it("stops zooming out before a logarithmic axis overflows", () => {
+        // As twenty notches of the mouse wheel, and back
+        let domain: Domain = [1e-12, 1];
+        for (let i = 0; i < 20; i++) {
+            domain = zoomDomain(domain, "log", Math.exp(0.2), 0.5);
+            expect(isValidDomain(domain, "log")).toBe(true);
+        }
+        for (let i = 0; i < 20; i++) {
+            domain = zoomDomain(domain, "log", Math.exp(-0.2), 0.5);
+            expect(isValidDomain(domain, "log")).toBe(true);
+        }
+        expect(domain[0]).toBeGreaterThan(0);
+        expect(domain[1]).toBeLessThan(Infinity);
+    });
+
+    it("stops zooming in before the domain collapses to a point", () => {
+        let domain: Domain = [1000, 1001];
+        for (let i = 0; i < 100; i++) {
+            domain = zoomDomain(domain, "linear", 0.5, 0.5);
+        }
+        expect(isValidDomain(domain, "linear")).toBe(true);
+        expect(domain[1]).toBeGreaterThan(domain[0]);
+    });
+
+    it("tells which domains an axis can show", () => {
+        expect(isValidDomain([1, 10], "log")).toBe(true);
+        expect(isValidDomain([0, 10], "log")).toBe(false);
+        expect(isValidDomain([1, Infinity], "log")).toBe(false);
+        expect(isValidDomain([NaN, 1], "linear")).toBe(false);
+        expect(isValidDomain([0, 10], "linear")).toBe(true);
+        expect(isValidDomain([5, 5], "linear")).toBe(false);
     });
 });
 
