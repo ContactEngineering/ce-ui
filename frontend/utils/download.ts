@@ -89,6 +89,21 @@ function scaleColumn(values: (number | null)[] | null | undefined,
  * The scale factors convert each series into the common units of the plot axes,
  * exactly as the plot itself does, so an export matches what is on screen.
  */
+/**
+ * The data of a data source: the data that came with it, if the server sent
+ * them along (the series card does for series it has a copy of in its
+ * database), and otherwise fetched from its `url`.
+ */
+export async function fetchDataSourceData(
+    dataSource: any,
+    get: (url: string) => Promise<{data: any}>
+): Promise<any> {
+    if (dataSource.data != null) {
+        return dataSource.data;
+    }
+    return (await get(dataSource.url)).data;
+}
+
 export function seriesFromDataSource(dataSource: any, data: any): Series {
     // Columns in the units of y are scaled like y
     const scaledLikeY = (values: any) =>

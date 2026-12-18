@@ -12,6 +12,7 @@ import {
     buildSeriesCsvRows,
     buildSeriesTxt,
     describeRequestError,
+    fetchDataSourceData,
     seriesFromDataSource,
     slugifyFilename,
     toCsvText,
@@ -161,8 +162,8 @@ function updateCard() {
 
 /* Download the plotted data as a text or CSV file.
 
-   The data series themselves live in the object store and are fetched straight from there, in the same way the plot
-   fetches them. We convert them here rather than asking the server for a converted file, which would mean reading every
+   The data series come with the card if the server has a copy of them in its database, and are otherwise fetched
+   straight from the object store, in the same way the plot fetches them. We convert them here rather than asking the server for a converted file, which would mean reading every
    series back out of the object store inside the request. */
 async function downloadData(fileFormat) {
     const dataSources = _dataSources.value;
@@ -175,9 +176,10 @@ async function downloadData(fileFormat) {
 
     _nbPendingAjaxRequests.value++;
     try {
-        const responses = await Promise.all(dataSources.map(dataSource => axios.get(dataSource.url)));
+        const data = await Promise.all(
+            dataSources.map(dataSource => fetchDataSourceData(dataSource, url => axios.get(url))));
         const series = dataSources.map(
-            (dataSource, index) => seriesFromDataSource(dataSource, responses[index].data));
+            (dataSource, index) => seriesFromDataSource(dataSource, data[index]));
 
         if (fileFormat === "csv") {
             triggerBrowserDownload(
