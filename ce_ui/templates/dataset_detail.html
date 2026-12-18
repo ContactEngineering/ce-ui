@@ -11,6 +11,11 @@
 
     Everything below is therefore rendered server-side, and only for published
     datasets: an unpublished one is not public and has nothing to advertise.
+
+    That holds for the body as much as for the head. A harvester that finds no
+    readable text on a page takes it for an empty app shell and may disregard
+    the metadata in its head altogether, so the body carries a summary of the
+    dataset until Vue replaces it with the app.
 #}
 
 {% block title %}{% if publication %}{{ dataset_name }} - contact.engineering{% else %}{{ block.super }}{% endif %}{% endblock title %}
@@ -67,3 +72,36 @@
         <link rel="type" href="https://schema.org/AboutPage">
     {% endif %}
 {% endblock head_metadata %}
+
+{% block app_placeholder %}
+    {% if publication %}
+        <article class="container py-4">
+            <h1 class="h3">{{ dataset_name }}</h1>
+            <p class="lead">{{ dataset_authors }}</p>
+            <p>
+                Dataset published on contact.engineering on
+                <time datetime="{{ publication.datetime|date:'c' }}">{{ publication.datetime|date:'j F Y' }}</time>,
+                version {{ publication.version }}.
+            </p>
+            {{ object.description|linebreaks }}
+            <dl>
+                {% if publication.doi_url %}
+                    <dt>Digital object identifier (DOI)</dt>
+                    <dd>
+                        <a href="{{ publication.doi_url }}">{{ publication.doi_url }}</a>
+                    </dd>
+                {% endif %}
+                <dt>License</dt>
+                <dd><a href="{{ license_url }}">{{ license_title }}</a></dd>
+                {% if container_url %}
+                    <dt>Data</dt>
+                    <dd>
+                        <a href="{{ container_url }}">Download all measurements of this dataset as a ZIP archive</a>
+                    </dd>
+                {% endif %}
+            </dl>
+        </article>
+    {% else %}
+        {{ block.super }}
+    {% endif %}
+{% endblock app_placeholder %}

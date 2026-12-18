@@ -175,6 +175,87 @@ def test_description_of_the_dataset_is_linked(client, published):
     )
 
 
+def _visible_text(html):
+    """Text of a page as a client that does not run JavaScript reads it.
+
+    Mirrors the check F-UJI applies before it trusts a landing page: scripts,
+    styles, the title and `noscript` content do not count.
+    """
+    html = re.sub(
+        r"<(script|style|title|noscript)\b.*?</\1>", "", html, flags=re.S | re.I
+    )
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
+# F-UJI takes a page with no more visible text than this for an app shell,
+# renders it in a headless browser instead and, if that fails, ignores it.
+APP_SHELL_TEXT_LIMIT = 150
+
+
+@pytest.mark.django_db
+def test_summary_of_the_dataset_is_readable_without_javascript(client, published):
+    text = _visible_text(_get(client, published.surface))
+
+    assert "Microcrystalline Diamond" in text
+    assert "Harry Potter, Hermione Granger" in text
+    assert "MCD surface topography measured using TEM, AFM and Stylus." in text
+    assert "https://doi.org/10.12345/ce-abcde" in text
+    assert "Creative Commons Attribution 4.0 International Public License" in text
+    assert "Loading..." not in text
+
+
+@pytest.mark.django_db
+def test_page_is_not_mistaken_for_an_app_shell(client, published):
+    """Even a dataset with a short name and no description has enough text."""
+    published.surface.name = "A"
+    published.surface.description = ""
+    published.surface.save()
+    published.doi_name = ""
+    published.save()
+
+    text = _visible_text(_get(client, published.surface))
+
+    assert len(text) > APP_SHELL_TEXT_LIMIT
+
+
+@pytest.mark.django_db
+def test_summary_escapes_the_description(client, published):
+    published.surface.description = "Trouble: <b>bold</b>"
+    published.surface.save()
+
+    html = _get(client, published.surface)
+
+    assert "<b>bold</b>" not in html
+    assert "Trouble: &lt;b&gt;bold&lt;/b&gt;" in html
+
+
+@requires_schema_org
+@pytest.mark.django_db
+def test_typed_links_are_sent_as_a_header_too(client, published):
+    """The short link only redirects here; its headers are lost on the way."""
+    response = client.get(
+        reverse("ce_ui:surface-detail", kwargs={"pk": published.surface.pk})
+    )
+
+    link = response["Link"]
+    assert '<https://doi.org/10.12345/ce-abcde>; rel="cite-as"' in link
+    assert 'rel="describedby"; type="application/ld+json"' in link
+    assert 'rel="item"; type="application/zip"' in link
+
+
+@pytest.mark.django_db
+def test_unpublished_dataset_sends_no_typed_links(client, unpublished):
+    unpublished.grant_permission(unpublished.created_by, "view")
+    client.force_login(unpublished.created_by)
+
+    response = client.get(
+        reverse("ce_ui:surface-detail", kwargs={"pk": unpublished.pk})
+    )
+
+    assert "Link" not in response
+    assert "Loading..." in response.content.decode()
+
+
 @pytest.mark.django_db
 def test_only_authors_with_an_orcid_are_linked(client, published):
     html = _get(client, published.surface)

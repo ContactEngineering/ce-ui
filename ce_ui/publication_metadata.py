@@ -92,6 +92,8 @@ def publication_metadata(surface, request):
     if publication is None:
         return {"publication": None}
 
+    license_infos = settings.CC_LICENSE_INFOS[publication.license]
+
     return {
         "publication": publication,
         "dataset_name": surface.name,
@@ -108,8 +110,44 @@ def publication_metadata(surface, request):
         "metadata_url": _reverse_absolute(
             request, "publication:metadata", short_url=publication.short_url
         ),
-        "license_url": settings.CC_LICENSE_INFOS[publication.license][
-            "legal_code_url"
-        ],
+        "license_url": license_infos["legal_code_url"],
+        "license_title": license_infos["title"],
         "schema_org_jsonld": _jsonld(publication, request),
     }
+
+
+def add_signposting_header(response, publication, request):
+    """
+    Add the signposting typed links of a published dataset to its landing page.
+
+    The short link of a publication carries these links already, but it only
+    redirects here, and a client that follows the redirect reads the headers of
+    the page it ends up on.
+
+    Parameters
+    ----------
+    response : HttpResponse
+        Response to add the `Link` header to. Returned for convenience.
+    publication : Publication or None
+        The publication the page is about; None for an unpublished dataset,
+        which gets no header.
+    request : HttpRequest
+        Request used to turn routes into absolute URLs.
+
+    Returns
+    -------
+    HttpResponse
+        The same response.
+    """
+    if publication is None:
+        return response
+
+    try:
+        from topobank_publication.signposting import add_signposting
+    except ImportError:
+        # As for the schema.org description: an older plugin must not break
+        # the page.
+        _log.debug("Installed topobank-publication provides no signposting.")
+        return response
+
+    return add_signposting(response, publication, request)
