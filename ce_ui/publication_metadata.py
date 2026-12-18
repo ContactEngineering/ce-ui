@@ -14,6 +14,8 @@ described: an unpublished one is not public and has nothing to advertise.
 
 import json
 import logging
+import re
+from html.parser import HTMLParser
 
 from django.conf import settings
 from django.urls import NoReverseMatch, reverse
@@ -61,9 +63,81 @@ def _reverse_absolute(request, view_name, **kwargs):
         return None
 
 
+# Elements that start a new paragraph in the text of a description
+_BLOCK_ELEMENTS = frozenset(
+    [
+        "blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+        "li", "ol", "p", "pre", "ul",
+    ]
+)  # fmt: skip
+# Elements whose content is not text to be read
+_HIDDEN_ELEMENTS = frozenset(["script", "style"])
+
+
+class _ParagraphExtractor(HTMLParser):
+    """Collects the text of an HTML fragment, paragraph by paragraph."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.paragraphs = [[]]
+        self._hidden = 0
+
+    def _break(self):
+        if self.paragraphs[-1]:
+            self.paragraphs.append([])
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _HIDDEN_ELEMENTS:
+            self._hidden += 1
+        elif tag in _BLOCK_ELEMENTS:
+            self._break()
+
+    def handle_endtag(self, tag):
+        if tag in _HIDDEN_ELEMENTS:
+            self._hidden = max(0, self._hidden - 1)
+        elif tag in _BLOCK_ELEMENTS:
+            self._break()
+
+    def handle_data(self, data):
+        if self._hidden:
+            return
+        # A blank line separates paragraphs in a description that was written
+        # as plain text
+        for index, part in enumerate(re.split(r"\n\s*\n", data)):
+            if index > 0:
+                self._break()
+            self.paragraphs[-1].append(part)
+
+
+def description_paragraphs(surface):
+    """
+    The description of a dataset as paragraphs of plain text.
+
+    The dataset editor stores descriptions as HTML. A page that shows the
+    stored string escaped would display its markup, and one that shows it
+    unescaped would trust user input; reducing it to text avoids both. What is
+    returned is plain text that still has to be escaped when rendered.
+
+    Parameters
+    ----------
+    surface : Surface
+        The dataset.
+
+    Returns
+    -------
+    list of str
+        The non-empty paragraphs, each on a single line.
+    """
+    extractor = _ParagraphExtractor()
+    extractor.feed(surface.description or "")
+    extractor.close()
+    paragraphs = (" ".join("".join(parts).split()) for parts in extractor.paragraphs)
+    return [paragraph for paragraph in paragraphs if paragraph]
+
+
 def _description(surface):
     """Single-line, length-limited description of a dataset."""
-    description = " ".join((surface.description or "").split())
+    description = " ".join(description_paragraphs(surface))
     if len(description) > MAX_DESCRIPTION_LENGTH:
         description = description[: MAX_DESCRIPTION_LENGTH - 1].rstrip() + "…"
     return description
@@ -98,6 +172,7 @@ def publication_metadata(surface, request):
         "publication": publication,
         "dataset_name": surface.name,
         "dataset_description": _description(surface),
+        "dataset_description_paragraphs": description_paragraphs(surface),
         "dataset_authors": publication.get_authors_string(),
         "landing_page_url": request.build_absolute_uri(
             publication.get_absolute_url()

@@ -83,7 +83,10 @@
                 <time datetime="{{ publication.datetime|date:'c' }}">{{ publication.datetime|date:'j F Y' }}</time>,
                 version {{ publication.version }}.
             </p>
-            {{ object.description|linebreaks }}
+            {# The description is stored as HTML; it is shown as text, see `description_paragraphs` #}
+            {% for paragraph in dataset_description_paragraphs %}
+                <p>{{ paragraph }}</p>
+            {% endfor %}
             <dl>
                 {% if publication.doi_url %}
                     <dt>Digital object identifier (DOI)</dt>

@@ -7,6 +7,7 @@ https://github.com/ContactEngineering/topobank-publication/issues/21.
 
 import json
 import re
+from html import unescape
 
 import pytest
 from django.urls import NoReverseMatch, reverse
@@ -184,7 +185,9 @@ def _visible_text(html):
     html = re.sub(
         r"<(script|style|title|noscript)\b.*?</\1>", "", html, flags=re.S | re.I
     )
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+    # Character references are decoded before counting: `&nbsp;` is one
+    # character of white space to a reader, not six visible ones
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
 
 
 # F-UJI takes a page with no more visible text than this for an app shell,
@@ -219,14 +222,53 @@ def test_page_is_not_mistaken_for_an_app_shell(client, published):
 
 
 @pytest.mark.django_db
-def test_summary_escapes_the_description(client, published):
-    published.surface.description = "Trouble: <b>bold</b>"
+def test_rich_text_description_is_readable(client, published):
+    """The dataset editor stores HTML, which must not show up as markup."""
+    published.surface.description = (
+        "<p>Measured with <strong>AFM</strong> &amp; stylus.</p>"
+        "<ul><li><p>First scan</p></li><li><p>Second scan</p></li></ul>"
+    )
+    published.surface.save()
+
+    html = _get(client, published.surface)
+    summary = html.split("<article")[1].split("</article>")[0]
+
+    assert "Measured with AFM & stylus. First scan Second scan" in _visible_text(html)
+    # No markup of the description survives, neither rendered nor spelled out
+    assert "<strong>" not in summary and "&lt;" not in summary
+    # One paragraph per block of the description
+    assert "<p>Measured with AFM &amp; stylus.</p>" in summary
+    assert "<p>First scan</p>" in summary
+    assert [unescape(value) for value in _meta(html, "description")] == [
+        "Measured with AFM & stylus. First scan Second scan"
+    ]
+
+
+@pytest.mark.django_db
+def test_plain_text_description_keeps_its_paragraphs(client, published):
+    published.surface.description = "First paragraph,\nstill the first.\n\nSecond."
     published.surface.save()
 
     html = _get(client, published.surface)
 
-    assert "<b>bold</b>" not in html
-    assert "Trouble: &lt;b&gt;bold&lt;/b&gt;" in html
+    assert "<p>First paragraph, still the first.</p>" in html
+    assert "<p>Second.</p>" in html
+
+
+@pytest.mark.django_db
+def test_summary_does_not_render_markup_of_the_description(client, published):
+    published.surface.description = (
+        "Trouble: <b>bold</b> <script>alert(1)</script> 1 < 2 &lt;i&gt;"
+    )
+    published.surface.save()
+
+    html = _get(client, published.surface)
+    summary = html.split("<article")[1].split("</article>")[0]
+
+    # Markup is dropped, scripts with their content, and what remains is text
+    assert "<b>" not in summary and "<script" not in summary
+    assert "alert(1)" not in summary
+    assert "<p>Trouble: bold 1 &lt; 2 &lt;i&gt;</p>" in summary
 
 
 @requires_schema_org
