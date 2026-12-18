@@ -498,17 +498,39 @@ export function buildFigure(spec: FigureSpec): Figure {
     const left = padding
         + (yVisible ? MAJOR_TICK_LENGTH + tickGap + yTickLabelWidth : 0)
         + (yLabel.length > 0 ? labelGap + lineHeight : 0);
-    // The last tick label of the x axis sticks out to the right of the plot
-    const right = padding + 1.5 * fontSize;
+
+    // The ticks of the x axes, which depend on the width of the plot
+    const secondaryEnds = secondary == null ? null : [secondary.fromPrimary(xDomain[0]), secondary.fromPrimary(xDomain[1])];
+    const xAxesTicks = (width: number): { primary: AxisTicks, secondary: AxisTicks | null } => ({
+        primary: xVisible
+            ? axisTicks(xType, xDomain[0], xDomain[1], tickCount(width, 5.5 * fontSize))
+            : {major: [], minor: []},
+        secondary: secondaryEnds != null && secondaryEnds.every(end => isPlottable(end, xType))
+            ? axisTicks(xType, secondaryEnds[0], secondaryEnds[1], tickCount(width, 5.5 * fontSize))
+            : null,
+    });
+    // The tick labels of the x axes are centred on their ticks, so the last one
+    // sticks out to the right of the plot by up to half its width. The ticks
+    // depend on the width that is left, so they are chosen a second time if
+    // the labels turn out to need more room than first assumed.
+    const rightFor = (ticks: { primary: AxisTicks, secondary: AxisTicks | null }) => padding + Math.max(
+        1.5 * fontSize,
+        ...[...ticks.primary.major, ...(ticks.secondary?.major ?? [])]
+            .map(tick => estimateLabelWidth(tick.label, fontSize) / 2));
+    let right = padding + 1.5 * fontSize;
+    let xAxisTicks = xAxesTicks(Math.max(10, spec.width - left - right));
+    if (rightFor(xAxisTicks) > right) {
+        right = rightFor(xAxisTicks);
+        xAxisTicks = xAxesTicks(Math.max(10, spec.width - left - right));
+        right = Math.max(right, rightFor(xAxisTicks));
+    }
     const plotWidth = Math.max(10, spec.width - left - right);
     const area: Rectangle = {left, top, width: plotWidth, height: plotHeight};
 
     const xScale = makeScale(xType, xDomain, [left, left + plotWidth]);
     const yScale = makeScale(yType, yDomain, [top + plotHeight, top]);
 
-    const xTicks: AxisTicks = xVisible
-        ? axisTicks(xType, xDomain[0], xDomain[1], tickCount(plotWidth, 5.5 * fontSize))
-        : {major: [], minor: []};
+    const xTicks: AxisTicks = xAxisTicks.primary;
 
     const grid: SvgNode[] = [];
     const axes: SvgNode[] = [];
@@ -575,9 +597,8 @@ export function buildFigure(spec: FigureSpec): Figure {
     // and placed through the primary scale, so the two axes agree exactly for
     // any mapping between them, not just for one that is linear on screen.
     if (secondary != null) {
-        const ends = [secondary.fromPrimary(xDomain[0]), secondary.fromPrimary(xDomain[1])];
-        if (ends.every(end => isPlottable(end, xType))) {
-            const ticks = axisTicks(xType, ends[0], ends[1], tickCount(plotWidth, 5.5 * fontSize));
+        const ticks = xAxisTicks.secondary;
+        if (ticks != null) {
             for (const tick of ticks.major) {
                 const x = px(xScale(secondary.toPrimary(tick.value)));
                 axes.push(svg("line", {x1: x, x2: x, y1: px(top - MAJOR_TICK_LENGTH), y2: px(top), ...tickAttributes}));

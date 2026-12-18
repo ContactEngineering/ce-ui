@@ -12,6 +12,7 @@ import {
     subDomain,
     zoomDomain
 } from "@/utils/figure";
+import {estimateLabelWidth} from "@/utils/label";
 import {serializeSvg, type SvgNode} from "@/utils/svg";
 
 function findAll(node: SvgNode, tag: string): SvgNode[] {
@@ -125,6 +126,18 @@ describe("buildFigure", () => {
         expect(figure.yScale(1)).toBeCloseTo(area.top);
         expect(area.left + area.width).toBeLessThan(600);
         expect(area.top + area.height).toBeLessThan(300);
+    });
+
+    it("makes room for long tick labels at the right end of the x axis", () => {
+        // Zoomed in far enough that the labels need many decimals, with the
+        // last tick at the very end of the axis
+        const figure = buildFigure({...base, xAxis: {domain: [1000, 1000.00002]}, yAxis: {domain: [0, 1]}});
+        const labels = findAll(figure.svg, "text").filter(node => node.attrs["text-anchor"] === "middle");
+        expect(labels.map(textOf)).toContain("1000.000020");
+        for (const label of labels) {
+            const halfWidth = estimateLabelWidth([{text: textOf(label)}], 16) / 2;
+            expect(Number(label.attrs.x) + halfWidth).toBeLessThanOrEqual(600);
+        }
     });
 
     it("derives the domain from the data", () => {
