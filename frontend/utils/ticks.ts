@@ -61,6 +61,23 @@ export function linearTickLabels(values: number[], step: number): LabelRun[][] {
 }
 
 /**
+ * The distance between ticks that D3 chooses for an interval: 1, 2 or 5 times
+ * a power of ten (this is `tickStep` of d3-array).
+ *
+ * @returns The spacing, or null if the interval is empty.
+ */
+function tickSpacing(lower: number, upper: number, count: number): number | null {
+    const raw = (upper - lower) / count;
+    if (!(raw > 0) || !isFinite(raw)) {
+        return null;
+    }
+    const power = Math.floor(Math.log10(raw));
+    const error = raw / powerOfTen(power);
+    const factor = error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1;
+    return factor * powerOfTen(power);
+}
+
+/**
  * Ticks of a linear axis.
  *
  * @param start Lower end of the axis.
@@ -71,8 +88,11 @@ export function linearTicks(start: number, end: number, count: number): AxisTick
     const [lower, upper] = start <= end ? [start, end] : [end, start];
     const values = scaleLinear().domain([lower, upper]).ticks(Math.max(1, count));
     if (values.length < 2) {
+        // A lone tick has no neighbour to measure the precision against; the
+        // spacing D3 chose for the axis is what it was rounded to
+        const spacing = tickSpacing(lower, upper, Math.max(1, count));
         return {
-            major: values.map(value => ({value, label: linearTickLabels([value], Math.abs(value) || 1)[0]})),
+            major: values.map(value => ({value, label: linearTickLabels([value], spacing ?? (Math.abs(value) || 1))[0]})),
             minor: []
         };
     }

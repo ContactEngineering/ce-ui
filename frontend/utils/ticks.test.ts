@@ -50,6 +50,16 @@ describe("linearTicks", () => {
         expect(ticks.minor).toContain(-2);
         expect(ticks.minor).toContain(12);
     });
+
+    it("labels a lone tick with the precision of the tick spacing", () => {
+        const ticks = linearTicks(1.1, 1.9, 2);
+        expect(ticks.major.map(tick => tick.value)).toEqual([1.5]);
+        expect(texts(ticks)).toEqual(["1.5"]);
+        // The same on a logarithmic axis spanning less than two decades
+        expect(texts(logTicks(1.1, 1.9, 2))).toEqual(["1.5"]);
+        // and for a value far from one
+        expect(texts(linearTicks(1.1e-7, 1.9e-7, 2))).toEqual(["1.5×10⁻⁷"]);
+    });
 });
 
 describe("logTicks", () => {
