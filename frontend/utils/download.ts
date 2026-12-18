@@ -271,7 +271,15 @@ export const DOWNLOAD_URL_LIFETIME_MS = 60_000;
  * download if it has already been revoked.
  */
 export function triggerBrowserDownload(filename: string, content: string, mimeType: string): void {
-    const url = URL.createObjectURL(new Blob([content], {type: mimeType}));
+    triggerBlobDownload(filename, new Blob([content], {type: mimeType}));
+}
+
+/**
+ * Hand a blob to the browser as a file download; see `triggerBrowserDownload`
+ * for why the link is attached and its URL revoked late.
+ */
+export function triggerBlobDownload(filename: string, blob: Blob): void {
+    const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = filename;

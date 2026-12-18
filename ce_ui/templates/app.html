@@ -22,14 +22,6 @@
     {% if serialized_object %}
         {{ serialized_object|json_script:"object" }}
     {% endif %}
-    {# Prebuilt BokehJS bundle, exposed as the global `Bokeh`. The app bundle #}
-    {# references it via webpack `externals` (see webpack.config.js), so these #}
-    {# must load before app.bundle.js. The version is the one pinned for #}
-    {# @bokeh/bokehjs in package.json, read by `ce_ui.bokehjs`. #}
-    <script src="https://cdn.bokeh.org/bokeh/release/bokeh-{{ bokehjs_version }}.min.js"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.bokeh.org/bokeh/release/bokeh-api-{{ bokehjs_version }}.min.js"
-            crossorigin="anonymous"></script>
     <script src="{% static 'js/app.bundle.js' %}"></script>
     <script>
         /**

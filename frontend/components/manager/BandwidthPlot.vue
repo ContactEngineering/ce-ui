@@ -1,9 +1,10 @@
 <script setup>
 
-import {onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {ColumnDataSource, HoverTool, OpenURL, Plotting, TapTool} from "@bokeh/bokehjs";
-import {applyDefaultBokehStyle} from "@/utils/bokeh";
+import {computed} from "vue";
+
 import {bandwidthPlotData} from "@/utils/bandwidth";
+
+import PlotFigure from "@/components/ui/PlotFigure.vue";
 
 const props = defineProps({
     topographies: {
@@ -12,138 +13,66 @@ const props = defineProps({
     }
 });
 
-const _bokehPlotElement = ref(null);
+const RELIABLE_COLOR = '#2c90d9';
+const UNRELIABLE_COLOR = '#dc3545';
 
-// Bokeh objects, kept so they can be disposed on unmount
-let _figure = null;
-let _view = null;
+const _data = computed(() => bandwidthPlotData(props.topographies));
 
-// Hover tool
-const hover_tool = new HoverTool({
-    'tooltips': '<div style="width: 7rem;">' +
-        '<img src="@thumbnail" width="100%" alt="Thumbnail is missing">' +
-        '<span>@name</span>' +
-        '</div>'
+/* One bar per measurement spanning its bandwidth, with the part below the
+   reliability cutoff drawn over it. The second half of the list repeats the
+   measurements, so the index of a bar modulo their number is the measurement. */
+const _bars = computed(() => {
+    const data = _data.value;
+    const bar = (index, right, color) => ({
+        x0: data.left[index], x1: right, y0: data.y[index] - 0.5, y1: data.y[index] + 0.5, color
+    });
+    return [
+        ...data.y.map((_, index) => bar(index, data.right[index], RELIABLE_COLOR)),
+        // Measurements without a cutoff get no bar: a missing value cannot be drawn
+        ...data.y.map((_, index) => bar(index, data.cutoff[index] ?? NaN, UNRELIABLE_COLOR))
+    ];
 });
 
-// Tap tool
-const tap_tool = new TapTool({
-    callback: new OpenURL({
-        url: "@link",
-        same_tab: true
-    })
-});
+const _legend = {
+    location: "top_left",
+    title: "Measurement artifacts",
+    items: [
+        {label: "Reliable", color: RELIABLE_COLOR, swatch: true},
+        {label: "Unreliable", color: UNRELIABLE_COLOR, swatch: true}
+    ]
+};
 
-// Construct data source
-const bw_source = new ColumnDataSource({
-    data: {
-        y: [],
-        left: [],
-        cutoff: [],
-        right: [],
-        name: [],
-        thumbnail: [],
-        link: []
-    }
-});
-
-function setPlotData(topographies) {
-    bw_source.data = bandwidthPlotData(topographies);
+function measurementIndex(barIndex) {
+    return barIndex % _data.value.y.length;
 }
 
-onMounted(() => {
-    // Bokeh figure
-    const figure = new Plotting.Figure({
-        x_axis_label: 'Bandwidth (m)',
-        x_axis_type: 'log',
-        output_backend: 'svg',
-        sizing_mode: 'stretch_width',
-        tools: [hover_tool, tap_tool],
-        toolbar_location: null,
-    });
-
-    // Apply default settings
-    applyDefaultBokehStyle(figure);
-
-    // Adjust properties not accessible in the constructor
-    figure.yaxis.visible = false;
-    figure.grid.visible = false;
-    figure.outline_line_color = null;
-    figure.legend.location = "top_left";
-    figure.legend.title = "Measurement artifacts";
-    figure.legend.title_text_font_style = "bold";
-    figure.legend.background_fill_color = "#f0f0f0";
-    figure.legend.border_line_width = 3;
-    figure.legend.border_line_cap = "round";
-
-    // Construct glyphs
-    figure.hbar({
-        y: {field: 'y'},
-        left: {field: 'left'},
-        right: {field: 'right'},
-        height: 1.0,
-        color: '#2c90d9',
-        name: 'bandwidths',
-        legend_label: "Reliable",
-        level: "underlay",
-        source: bw_source
-    });
-
-    figure.hbar({
-        y: {field: 'y'},
-        left: {field: 'left'},
-        right: {field: 'cutoff'},
-        height: 1.0,
-        color: '#dc3545',
-        name: 'bandwidths',
-        legend_label: "Unreliable",
-        level: "underlay",
-        source: bw_source
-    });
-
-    // Render to component
-    _figure = figure;
-    _view = Plotting.show(figure, _bokehPlotElement.value);
-
-    // Set data
-    setPlotData(props.topographies);
-});
-
-watch(() => props.topographies, (newValue, oldValue) => {
-    setPlotData(newValue);
-});
-
-onBeforeUnmount(() => {
-    /* Dispose the embedded Bokeh view and clear the figure's document so they do not leak. */
-    if (_view != null) {
-        Promise.resolve(_view).then(view => {
-            try {
-                if (view != null && typeof view.remove === "function") {
-                    view.remove();
-                }
-            } catch (e) {
-                /* Ignore errors during teardown */
-            }
-        }).catch(() => { /* Ignore rejected view promises during teardown */ });
-        _view = null;
+function onTap(hit) {
+    if (hit.barIndex != null) {
+        window.location.href = _data.value.link[measurementIndex(hit.barIndex)];
     }
-    try {
-        const doc = _figure == null ? null : _figure.document;
-        if (doc != null && typeof doc.clear === "function") {
-            doc.clear();
-        }
-    } catch (e) {
-        /* Ignore errors during teardown */
-    }
-    _figure = null;
-    // Clear the data source accumulators
-    bw_source.data = {
-        y: [], left: [], cutoff: [], right: [], name: [], thumbnail: [], link: []
-    };
-});
+}
 
 </script>
 
 <template>
-    <div ref="_bokehPlotElement"></div>
+    <PlotFigure :bars="_bars"
+                :frame="false"
+                :grid="false"
+                :height="Math.min(600, 140 + 24 * _data.y.length)"
+                :legend="_legend"
+                :selectable="true"
+                :tools="false"
+                :x-axis="{label: 'Bandwidth (m)', type: 'log'}"
+                :y-axis="{visible: false}"
+                filename="bandwidths"
+                @tap="onTap">
+        <template #tooltip="hovered">
+            <div v-if="hovered.barIndex != null" style="width: 7rem;">
+                <img v-if="_data.thumbnail[measurementIndex(hovered.barIndex)] != null"
+                     :src="_data.thumbnail[measurementIndex(hovered.barIndex)]"
+                     width="100%" alt="Thumbnail is missing">
+                <span>{{ _data.name[measurementIndex(hovered.barIndex)] }}</span>
+            </div>
+        </template>
+    </PlotFigure>
 </template>

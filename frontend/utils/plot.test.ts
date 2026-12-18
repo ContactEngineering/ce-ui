@@ -7,7 +7,10 @@ import {
     buildCategoryElements,
     dashArray,
     DASHES,
+    GREYS,
     legendLabel,
+    PLASMA,
+    plotColumns,
     seriesDash
 } from "@/utils/plot";
 
@@ -159,5 +162,51 @@ describe("legendLabel", () => {
         expect(legendLabel(dataSource("topo-1", 0, "s", 0), categories)).toBe("topo-1");
         expect(legendLabel(dataSource("topo-1", 0, "s", 0, {hasParent: true}), categories))
             .toBe("└─ topo-1");
+    });
+});
+
+describe("palettes", () => {
+    it("are 256 hex colors", () => {
+        for (const palette of [GREYS, PLASMA]) {
+            expect(palette).toHaveLength(256);
+            expect(palette.every(color => /^#[0-9a-f]{6}$/.test(color))).toBe(true);
+        }
+    });
+
+    it("run from black to white and from dark blue to yellow", () => {
+        expect(GREYS[0]).toBe("#000000");
+        expect(GREYS[255]).toBe("#ffffff");
+        expect(PLASMA[0]).toBe("#0d0887");
+        expect(PLASMA[255]).toBe("#f0f921");
+    });
+});
+
+describe("plotColumns", () => {
+    it("defaults to the x and y columns of the data", () => {
+        expect(plotColumns({}, {}, {x: [1, 2], y: [3, 4]}))
+            .toEqual({x: [1, 2], y: [3, 4], alpha: null, auxiliary: {}});
+    });
+
+    it("lets the plot pick its columns", () => {
+        const plot = {
+            xData: (data: any) => data.load,
+            yData: (data: any) => data.area,
+            alphaData: (data: any) => data.converged.map((value: boolean) => value ? 1 : 0.3),
+            auxiliaryDataColumns: {dataPath: "data_paths"}
+        };
+        const data = {load: [1, 2], area: [0.1, 0.2], converged: [true, false], data_paths: ["a", "b"]};
+        expect(plotColumns(plot, {}, data)).toEqual({
+            x: [1, 2], y: [0.1, 0.2], alpha: [1, 0.3], auxiliary: {dataPath: ["a", "b"]}
+        });
+    });
+
+    it("applies the scale factors of the data source, keeping missing values missing", () => {
+        expect(plotColumns({}, {xScaleFactor: 10, yScaleFactor: 0.5}, {x: [1, null], y: [4, 6]}))
+            .toMatchObject({x: [10, null], y: [2, 3]});
+    });
+
+    it("copes with missing columns", () => {
+        expect(plotColumns({auxiliaryDataColumns: {a: "missing"}}, {}, {}))
+            .toEqual({x: [], y: [], alpha: null, auxiliary: {a: []}});
     });
 });
