@@ -204,3 +204,47 @@ export function subjectUrl(analysis: any): string | null {
     const subject = analysis?.subject;
     return subject?.topography ?? subject?.surface ?? subject?.tag ?? null;
 }
+
+/* A queue that runs at most `limit` tasks at once, for work that turns up
+   bit by bit (e.g. a poll reports a new failure while the names of the
+   subjects are still being fetched): everything added shares the one limit.
+   Each task has a key; `clear` drops the tasks that have not started and
+   returns their keys, so that the caller can ask for them again later. A
+   task's errors are its own to handle; the queue only moves on. */
+export class TaskQueue {
+    private readonly limit: number;
+    private readonly waiting: {key: string, task: () => Promise<unknown>}[] = [];
+    private running = 0;
+
+    constructor(limit: number) {
+        this.limit = Math.max(1, limit);
+    }
+
+    get active(): number {
+        return this.running;
+    }
+
+    get pending(): number {
+        return this.waiting.length;
+    }
+
+    add(key: string, task: () => Promise<unknown>): void {
+        this.waiting.push({key, task});
+        this.next();
+    }
+
+    clear(): string[] {
+        return this.waiting.splice(0).map(({key}) => key);
+    }
+
+    private next(): void {
+        while (this.running < this.limit && this.waiting.length > 0) {
+            const {task} = this.waiting.shift()!;
+            this.running += 1;
+            Promise.resolve().then(task).catch(() => undefined).finally(() => {
+                this.running -= 1;
+                this.next();
+            });
+        }
+    }
+}

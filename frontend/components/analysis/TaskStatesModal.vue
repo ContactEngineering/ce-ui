@@ -52,6 +52,7 @@ import {
     subjectUrl,
     TASK_GROUPS,
     type TaskGroup,
+    TaskQueue,
     type TaskSortKey
 } from "@/utils/tasks";
 
@@ -77,6 +78,8 @@ const _subjectNames = reactive(new Map<string, string>());
 const _errors = reactive(new Map<number, string>());
 // What was asked for already, so that a poll does not ask again
 const _requested = new Set<string>();
+// All fetches of this list share one limit, also those a poll adds later
+const _fetchQueue = new TaskQueue(FETCH_CONCURRENCY);
 
 function failureReason(analysis: any): Promise<string | null> {
     if (analysis.task_error) {
@@ -95,15 +98,17 @@ function showRequestFailed(error: any) {
 }
 
 function fetchInfo() {
-    const fetches: (() => Promise<void>)[] = [];
+    const fetch = (key: string, task: () => Promise<void>) => {
+        _requested.add(key);
+        _fetchQueue.add(key, task);
+    };
     for (const analysis of analyses.value ?? []) {
         if (analysis == null) {
             continue;
         }
         const functionUrl = analysis.function;
         if (functionUrl != null && !_requested.has(functionUrl)) {
-            _requested.add(functionUrl);
-            fetches.push(() => cachedGet(functionUrl).then(data => {
+            fetch(functionUrl, () => cachedGet(functionUrl).then(data => {
                 _functionNames.set(functionUrl, data.display_name);
             }).catch(error => {
                 _requested.delete(functionUrl);
@@ -112,8 +117,7 @@ function fetchInfo() {
         }
         const url = subjectUrl(analysis);
         if (url != null && !_requested.has(url)) {
-            _requested.add(url);
-            fetches.push(() => cachedGet(url).then(data => {
+            fetch(url, () => cachedGet(url).then(data => {
                 _subjectNames.set(url, data.name);
             }).catch(error => {
                 _requested.delete(url);
@@ -122,9 +126,8 @@ function fetchInfo() {
         }
         const errorKey = `error:${analysis.id}`;
         if (analysis.task_state === 'fa' && !_errors.has(analysis.id) && !_requested.has(errorKey)) {
-            _requested.add(errorKey);
             const id = analysis.id;
-            fetches.push(() => failureReason(analysis).then(message => {
+            fetch(errorKey, () => failureReason(analysis).then(message => {
                 // Unless the task was renewed meanwhile
                 if (_requested.has(errorKey)) {
                     _errors.set(id, message ?? "The task did not report why it failed.");
@@ -135,12 +138,18 @@ function fetchInfo() {
             }));
         }
     }
-    mapWithConcurrency(fetches, FETCH_CONCURRENCY, fetch => fetch());
 }
 
 watch([visible, analyses], () => {
     if (visible.value) {
         fetchInfo();
+    } else {
+        // A list that was only glanced at must not go on to fetch everything:
+        // what has not started is dropped, and asked for again when the list
+        // is opened again
+        for (const key of _fetchQueue.clear()) {
+            _requested.delete(key);
+        }
     }
 }, {immediate: true, deep: true});
 
@@ -286,9 +295,26 @@ async function renewOne(analysis: any) {
 const _failed = computed(() => (analyses.value ?? [])
     .filter(analysis => analysis?.task_state === 'fa' && !_renewing.has(analysis.id)));
 
+// A bulk renewal is in progress; the button stays disabled until it settles
+const _renewingFailed = ref(false);
+
 async function renewFailed() {
+    if (_renewingFailed.value) {
+        return;
+    }
     const failed = _failed.value;
-    const results = await mapWithConcurrency(failed, RENEW_CONCURRENCY, renew);
+    // Reserved right away, not when their request starts, so that neither
+    // their own renew nor another bulk run can renew them a second time
+    for (const analysis of failed) {
+        _renewing.add(analysis.id);
+    }
+    _renewingFailed.value = true;
+    let results;
+    try {
+        results = await mapWithConcurrency(failed, RENEW_CONCURRENCY, renew);
+    } finally {
+        _renewingFailed.value = false;
+    }
     const errors = results.map(r => r.status === "fulfilled" ? r.value : r.reason).filter(e => e != null);
     if (errors.length > 0) {
         toast.create({
@@ -346,7 +372,7 @@ async function renewFailed() {
                          class="ms-auto"
                          size="sm"
                          variant="outline-primary"
-                         :disabled="_isAnonymous"
+                         :disabled="_isAnonymous || _renewingFailed"
                          :title="_isAnonymous ? SIGN_IN_TO_RENEW : 'Run every failed analysis again'"
                          @click="renewFailed">
                     <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Renew failed ({{ _failed.length }})

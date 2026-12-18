@@ -11,6 +11,7 @@ import {
     sortTasks,
     subjectUrl,
     TASK_GROUPS,
+    TaskQueue,
     type TaskGroup,
     taskGroup
 } from "@/utils/tasks";
@@ -160,5 +161,60 @@ describe("subjectUrl", () => {
         expect(subjectUrl({subject: {tag: "g/"}})).toBe("g/");
         expect(subjectUrl({subject: {}})).toBeNull();
         expect(subjectUrl(null)).toBeNull();
+    });
+});
+
+describe("TaskQueue", () => {
+    function deferred() {
+        let resolve!: () => void;
+        let reject!: (error: Error) => void;
+        const promise = new Promise<void>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return {promise, resolve, reject};
+    }
+
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    it("shares one limit among tasks added at different times", async () => {
+        const queue = new TaskQueue(2);
+        const tasks = [deferred(), deferred(), deferred(), deferred()];
+        const started: number[] = [];
+        queue.add("a", () => (started.push(0), tasks[0].promise));
+        queue.add("b", () => (started.push(1), tasks[1].promise));
+        await tick();
+        // Added later, as a poll would: waits for a free place
+        queue.add("c", () => (started.push(2), tasks[2].promise));
+        queue.add("d", () => (started.push(3), tasks[3].promise));
+        await tick();
+        expect(started).toEqual([0, 1]);
+        expect([queue.active, queue.pending]).toEqual([2, 2]);
+        // A failed task frees its place like a finished one
+        tasks[0].reject(new Error("failed"));
+        await tick();
+        expect(started).toEqual([0, 1, 2]);
+        tasks[1].resolve();
+        tasks[2].resolve();
+        await tick();
+        expect(started).toEqual([0, 1, 2, 3]);
+        tasks[3].resolve();
+        await tick();
+        expect([queue.active, queue.pending]).toEqual([0, 0]);
+    });
+
+    it("drops the tasks that have not started and names them", async () => {
+        const queue = new TaskQueue(1);
+        const first = deferred();
+        const started: string[] = [];
+        for (const key of ["a", "b", "c"]) {
+            queue.add(key, () => (started.push(key), key === "a" ? first.promise : Promise.resolve()));
+        }
+        await tick();
+        expect(queue.clear()).toEqual(["b", "c"]);
+        first.resolve();
+        await tick();
+        expect(started).toEqual(["a"]);
+        expect(queue.active).toBe(0);
     });
 });
