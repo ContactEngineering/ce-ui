@@ -180,7 +180,9 @@ watch(() => props.dataSources, (newVal, oldVal) => {
     let hasChanged = !oldVal || newVal.length !== oldVal.length;
     if (!hasChanged) {
         for (const [index, val] of newVal.entries()) {
-            hasChanged = hasChanged || (val.url !== oldVal[index].url);
+            // A series that comes with the data sources can be replaced under
+            // an unchanged URL, or have none, so its payload counts as well
+            hasChanged = hasChanged || (val.url !== oldVal[index].url) || (val.data !== oldVal[index].data);
         }
     }
     if (hasChanged && isMounted.value) {
