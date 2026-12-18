@@ -31,6 +31,11 @@ const _group = computed(() => TASK_GROUPS.find(g => g.group === taskGroup(props.
 
 const _ownKwargsText = computed(() => formatKwargs(props.ownKwargs));
 
+// The line is cut to the width of the list, the parameters with the name:
+// the tooltip has both in full
+const _subjectTitle = computed(() => [props.subjectName, _ownKwargsText.value]
+    .filter(text => text != null && text !== "").join("\n") || undefined);
+
 const _createdAt = computed(() => formatDateTime(props.analysis.created_at || props.analysis.creation_time));
 const _startedAt = computed(() => formatDateTime(props.analysis.task_start_time));
 
@@ -58,7 +63,7 @@ const _errorExpanded = ref(false);
             <span class="visually-hidden">{{ _group.label }}</span>
         </td>
         <td class="task-subject">
-            <div class="text-truncate" :title="subjectName ?? undefined">
+            <div class="text-truncate" :title="_subjectTitle">
                 <span v-if="subjectName != null">{{ subjectName }}</span>
                 <span v-else class="text-body-secondary">Loading&hellip;</span>
                 <span v-if="_ownKwargsText !== ''" class="text-body-secondary ms-2">{{ _ownKwargsText }}</span>
