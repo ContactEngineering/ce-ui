@@ -105,6 +105,57 @@ export function assignElementColors(elements: CategoryElement[],
     }
 }
 
+/** A parent element with its children, or (without a parent) loose elements. */
+export interface CategoryGroup<T extends { hasParent: boolean } = CategoryElement> {
+    parent: T | null;
+    children: T[];
+}
+
+/**
+ * Arrange the elements of a category by the hierarchy their order encodes: an
+ * element that is a child belongs to the closest parent before it. Without any
+ * child, all elements form a single group that has no parent.
+ */
+export function groupCategoryElements<T extends { hasParent: boolean }>(elements: T[]): CategoryGroup<T>[] {
+    if (!elements.some(element => element.hasParent)) {
+        return [{parent: null, children: elements}];
+    }
+    const groups: CategoryGroup<T>[] = [];
+    let current: CategoryGroup<T> | null = null;
+    for (const element of elements) {
+        if (!element.hasParent) {
+            current = {parent: element, children: []};
+            groups.push(current);
+        } else {
+            if (current == null) {
+                current = {parent: null, children: []};
+                groups.push(current);
+            }
+            current.children.push(element);
+        }
+    }
+    return groups;
+}
+
+/**
+ * Narrow groups down to the elements whose title contains a search text,
+ * ignoring case. A group whose parent matches keeps all of its children; one
+ * with nothing left is dropped. An empty search keeps everything.
+ */
+export function filterCategoryGroups<T extends { hasParent: boolean, title: string }>(
+    groups: CategoryGroup<T>[], search: string): CategoryGroup<T>[] {
+    const needle = search.trim().toLowerCase();
+    if (needle === "") {
+        return groups;
+    }
+    const matches = (element: T) => String(element.title).toLowerCase().includes(needle);
+    return groups
+        .map(group => group.parent != null && matches(group.parent)
+            ? group
+            : {parent: group.parent, children: group.children.filter(matches)})
+        .filter(group => group.children.length > 0 || (group.parent != null && matches(group.parent)));
+}
+
 /**
  * SVG `stroke-dasharray` of a named line dash, used for the lines of a plot
  * and for the samples of them in the plot controls. The patterns are in

@@ -3,8 +3,8 @@
  * Plots data series fetched from URLs and adds elements for controlling the appearance of the plot.
  * - Data sources: Each data source describes one series (where to fetch it, its subject, its styling). The same data
  *   sources can be shown in several plots, each of which picks the columns it shows; several plots appear as tabs.
- * - Categories: Each data source can be assigned multiple *categories*. Each category receives interactive chips
- *   that allow showing/hiding all data sources belonging to a specific value of this category.
+ * - Categories: Each data source can be assigned multiple *categories*. Each category receives a button that opens a
+ *   dialog for showing/hiding all data sources belonging to a specific value of this category.
  *
  * The plots themselves are drawn by `PlotFigure`.
  */
@@ -12,6 +12,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch} from "vue";
 
 import {
+    BBadge,
     BButton,
     BTab,
     BTabs
@@ -24,7 +25,6 @@ import {
     assignElementColors,
     assignElementDashes,
     applySeriesDashes,
-    dashArray,
     buildCategoryElements,
     GREYS,
     legendLabel,
@@ -35,6 +35,8 @@ import {
 
 import PlotFigure from "@/components/ui/PlotFigure.vue";
 import PlotOptions from "@/components/ui/PlotOptions.vue";
+import PlotSelectionModal from "@/components/ui/PlotSelectionModal.vue";
+import PlotTools from "@/components/ui/PlotTools.vue";
 
 // Bookkeeping of pending ajax requests for displaying spinners
 const nbPendingAjaxRequests = defineModel('nbPendingAjaxRequests', {required: false, default: 0});
@@ -104,6 +106,12 @@ const _symbolSize = ref(10);
 const _opacity = ref(0.4);
 const _lineWidth = ref(1);
 const showOptions = ref(false);
+// The plot tools are shared by all plots of this component and sit with its other controls
+const _dragMode = ref("pan");
+const _wheelZoom = ref(false);
+const _activePlot = ref(0);  // Index of the plot (tab) on display
+const _selectionModalCategory = ref(null);  // Index of the category whose elements are being chosen in the modal
+
 
 // Component lifecycle tracking for teardown safety
 let isMounted = false;
@@ -252,43 +260,15 @@ function setElementSelected(categoryIndex, element, selected) {
     }
 }
 
-function groupCategoryElements(elements) {
-    const hasHierarchy = elements.some(e => e.hasParent);
-    if (!hasHierarchy) {
-        return [{ parent: null, children: elements }];
-    }
-
-    const groups = [];
-    let currentGroup = null;
-
+/* Show or hide several elements of a category at once */
+function setElementsSelected(categoryIndex, elements, selected) {
     for (const element of elements) {
-        if (!element.hasParent) {
-            currentGroup = {
-                parent: element,
-                children: []
-            };
-            groups.push(currentGroup);
-        } else {
-            if (!currentGroup) {
-                currentGroup = {
-                    parent: null,
-                    children: []
-                };
-                groups.push(currentGroup);
-            }
-            currentGroup.children.push(element);
-        }
+        setElementSelected(categoryIndex, element, selected);
     }
-    return groups;
 }
 
-function toggleGroupParent(categoryIndex, group) {
-    if (!group.parent) return;
-    const nextState = !group.parent.selected;
-    setElementSelected(categoryIndex, group.parent, nextState);
-    for (const child of group.children) {
-        setElementSelected(categoryIndex, child, nextState);
-    }
+function nbSelected(category) {
+    return category.elements.filter(element => element.selected).length;
 }
 
 /* The columns each plot shows of each data source; null for a data source whose data has not arrived yet */
@@ -381,6 +361,9 @@ const _figureProps = computed(() => {
 
 /* Save the plot(s) to a file each, as SVG (the default) or PNG. Exposed so parent components can offer a download
    entry in their own menus. */
+/* The plot on display, which is what the plot tools act on */
+const _activeFigure = computed(() => _figures.value[_plots.value.length > 1 ? _activePlot.value : 0]);
+
 async function download(format = "svg") {
     for (const figure of _figures.value) {
         await figure?.download(format);
@@ -411,13 +394,17 @@ function onTap(plotIndex, hit) {
 
 <template>
     <div class="plot-wrapper">
-        <component :is="_plots.length > 1 ? BTabs : 'div'" :class="{'mb-2': _plots.length > 1}">
+        <component :is="_plots.length > 1 ? BTabs : 'div'" :class="{'mb-2': _plots.length > 1}"
+                   v-bind="_plots.length > 1 ? {index: _activePlot, 'onUpdate:index': value => _activePlot = value} : {}">
             <component :is="_plots.length > 1 ? BTab : 'div'"
                        v-for="(figure, index) in _figureProps"
                        :key="index"
                        v-bind="_plots.length > 1 ? {title: _plots[index].title, active: index === 0} : {}">
                 <PlotFigure :ref="el => _figures[index] = el"
                             v-bind="figure"
+                            v-model:drag-mode="_dragMode"
+                            v-model:wheel-zoom="_wheelZoom"
+                            :toolbar="false"
                             @tap="hit => onTap(index, hit)">
                     <template #tooltip="hovered">
                         <template v-if="hovered.seriesIndex != null">
@@ -437,59 +424,35 @@ function onTap(plotIndex, hit) {
             </component>
         </component>
 
+        <!-- One toolbar for everything that controls the plot: what is shown on the left, how on the right -->
         <div class="plot-controls mt-2 pt-2 border-top">
-            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
-                <!-- Category Filter Clusters -->
-                <div class="d-flex flex-column gap-2 flex-grow-1">
-                    <div v-for="(category, categoryIndex) in _categoryElements" :key="category.key"
-                         class="category-block">
-                        <div class="small fw-bold text-secondary mb-1">{{ category.title }}:</div>
-
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <div v-for="(group, gIdx) in groupCategoryElements(category.elements)" :key="gIdx"
-                                 class="category-group-card d-flex flex-wrap align-items-center gap-1"
-                                 :class="{ 'border rounded p-2 bg-light-subtle': group.parent != null }">
-
-                                <!-- Parent / Average Header (if hierarchy exists) -->
-                                <div v-if="group.parent"
-                                     class="badge rounded-pill cursor-pointer border user-select-none d-flex align-items-center gap-1 transition-all py-1 px-2 me-1"
-                                     :class="{ 'bg-primary text-white border-primary': group.parent.selected, 'bg-light text-dark border-secondary-subtle opacity-75': !group.parent.selected }"
-                                     @click="toggleGroupParent(categoryIndex, group)"
-                                     title="Toggle average and all child measurements">
-                                    <i class="fa-solid fa-layer-group me-1 small"></i>
-                                    <span v-if="group.parent.color != null"
-                                          class="dot-indicator" :style="{backgroundColor: group.parent.color}"></span>
-                                    <span class="fw-semibold">{{ group.parent.title }}</span>
-                                    <span v-if="group.children.length > 0" class="badge bg-secondary-subtle text-dark border ms-1 extra-small">{{ group.children.length }}</span>
-                                </div>
-
-                                <!-- Children / Measurement Pills -->
-                                <div class="d-flex flex-wrap align-items-center gap-1"
-                                     :class="{ 'ps-2 border-start border-2 border-primary-subtle': group.parent != null }">
-                                    <div v-for="child in group.children" :key="child.title"
-                                         class="badge rounded-pill cursor-pointer border user-select-none d-flex align-items-center gap-1 transition-all py-1 px-2"
-                                         :class="{ 'bg-primary text-white border-primary': child.selected, 'bg-light text-dark border-secondary-subtle opacity-75': !child.selected }"
-                                         @click="setElementSelected(categoryIndex, child, !child.selected)">
-                                        <span v-if="child.color != null"
-                                              class="dot-indicator" :style="{backgroundColor: child.color}"></span>
-                                        <svg v-if="child.dash != null" class="dash-indicator"
-                                             viewBox="0 0 24 8" aria-hidden="true">
-                                            <line x1="0" y1="4" x2="24" y2="4" stroke="currentColor"
-                                                  stroke-width="2" :stroke-dasharray="dashArray(child.dash)"/>
-                                        </svg>
-                                        <span>{{ child.title }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Plot options toggle button -->
-                <BButton @click="showOptions = !showOptions" variant="outline-secondary" size="sm" class="ms-auto shadow-none">
-                    <i class="fa-solid fa-sliders me-1"></i>
-                    {{ showOptions ? 'Hide options' : 'Plot options' }}
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <!-- One button per category; it tells how much of the category is shown and opens the dialog for
+                     choosing -->
+                <BButton v-for="(category, categoryIndex) in _categoryElements" :key="category.key"
+                         size="sm" variant="outline-secondary"
+                         :title="`Choose which ${category.title.toLowerCase()} to show`"
+                         @click="_selectionModalCategory = categoryIndex">
+                    <i class="fa-solid fa-list-check me-1"></i>
+                    {{ category.title }}
+                    <BBadge class="ms-1" :variant="nbSelected(category) === 0 ? 'warning' : 'secondary'">
+                        {{ nbSelected(category) }} / {{ category.elements.length }}
+                    </BBadge>
                 </BButton>
+
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <PlotTools v-model:drag-mode="_dragMode"
+                               v-model:wheel-zoom="_wheelZoom"
+                               :zoomed="_activeFigure?.isZoomed ?? false"
+                               @reset="_activeFigure?.resetView()"
+                               @download="_activeFigure?.download('svg')"/>
+                    <!-- Plot options toggle button -->
+                    <BButton variant="outline-secondary" size="sm" :pressed="showOptions"
+                             @click="showOptions = !showOptions">
+                        <i class="fa-solid fa-sliders me-1"></i>
+                        Plot options
+                    </BButton>
+                </div>
             </div>
 
             <!-- Expandable Plot Options Panel -->
@@ -503,29 +466,13 @@ function onTap(plotIndex, hit) {
                 </PlotOptions>
             </div>
         </div>
+
+        <PlotSelectionModal v-if="_selectionModalCategory != null"
+                            :visible="true"
+                            :title="_categoryElements[_selectionModalCategory]?.title"
+                            :elements="_categoryElements[_selectionModalCategory]?.elements ?? []"
+                            @update:visible="value => { if (!value) _selectionModalCategory = null; }"
+                            @select="(elements, selected) => setElementsSelected(_selectionModalCategory, elements, selected)">
+        </PlotSelectionModal>
     </div>
 </template>
-
-<style scoped>
-.dash-indicator {
-    width: 24px;
-    height: 8px;
-    flex-shrink: 0;
-}
-.dot-indicator {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-}
-.cursor-pointer {
-    cursor: pointer;
-}
-.transition-all {
-    transition: all 0.2s ease-in-out;
-}
-.extra-small {
-    font-size: 0.7rem;
-    padding: 0.15em 0.4em;
-}
-</style>

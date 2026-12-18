@@ -31,6 +31,7 @@ import {
 import {formatCoordinate} from "@/utils/formatting";
 import {serializeSvg} from "@/utils/svg";
 
+import PlotTools from "@/components/ui/PlotTools.vue";
 import SvgTree from "@/components/ui/SvgTree";
 
 const props = defineProps({
@@ -50,8 +51,11 @@ const props = defineProps({
     aspectRatio: {type: Number, default: 2},
     // Size written into an exported file, with units, e.g. {width: "85mm", height: "53mm"}
     physicalSize: {type: Object as PropType<{ width: string, height: string } | null>, default: null},
-    // Whether the view can be panned and zoomed, and the toolbar is shown
+    // Whether the view can be panned and zoomed
     tools: {type: Boolean, default: true},
+    // Whether the figure shows the buttons for its tools itself; a parent that
+    // places them elsewhere turns this off and binds `dragMode` and `wheelZoom`
+    toolbar: {type: Boolean, default: true},
     // Whether clicking a point or bar emits `tap`
     selectable: {type: Boolean, default: false},
     // Points to mark as selected
@@ -80,8 +84,10 @@ const _containerWidth = ref(0);
 // The part of the data shown, or null to show all of it
 const _xDomain = ref<Domain | null>(null);
 const _yDomain = ref<Domain | null>(null);
-const _dragMode = ref<"pan" | "box">("pan");
-const _wheelZoom = ref(false);
+// What dragging does ("pan" or "box") and whether the wheel zooms; local state
+// unless the parent binds them
+const _dragMode = defineModel("dragMode", {type: String, default: "pan"});
+const _wheelZoom = defineModel("wheelZoom", {type: Boolean, default: false});
 const _hover = ref<PointHit | null>(null);
 const _hoverBar = ref<number | null>(null);
 const _pointer = ref<{ x: number, y: number } | null>(null);
@@ -407,46 +413,17 @@ async function download(format: "svg" | "png" = "svg") {
     }
 }
 
-defineExpose({download, resetView, toSvg});
+defineExpose({download, isZoomed, resetView, toSvg});
 </script>
 
 <template>
     <div class="plot-figure">
-        <div v-if="tools" class="d-flex justify-content-end mb-1">
-            <div class="btn-group btn-group-sm" role="toolbar" aria-label="Plot tools">
-                <button type="button" class="btn"
-                        :class="_dragMode === 'pan' ? 'btn-secondary' : 'btn-outline-secondary'"
-                        :aria-pressed="_dragMode === 'pan'"
-                        title="Drag to pan (hold shift to draw a zoom box)"
-                        @click="_dragMode = 'pan'">
-                    <i class="fa-solid fa-up-down-left-right"></i>
-                </button>
-                <button type="button" class="btn"
-                        :class="_dragMode === 'box' ? 'btn-secondary' : 'btn-outline-secondary'"
-                        :aria-pressed="_dragMode === 'box'"
-                        title="Drag to zoom into a box"
-                        @click="_dragMode = 'box'">
-                    <i class="fa-solid fa-expand"></i>
-                </button>
-                <button type="button" class="btn"
-                        :class="_wheelZoom ? 'btn-secondary' : 'btn-outline-secondary'"
-                        :aria-pressed="_wheelZoom"
-                        title="Zoom with the mouse wheel"
-                        @click="_wheelZoom = !_wheelZoom">
-                    <i class="fa-solid fa-magnifying-glass-plus"></i>
-                </button>
-                <button type="button" class="btn btn-outline-secondary"
-                        :disabled="!isZoomed"
-                        title="Reset the view (double click)"
-                        @click="resetView">
-                    <i class="fa-solid fa-rotate-left"></i>
-                </button>
-                <button type="button" class="btn btn-outline-secondary"
-                        title="Download as SVG"
-                        @click="download('svg')">
-                    <i class="fa-solid fa-download"></i>
-                </button>
-            </div>
+        <div v-if="tools && toolbar" class="d-flex justify-content-end mb-1">
+            <PlotTools v-model:drag-mode="_dragMode"
+                       v-model:wheel-zoom="_wheelZoom"
+                       :zoomed="isZoomed"
+                       @reset="resetView"
+                       @download="download('svg')"/>
         </div>
         <div ref="_container"
              class="plot-figure-canvas"

@@ -7,6 +7,8 @@ import {
     buildCategoryElements,
     dashArray,
     DASHES,
+    filterCategoryGroups,
+    groupCategoryElements,
     GREYS,
     legendLabel,
     PLASMA,
@@ -208,5 +210,59 @@ describe("plotColumns", () => {
     it("copes with missing columns", () => {
         expect(plotColumns({auxiliaryDataColumns: {a: "missing"}}, {}, {}))
             .toEqual({x: [], y: [], alpha: null, auxiliary: {a: []}});
+    });
+});
+
+describe("groupCategoryElements", () => {
+    const element = (title: string, hasParent: boolean) => ({title, hasParent});
+
+    it("puts everything into one group if there is no hierarchy", () => {
+        const elements = [element("a", false), element("b", false)];
+        expect(groupCategoryElements(elements)).toEqual([{parent: null, children: elements}]);
+    });
+
+    it("assigns children to the parent before them", () => {
+        const [s1, a, b, s2, c] = [
+            element("S1", false), element("a", true), element("b", true), element("S2", false), element("c", true)
+        ];
+        expect(groupCategoryElements([s1, a, b, s2, c])).toEqual([
+            {parent: s1, children: [a, b]},
+            {parent: s2, children: [c]}
+        ]);
+    });
+
+    it("collects children that come before any parent", () => {
+        const [a, s, b] = [element("a", true), element("S", false), element("b", true)];
+        expect(groupCategoryElements([a, s, b])).toEqual([
+            {parent: null, children: [a]},
+            {parent: s, children: [b]}
+        ]);
+    });
+});
+
+describe("filterCategoryGroups", () => {
+    const element = (title: string, hasParent: boolean) => ({title, hasParent});
+    const groups = [
+        {parent: element("Average of UNCD", false), children: [element("afm_1", true), element("stylus_1", true)]},
+        {parent: element("Average of MCD", false), children: [element("AFM_2", true)]},
+        {parent: null, children: [element("tem_3", true)]}
+    ];
+
+    it("keeps everything for an empty search", () => {
+        expect(filterCategoryGroups(groups, "  ")).toBe(groups);
+    });
+
+    it("keeps the matching children, ignoring case, and drops empty groups", () => {
+        const filtered = filterCategoryGroups(groups, "afm");
+        expect(filtered.map(group => group.children.map(child => child.title))).toEqual([["afm_1"], ["AFM_2"]]);
+        expect(filtered[0].parent).toBe(groups[0].parent);
+    });
+
+    it("keeps all children of a parent that matches", () => {
+        expect(filterCategoryGroups(groups, "uncd")).toEqual([groups[0]]);
+    });
+
+    it("finds nothing if nothing matches", () => {
+        expect(filterCategoryGroups(groups, "xyz")).toEqual([]);
     });
 });
