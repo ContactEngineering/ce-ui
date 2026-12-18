@@ -72,6 +72,24 @@ _BLOCK_ELEMENTS = frozenset(
 )  # fmt: skip
 # Elements whose content is not text to be read
 _HIDDEN_ELEMENTS = frozenset(["script", "style"])
+# A tag of an element the dataset editor writes, or that must not be shown as
+# text. Descriptions that contain none of these were written as plain text, from
+# before the editor stored HTML or through the API, and may use angle brackets
+# literally, as in "<h>" for a mean height.
+_HTML_TAG = re.compile(
+    r"</?(?:%s)\b[^>]*>"
+    % "|".join(
+        sorted(
+            _BLOCK_ELEMENTS
+            | _HIDDEN_ELEMENTS
+            | {
+                "a", "b", "code", "em", "i", "mark", "s", "span", "strong",
+                "sub", "sup", "u",
+            }
+        )
+    ),
+    re.IGNORECASE,
+)  # fmt: skip
 
 
 class _ParagraphExtractor(HTMLParser):
@@ -118,6 +136,9 @@ def description_paragraphs(surface):
     unescaped would trust user input; reducing it to text avoids both. What is
     returned is plain text that still has to be escaped when rendered.
 
+    A description without any HTML tags is taken as plain text and not parsed,
+    so that notation like "<h>" and literal entities survive.
+
     Parameters
     ----------
     surface : Surface
@@ -128,9 +149,13 @@ def description_paragraphs(surface):
     list of str
         The non-empty paragraphs, each on a single line.
     """
+    description = surface.description or ""
     extractor = _ParagraphExtractor()
-    extractor.feed(surface.description or "")
-    extractor.close()
+    if _HTML_TAG.search(description):
+        extractor.feed(description)
+        extractor.close()
+    else:
+        extractor.handle_data(description)
     paragraphs = (" ".join("".join(parts).split()) for parts in extractor.paragraphs)
     return [paragraph for paragraph in paragraphs if paragraph]
 

@@ -256,6 +256,19 @@ def test_plain_text_description_keeps_its_paragraphs(client, published):
 
 
 @pytest.mark.django_db
+def test_plain_text_description_keeps_angle_brackets(client, published):
+    """A description without HTML tags is plain text, not markup to drop."""
+    published.surface.description = "Mean height <h> = 3 nm & rms < 1 nm."
+    published.surface.save()
+
+    html = _get(client, published.surface)
+
+    expected = "Mean height <h> = 3 nm & rms < 1 nm."
+    assert "<p>Mean height &lt;h&gt; = 3 nm &amp; rms &lt; 1 nm.</p>" in html
+    assert [unescape(value) for value in _meta(html, "description")] == [expected]
+
+
+@pytest.mark.django_db
 def test_summary_does_not_render_markup_of_the_description(client, published):
     published.surface.description = (
         "Trouble: <b>bold</b> <script>alert(1)</script> 1 < 2 &lt;i&gt;"
