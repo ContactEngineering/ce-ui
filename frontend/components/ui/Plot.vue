@@ -445,7 +445,7 @@ function onTap(plotIndex, hit) {
                                v-model:wheel-zoom="_wheelZoom"
                                :zoomed="_activeFigure?.isZoomed ?? false"
                                @reset="_activeFigure?.resetView()"
-                               @download="_activeFigure?.download('svg')"/>
+                               @download="format => _activeFigure?.download(format)"/>
                     <!-- Plot options toggle button -->
                     <BButton variant="outline-secondary" size="sm" :pressed="showOptions"
                              @click="showOptions = !showOptions">

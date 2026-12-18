@@ -10,7 +10,7 @@
  * drawing of exactly what is shown.
  */
 
-import {computed, onBeforeUnmount, onMounted, type PropType, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, type PropType, ref, useId, watch} from "vue";
 
 import {slugifyFilename, triggerBlobDownload, triggerBrowserDownload} from "@/utils/download";
 import {
@@ -54,7 +54,8 @@ const props = defineProps({
     // Whether the view can be panned and zoomed
     tools: {type: Boolean, default: true},
     // Whether the figure shows the buttons for its tools itself; a parent that
-    // places them elsewhere turns this off and binds `dragMode` and `wheelZoom`
+    // places them elsewhere turns this off and binds `dragMode` and `wheelZoom`.
+    // A figure that cannot be panned and zoomed still offers the download.
     toolbar: {type: Boolean, default: true},
     // Whether clicking a point or bar emits `tap`
     selectable: {type: Boolean, default: false},
@@ -76,8 +77,9 @@ const HIT_DISTANCE = 12;
 /** Pixels per SVG pixel of an exported PNG. */
 const PNG_SCALE = 3;
 
-let nextId = 0;
-const id = `plot-figure-${nextId++}`;
+// Unique on the page: the ids inside the SVG (its clip path) derive from it,
+// and a figure must not pick up the clip path of another one
+const id = `plot-figure-${useId()}`;
 
 const _container = ref<HTMLElement | null>(null);
 const _containerWidth = ref(0);
@@ -112,7 +114,9 @@ onBeforeUnmount(() => {
 });
 
 // A view of one kind of axis means nothing on the other
-watch(() => [props.xAxis?.type, props.yAxis?.type], resetView);
+// (two sources, not a getter returning an array, which would be a new array —
+// and so a change — every time the parent re-renders)
+watch([() => props.xAxis?.type, () => props.yAxis?.type], resetView);
 
 const size = computed(() => {
     const width = props.width ?? _containerWidth.value;
@@ -418,12 +422,13 @@ defineExpose({download, isZoomed, resetView, toSvg});
 
 <template>
     <div class="plot-figure">
-        <div v-if="tools && toolbar" class="d-flex justify-content-end mb-1">
+        <div v-if="toolbar" class="d-flex justify-content-end mb-1">
             <PlotTools v-model:drag-mode="_dragMode"
                        v-model:wheel-zoom="_wheelZoom"
+                       :navigation="tools"
                        :zoomed="isZoomed"
                        @reset="resetView"
-                       @download="download('svg')"/>
+                       @download="download"/>
         </div>
         <div ref="_container"
              class="plot-figure-canvas"
