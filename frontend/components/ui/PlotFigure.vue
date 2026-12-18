@@ -194,9 +194,9 @@ function onPointerDown(event: PointerEvent) {
         yDomain: figure.value.yDomain,
         moved: false
     };
-    if (props.tools) {
-        _container.value.setPointerCapture(event.pointerId);
-    }
+    // Even without navigation: the drag only ends with the pointerup, which
+    // the canvas does not see if the button is released outside of it
+    _container.value.setPointerCapture(event.pointerId);
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -430,9 +430,12 @@ defineExpose({download, isZoomed, resetView, toSvg});
                        @reset="resetView"
                        @download="download"/>
         </div>
+        <!-- A finger dragging a plot that can be navigated pans or zooms it rather than
+             scrolling the page; on a static plot it scrolls the page as usual -->
         <div ref="_container"
              class="plot-figure-canvas"
-             :style="{width: width == null ? null : `${width}px`, height: `${size.height}px`, cursor}"
+             :style="{width: width == null ? null : `${width}px`, height: `${size.height}px`, cursor,
+                      touchAction: tools ? 'none' : null}"
              @pointerdown="onPointerDown"
              @pointermove="onPointerMove"
              @pointerup="onPointerUp"
