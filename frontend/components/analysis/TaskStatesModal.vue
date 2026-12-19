@@ -35,7 +35,7 @@ const SEARCH_THRESHOLD = 10;
    list; this modal fetches the names and error messages it shows, and renews
    tasks, one or all failed ones at once. */
 
-import {computed, inject, reactive, ref, watch} from "vue";
+import {computed, inject, onBeforeUnmount, reactive, ref, watch} from "vue";
 
 import {BButton, BModal} from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
@@ -80,6 +80,16 @@ const _errors = reactive(new Map<number, string>());
 const _requested = new Set<string>();
 // All fetches of this list share one limit, also those a poll adds later
 const _fetchQueue = new TaskQueue(FETCH_CONCURRENCY);
+// The current lookup of why a task failed, by analysis id: a renewal moves it
+// on, so that a lookup for the failure before the renewal, still under way or
+// queued, cannot report its message for a failure after it
+const _errorLookups = new Map<number, number>();
+
+function nextErrorLookup(id: number): number {
+    const lookup = (_errorLookups.get(id) ?? 0) + 1;
+    _errorLookups.set(id, lookup);
+    return lookup;
+}
 
 function failureReason(analysis: any): Promise<string | null> {
     if (analysis.task_error) {
@@ -127,14 +137,17 @@ function fetchInfo() {
         const errorKey = `error:${analysis.id}`;
         if (analysis.task_state === 'fa' && !_errors.has(analysis.id) && !_requested.has(errorKey)) {
             const id = analysis.id;
+            const lookup = nextErrorLookup(id);
+            const current = () => _errorLookups.get(id) === lookup;
             fetch(errorKey, () => failureReason(analysis).then(message => {
-                // Unless the task was renewed meanwhile
-                if (_requested.has(errorKey)) {
+                if (current()) {
                     _errors.set(id, message ?? "The task did not report why it failed.");
                 }
             }).catch(error => {
-                _requested.delete(errorKey);
-                showRequestFailed(error);
+                if (current()) {
+                    _requested.delete(errorKey);
+                    showRequestFailed(error);
+                }
             }));
         }
     }
@@ -152,6 +165,12 @@ watch([visible, analyses], () => {
         }
     }
 }, {immediate: true, deep: true});
+
+// A list that is gone (its card deselected, or the page left) fetches nothing
+// more; the requests under way finish
+onBeforeUnmount(() => {
+    _fetchQueue.clear();
+});
 
 /* What all tasks share */
 
@@ -257,6 +276,7 @@ async function renew(analysis: any): Promise<any> {
     _renewing.add(id);
     _errors.delete(id);
     _requested.delete(`error:${id}`);
+    nextErrorLookup(id);
     replaceAnalysis(id, a => ({...a, task_state: 'pe'}));  // The poller in TasksButton picks this up
     try {
         // A PUT request triggers renewal of the analysis
