@@ -21,7 +21,7 @@ import {
 import { buildReferenceDataSources, REFERENCE_DATASETS } from "@/utils/referenceData";
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
-import BokehPlot from "@/components/ui/BokehPlot.vue";
+import Plot from "@/components/ui/Plot.vue";
 
 const toast = useToast();
 
@@ -63,7 +63,6 @@ const _analyses = ref(null);
 // Plot configuration
 const _categories = ref(null);
 const _dataSources = ref(null);
-const _outputBackend = ref("svg");
 const _plots = ref(null);
 const _showSymbols = ref(true);
 
@@ -143,7 +142,6 @@ function updateCard() {
             }];
             _dataSources.value = response.data.plotConfiguration.dataSources;
             _categories.value = response.data.plotConfiguration.categories;
-            _outputBackend.value = response.data.plotConfiguration.outputBackend;
             _showSymbols.value = response.data.plotConfiguration.showSymbols;
             _dois.value = response.data.dois;
             _messages.value = response.data.messages;
@@ -243,9 +241,11 @@ async function downloadData(fileFormat) {
                 <BDropdownItem @click="downloadData('csv')">
                     Download CSV
                 </BDropdownItem>
-                <BDropdownItem @click="_plot.download()">
-                    <!-- The save format follows the Bokeh output backend -->
-                    Download {{ _outputBackend === 'svg' ? 'SVG' : 'PNG' }}
+                <BDropdownItem @click="_plot.download('svg')">
+                    Download SVG
+                </BDropdownItem>
+                <BDropdownItem @click="_plot.download('png')">
+                    Download PNG
                 </BDropdownItem>
             </template>
         </template>
@@ -258,14 +258,13 @@ async function downloadData(fileFormat) {
             <a href="https://doi.org/10.1007/s11249-025-02014-y" target="_blank" rel="noopener">
                 Tribol Lett 73, 110 (2025)</a>).
         </div>
-        <BokehPlot ref="_plot"
-                   v-model:nbPendingAjaxRequests="_nbPendingAjaxRequests"
-                   :categories="_categories"
-                   :dataSources="_plottedDataSources"
-                   :functionTitle="_title"
-                   :outputBackend="_outputBackend"
-                   :plots="_plots"
-                   :showSymbols="_showSymbols">
-        </BokehPlot>
+        <Plot ref="_plot"
+              v-model:nbPendingAjaxRequests="_nbPendingAjaxRequests"
+              :categories="_categories"
+              :dataSources="_plottedDataSources"
+              :functionTitle="_title"
+              :plots="_plots"
+              :showSymbols="_showSymbols">
+        </Plot>
     </AnalysisCard>
 </template>

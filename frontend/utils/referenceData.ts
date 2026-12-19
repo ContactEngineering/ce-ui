@@ -17,9 +17,9 @@
  * A reference dataset is registered once per workflow (keyed by its function
  * name) in `REFERENCE_DATASETS` below; `SeriesCard`'s "Compare to STC data"
  * toggle merges every entry registered for the card's own function into the
- * synthetic `dataSource`s `BokehPlot` renders. Each curve's `subjectName` and
+ * synthetic `dataSource`s `Plot` renders. Each curve's `subjectName` and
  * `seriesName` (shared with the same field on a real analysis data source)
- * are what let `BokehPlot`'s existing category chips ("Averages /
+ * are what let `Plot`'s existing category chips ("Averages /
  * Measurements", "Data series") show/hide individual surfaces or quartile
  * bands, so no dedicated picker UI is needed for this.
  *
@@ -220,7 +220,7 @@ export function buildReferenceDataSources(
             visible: true,
             isSurfaceAnalysis: false,
             isTopographyAnalysis: false,
-            // Fixed styling, bypassing BokehPlot's automatic per-plot palette/dash
+            // Fixed styling, bypassing Plot's automatic per-plot palette/dash
             // assignment (see `color`/`dash` on `ReferenceDataset`), so the curve
             // reads as consistent with Figure 9 regardless of what else is on the plot.
             color: dataset.color,
