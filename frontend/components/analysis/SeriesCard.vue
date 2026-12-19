@@ -12,6 +12,7 @@ import {
     buildSeriesCsvRows,
     buildSeriesTxt,
     describeRequestError,
+    fetchDataSourceData,
     seriesFromDataSource,
     slugifyFilename,
     toCsvText,
@@ -20,7 +21,7 @@ import {
 import { buildReferenceDataSources, REFERENCE_DATASETS } from "@/utils/referenceData";
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
-import BokehPlot from "@/components/ui/BokehPlot.vue";
+import Plot from "@/components/ui/Plot.vue";
 
 const toast = useToast();
 
@@ -62,7 +63,6 @@ const _analyses = ref(null);
 // Plot configuration
 const _categories = ref(null);
 const _dataSources = ref(null);
-const _outputBackend = ref("svg");
 const _plots = ref(null);
 const _showSymbols = ref(true);
 
@@ -142,7 +142,6 @@ function updateCard() {
             }];
             _dataSources.value = response.data.plotConfiguration.dataSources;
             _categories.value = response.data.plotConfiguration.categories;
-            _outputBackend.value = response.data.plotConfiguration.outputBackend;
             _showSymbols.value = response.data.plotConfiguration.showSymbols;
             _dois.value = response.data.dois;
             _messages.value = response.data.messages;
@@ -161,8 +160,8 @@ function updateCard() {
 
 /* Download the plotted data as a text or CSV file.
 
-   The data series themselves live in the object store and are fetched straight from there, in the same way the plot
-   fetches them. We convert them here rather than asking the server for a converted file, which would mean reading every
+   The data series come with the card if the server has a copy of them in its database, and are otherwise fetched
+   straight from the object store, in the same way the plot fetches them. We convert them here rather than asking the server for a converted file, which would mean reading every
    series back out of the object store inside the request. */
 async function downloadData(fileFormat) {
     const dataSources = _dataSources.value;
@@ -175,9 +174,10 @@ async function downloadData(fileFormat) {
 
     _nbPendingAjaxRequests.value++;
     try {
-        const responses = await Promise.all(dataSources.map(dataSource => axios.get(dataSource.url)));
+        const data = await Promise.all(
+            dataSources.map(dataSource => fetchDataSourceData(dataSource, url => axios.get(url))));
         const series = dataSources.map(
-            (dataSource, index) => seriesFromDataSource(dataSource, responses[index].data));
+            (dataSource, index) => seriesFromDataSource(dataSource, data[index]));
 
         if (fileFormat === "csv") {
             triggerBrowserDownload(
@@ -241,9 +241,11 @@ async function downloadData(fileFormat) {
                 <BDropdownItem @click="downloadData('csv')">
                     Download CSV
                 </BDropdownItem>
-                <BDropdownItem @click="_plot.download()">
-                    <!-- The save format follows the Bokeh output backend -->
-                    Download {{ _outputBackend === 'svg' ? 'SVG' : 'PNG' }}
+                <BDropdownItem @click="_plot.download('svg')">
+                    Download SVG
+                </BDropdownItem>
+                <BDropdownItem @click="_plot.download('png')">
+                    Download PNG
                 </BDropdownItem>
             </template>
         </template>
@@ -256,14 +258,13 @@ async function downloadData(fileFormat) {
             <a href="https://doi.org/10.1007/s11249-025-02014-y" target="_blank" rel="noopener">
                 Tribol Lett 73, 110 (2025)</a>).
         </div>
-        <BokehPlot ref="_plot"
-                   v-model:nbPendingAjaxRequests="_nbPendingAjaxRequests"
-                   :categories="_categories"
-                   :dataSources="_plottedDataSources"
-                   :functionTitle="_title"
-                   :outputBackend="_outputBackend"
-                   :plots="_plots"
-                   :showSymbols="_showSymbols">
-        </BokehPlot>
+        <Plot ref="_plot"
+              v-model:nbPendingAjaxRequests="_nbPendingAjaxRequests"
+              :categories="_categories"
+              :dataSources="_plottedDataSources"
+              :functionTitle="_title"
+              :plots="_plots"
+              :showSymbols="_showSymbols">
+        </Plot>
     </AnalysisCard>
 </template>
