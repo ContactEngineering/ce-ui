@@ -44,7 +44,7 @@
     "babel-loader": "^10.1.1",
     "css-loader": "^7.1.5",
     "esbuild-loader": "^4.5.0",
-    "sass": "^2.0.0",
+    "sass": "^1.109.0",
     "sass-loader": "^17.1.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
