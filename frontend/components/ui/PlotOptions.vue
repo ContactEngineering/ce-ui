@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Form controls for adjusting the appearance of a Bokeh plot (layout,
+ * Form controls for adjusting the appearance of a plot (layout,
  * legend, line width, symbol size, opacity). Which widgets are shown is
  * controlled through the `optionsWidgets` property.
  */

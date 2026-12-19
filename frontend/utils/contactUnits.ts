@@ -129,7 +129,7 @@ export interface SummaryQuantity {
     key: string;
     /** Column title in the CSV download. */
     title: string;
-    /** Axis label (Bokeh LaTeX). */
+    /** Axis label (LaTeX math, see `parseLabel`). */
     axisLabel: string;
     /** Values of one result in the displayed unit; missing ones are null or NaN. */
     values: (data: ContactResult) => (number | null)[];
