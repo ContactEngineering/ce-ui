@@ -3,11 +3,15 @@
 
 {% block body %}
     <div id="app">
-        <div class="loading-container">
-            <div class="spinner-border text-primary loading-spinner" role="status">
-                <span class="visually-hidden">Loading...</span>
+        {# Shown until Vue mounts the app here, which replaces it #}
+        {% block app_placeholder %}
+            <div class="loading-container">
+                <div class="spinner-border text-primary loading-spinner"
+                     role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
             </div>
-        </div>
+        {% endblock app_placeholder %}
     </div>
     {% block appcontent %}{% endblock appcontent %}
 {% endblock body %}
