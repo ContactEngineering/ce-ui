@@ -75,9 +75,10 @@ _HIDDEN_ELEMENTS = frozenset(["script", "style"])
 # A tag of an element the dataset editor writes, or that must not be shown as
 # text. Descriptions that contain none of these were written as plain text, from
 # before the editor stored HTML or through the API, and may use angle brackets
-# literally, as in "<h>" for a mean height.
+# literally, as in "<h>" for a mean height. A tag name ends at white space, a
+# slash or the closing bracket, so "<a-b>" is not a link.
 _HTML_TAG = re.compile(
-    r"</?(?:%s)\b[^>]*>"
+    r"</?(?:%s)(?=[\s/>])[^>]*>"
     % "|".join(
         sorted(
             _BLOCK_ELEMENTS
