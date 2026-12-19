@@ -10,6 +10,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     AjaxDataSource,
+    ColumnDataSource,
     HoverTool,
     Legend,
     LegendItem,
@@ -179,7 +180,9 @@ watch(() => props.dataSources, (newVal, oldVal) => {
     let hasChanged = !oldVal || newVal.length !== oldVal.length;
     if (!hasChanged) {
         for (const [index, val] of newVal.entries()) {
-            hasChanged = hasChanged || (val.url !== oldVal[index].url);
+            // A series that comes with the data sources can be replaced under
+            // an unchanged URL, or have none, so its payload counts as well
+            hasChanged = hasChanged || (val.url !== oldVal[index].url) || (val.data !== oldVal[index].data);
         }
     }
     if (hasChanged && isMounted.value) {
@@ -438,54 +441,66 @@ function createPlots() {
                 alpha: dataSource.isTopographyAnalysis ? Number(_opacity.value) : dataSource.alpha
             };
 
-            nbPendingAjaxRequests.value++;
-            const source = new AjaxDataSource({
-                name: dataSource.sourceName,
-                data_url: dataSource.url,
-                method: "GET",
-                content_type: "",
-                syncable: false,
-                adapter: {
-                    execute(obj, cb_data) {
-                        if (isMounted.value && nbPendingAjaxRequests.value > 0) {
-                            nbPendingAjaxRequests.value--;
-                        }
+            // The columns of the plot, from the data of the series
+            const columns = (data) => {
+                let xData = plot.xData == null ? data.x : plot.xData(data);
+                let yData = plot.yData == null ? data.y : plot.yData(data);
 
-                        const data = cb_data.response;
+                if (dataSource.xScaleFactor != null) {
+                    xData = xData.map((value) => dataSource.xScaleFactor * value);
+                }
+                if (dataSource.yScaleFactor != null) {
+                    yData = yData.map((value) => dataSource.yScaleFactor * value);
+                }
 
-                        let xData = plot.xData == null ? data.x : plot.xData(data);
-                        let yData = plot.yData == null ? data.y : plot.yData(data);
+                let retvals = {
+                    x: xData,
+                    y: yData
+                };
 
-                        if (dataSource.xScaleFactor != null) {
-                            xData = xData.map((value) => dataSource.xScaleFactor * value);
-                        }
-                        if (dataSource.yScaleFactor != null) {
-                            yData = yData.map((value) => dataSource.yScaleFactor * value);
-                        }
-
-                        let retvals = {
-                            x: xData,
-                            y: yData
-                        };
-
-                        if (plot.auxiliaryDataColumns != null) {
-                            for (const [columnName, auxData] of Object.entries(plot.auxiliaryDataColumns)) {
-                                retvals[columnName] = data[auxData];
-                            }
-                        }
-                        if (plot.alphaData != null) {
-                            retvals['alpha'] = plot.alphaData(data);
-                            attrs.alpha = {field: "alpha"};
-                        }
-                        if (dataSource.subjectName != null) {
-                            retvals['subjectName'] = xData.map(() => dataSource.subjectName);
-                        }
-                        retvals['seriesName'] = xData.map(() => dataSource.seriesName == null ? "-" : dataSource.seriesName);
-
-                        return retvals;
+                if (plot.auxiliaryDataColumns != null) {
+                    for (const [columnName, auxData] of Object.entries(plot.auxiliaryDataColumns)) {
+                        retvals[columnName] = data[auxData];
                     }
                 }
-            });
+                if (plot.alphaData != null) {
+                    retvals['alpha'] = plot.alphaData(data);
+                    attrs.alpha = {field: "alpha"};
+                }
+                if (dataSource.subjectName != null) {
+                    retvals['subjectName'] = xData.map(() => dataSource.subjectName);
+                }
+                retvals['seriesName'] = xData.map(() => dataSource.seriesName == null ? "-" : dataSource.seriesName);
+
+                return retvals;
+            };
+
+            let source;
+            if (dataSource.data != null) {
+                // The series came with the data sources (see the series card
+                // endpoint), no request needed
+                source = new ColumnDataSource({
+                    name: dataSource.sourceName,
+                    data: columns(dataSource.data)
+                });
+            } else {
+                nbPendingAjaxRequests.value++;
+                source = new AjaxDataSource({
+                    name: dataSource.sourceName,
+                    data_url: dataSource.url,
+                    method: "GET",
+                    content_type: "",
+                    syncable: false,
+                    adapter: {
+                        execute(obj, cb_data) {
+                            if (isMounted.value && nbPendingAjaxRequests.value > 0) {
+                                nbPendingAjaxRequests.value--;
+                            }
+                            return columns(cb_data.response);
+                        }
+                    }
+                });
+            }
             figure.sources.unshift(source);
 
             attrs = {
