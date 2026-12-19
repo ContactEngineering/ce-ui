@@ -27,6 +27,9 @@ import {
     dataHistoryLabel,
     describeDetrend,
     describeProcessingSteps,
+    describeRequestError,
+    DETREND_CHOICES,
+    detrendChoices,
     filterTopographyForPatchRequest
 } from "@/utils/topography";
 import {formatSignificant} from "@/utils/formatting";
@@ -152,11 +155,10 @@ const processingSteps = computed(() => {
     return describeProcessingSteps(props.topography?.data_processing_steps);
 });
 
-const _detrendChoices = [
-    {value: 'center', text: 'No detrending, but subtract mean height'},
-    {value: 'height', text: 'Remove tilt'},
-    {value: 'curvature', text: 'Remove curvature and tilt'}
-];
+/* A line scan has no scan lines to align */
+const _detrendChoices = computed(() => {
+    return props.batchEdit ? DETREND_CHOICES : detrendChoices(props.topography);
+});
 const _undefinedDataChoices = [
     {value: 'do-not-fill', text: 'Do not fill undefined data points'},
     {
@@ -176,7 +178,7 @@ function saveEdits() {
         }).catch(error => {
             toast.create({
                 title: "Failed to save changes",
-                body: error,
+                body: describeRequestError(error),
                 variant: 'danger'
             })?.show();
             emit('update:topography', _savedTopography);
@@ -696,7 +698,7 @@ const sizeYModel = croppedSizeModel('size_y');
                     <div class="col-6 mt-1">
                         <label for="input-detrending">Detrending
                             <HelpTooltip
-                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape."
+                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape. For maps, scan line alignment instead removes the offset and tilt of each scan line (along x or y) and aligns neighbouring lines, like Gwyddion's row alignment; use it for the stripes that drift or feedback errors leave in AFM images. It also removes real height variations across the lines."
                                 :link-url="paperSection('as3-2')"
                                 link-text="Preprocessing (§3.2)"/>
                         </label>

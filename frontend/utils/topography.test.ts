@@ -9,8 +9,12 @@ import {
     describeDetrend,
     describeProcessingParameters,
     describeProcessingSteps,
+    describeRequestError,
+    DETREND_CHOICES,
+    detrendChoices,
     emptyTopography,
     filterTopographyForPatchRequest,
+    isLineScan,
     MAX_PARAMETERS_LENGTH
 } from "@/utils/topography";
 
@@ -225,5 +229,53 @@ describe("processing steps", () => {
         expect(describeProcessingSteps(null)).toEqual([]);
         expect(describeProcessingSteps(undefined)).toEqual([]);
         expect(describeProcessingSteps("plane fit")).toEqual([]);
+    });
+});
+
+describe("scan line detrend modes", () => {
+    const map = {url: "/manager/api/topography/1/", resolution_x: 10, resolution_y: 12};
+    const lineScan = {url: "/manager/api/topography/2/", resolution_x: 10, resolution_y: null};
+
+    it("knows a line scan once its file has been read", () => {
+        expect(isLineScan(lineScan)).toBe(true);
+        expect(isLineScan(map)).toBe(false);
+        // Not read yet: unknown, so not a line scan
+        expect(isLineScan({...lineScan, resolution_x: null})).toBe(false);
+        // The template of a batch edit
+        expect(isLineScan(emptyTopography())).toBe(false);
+    });
+
+    it("are offered for maps but not for line scans", () => {
+        expect(detrendChoices(map)).toEqual(DETREND_CHOICES);
+        expect(detrendChoices(map).map(c => c.value)).toContain("scan-line-x");
+        expect(detrendChoices(lineScan).map(c => c.value)).toEqual(["center", "height", "curvature"]);
+    });
+
+    it("are sent for maps and batch edits", () => {
+        expect(filterTopographyForPatchRequest({...map, detrend_mode: "scan-line-y"}))
+            .toEqual({detrend_mode: "scan-line-y"});
+        expect(filterTopographyForPatchRequest({...emptyTopography(), detrend_mode: "scan-line-x"}))
+            .toEqual({detrend_mode: "scan-line-x", tags: []});
+    });
+
+    it("are left out for line scans, other modes are not", () => {
+        expect(filterTopographyForPatchRequest({...lineScan, name: "line", detrend_mode: "scan-line-x"}))
+            .toEqual({name: "line"});
+        expect(filterTopographyForPatchRequest({...lineScan, detrend_mode: "height"}))
+            .toEqual({detrend_mode: "height"});
+    });
+});
+
+describe("describeRequestError", () => {
+    it("gives the server's reasons", () => {
+        const error = {response: {data: {detrend_mode: ['"scan-line-x" is not a valid choice.']}}};
+        expect(describeRequestError(error)).toBe('detrend_mode: "scan-line-x" is not a valid choice.');
+        expect(describeRequestError({response: {data: {detail: "Not found."}}})).toBe("Not found.");
+    });
+
+    it("falls back to the error itself", () => {
+        expect(describeRequestError(new Error("Network Error"))).toBe("Error: Network Error");
+        expect(describeRequestError({response: {data: "<html>"}, toString: () => "AxiosError"}))
+            .toBe("AxiosError");
     });
 });

@@ -151,7 +151,9 @@ watch(() => props.dataSources, (newVal, oldVal) => {
     let hasChanged = !oldVal || newVal.length !== oldVal.length;
     if (!hasChanged) {
         for (const [index, val] of newVal.entries()) {
-            hasChanged = hasChanged || (val.url !== oldVal[index].url);
+            // A series that comes with the data sources can be replaced under
+            // an unchanged URL, or have none, so its payload counts as well
+            hasChanged = hasChanged || (val.url !== oldVal[index].url) || (val.data !== oldVal[index].data);
         }
     }
     if (hasChanged && isMounted) {
@@ -161,10 +163,13 @@ watch(() => props.dataSources, (newVal, oldVal) => {
 });
 
 /* Fetch the data of the data sources that we do not have yet. Every data source is fetched once, however many plots
-   show it. */
+   show it. A data source that came with its data (the series card sends the series it has a copy of in its
+   database) needs no request. */
 function fetchData() {
-    // Forget what is no longer shown
-    const urls = new Set(_dataSources.value.map(dataSource => dataSource.url));
+    // Forget what is no longer shown, or no longer needs fetching
+    const urls = new Set(_dataSources.value
+        .filter(dataSource => dataSource.data == null)
+        .map(dataSource => dataSource.url));
     for (const url of _data.value.keys()) {
         if (!urls.has(url)) {
             _data.value.delete(url);
@@ -275,7 +280,7 @@ function nbSelected(category) {
 const _columns = computed(() => {
     const data = _data.value;
     return _plots.value.map(plot => _dataSources.value.map(dataSource => {
-        const fetched = data.get(dataSource.url);
+        const fetched = dataSource.data ?? data.get(dataSource.url);
         return fetched == null ? null : plotColumns(plot, dataSource, fetched);
     }));
 });

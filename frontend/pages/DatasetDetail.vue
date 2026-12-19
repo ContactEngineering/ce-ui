@@ -21,7 +21,7 @@ import {useToast} from "@/composables/toast";
 import {useActiveTab} from "@/stores/tabs";
 
 import {getIdFromUrl, subjectsToBase64} from "@/utils/api";
-import {emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
+import {describeRequestError, emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
 
 import Attachments from '@/components/manager/Attachments.vue';
 import BandwidthPlot from '@/components/manager/BandwidthPlot.vue';
@@ -217,8 +217,8 @@ function saveBatchEdit(topography) {
                 _topographies.value[i] = response.data;
             }).catch(error => {
                 toast.create({
-                    title: "Failed to update measurement",
-                    body: error,
+                    title: `Failed to update measurement ${t.name}`,
+                    body: describeRequestError(error),
                     variant: 'danger'
                 })?.show();
             });
