@@ -1,6 +1,5 @@
 <script setup>
 
-import axios from "axios";
 import {cloneDeep} from "lodash";
 import {onMounted, ref} from "vue";
 
@@ -12,14 +11,12 @@ import {
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
-import {describeRequestError} from "@/utils/topography";
 import {uploadFile} from "@/utils/upload";
 
 const toast = useToast();
 
 const emit = defineEmits([
-    'delete:topography',
-    'deleting:topography',
+    'request:delete',
     'update:topography'
 ]);
 
@@ -66,24 +63,9 @@ onMounted(() => {
 });
 
 function deleteTopography() {
-    // The row goes once the server has deleted the measurement (or it was
-    // gone already); after any other failure it is still there
-    const url = props.topography.url;
-    const request = axios.delete(url);
-    emit('deleting:topography', request);
-    request.then(() => {
-        emit('delete:topography', url);
-    }).catch(error => {
-        if (error.response?.status === 404) {
-            emit('delete:topography', url);
-        } else {
-            toast.create({
-                title: "Failed to delete measurement",
-                body: describeRequestError(error),
-                variant: 'danger'
-            })?.show();
-        }
-    });
+    // TopographyCard sends the request; this card is replaced once the
+    // upload finishes, which may be before the request completes
+    emit('request:delete');
 }
 
 </script>

@@ -4,22 +4,15 @@ import axios from "axios";
 
 import {BFormSelect} from "bootstrap-vue-next";
 
-import {useToast} from "@/composables/toast";
-import {describeRequestError} from "@/utils/topography";
-
 export default {
     name: 'topography-error-card',
     components: {
         BFormSelect
     },
     emits: [
-        'delete:topography',
-        'deleting:topography',
+        'request:delete',
         'update:topography'
     ],
-    setup() {
-        return {toast: useToast()};
-    },
     props: {
         topography: {
             type: Object,
@@ -32,23 +25,9 @@ export default {
     },
     methods: {
         deleteTopography() {
-            const request = axios.delete(this.topographyUrl);
-            this.$emit('deleting:topography', request);
-            // The row goes once the server has deleted the measurement (or
-            // it was gone already); after any other failure it is still there
-            request.then(() => {
-                this.$emit('delete:topography', this.topographyUrl);
-            }).catch(error => {
-                if (error.response?.status === 404) {
-                    this.$emit('delete:topography', this.topographyUrl);
-                } else {
-                    this.toast.create({
-                        title: "Failed to delete measurement",
-                        body: describeRequestError(error),
-                        variant: 'danger'
-                    })?.show();
-                }
-            });
+            // TopographyCard sends the request; this card may be replaced
+            // before it completes
+            this.$emit('request:delete');
         },
         forceInspect() {
             axios.post(`${this.topographyUrl}force-inspect/`).then(response => {

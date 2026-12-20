@@ -222,9 +222,14 @@ function trackDeletion(request) {
     request.then(done, done);
 }
 
-function deleteTopography(index) {
-    _topographies.value.splice(index, 1);
-    _selected.value.splice(index, 1);
+/* Remove a deleted measurement. It is looked up by its URL, since other
+   deletions may have shifted it since the request was sent. */
+function deleteTopography(url) {
+    const index = _topographies.value.findIndex(t => t?.url === url);
+    if (index >= 0) {
+        _topographies.value.splice(index, 1);
+        _selected.value.splice(index, 1);
+    }
 }
 
 /* Move the measurement at `from` to `to` and store the new order. The page
@@ -559,7 +564,7 @@ const measurementCount = computed(() => {
                                                 :topography-url="topography.url"
                                                 :syncTab="anySelected"
                                                 @deleting:topography="trackDeletion"
-                                                @delete:topography="() => deleteTopography(index)">
+                                                @delete:topography="deleteTopography">
                                 </TopographyCard>
                             </div>
                         </div>

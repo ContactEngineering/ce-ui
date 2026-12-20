@@ -2,9 +2,6 @@
 
 import axios from "axios";
 
-import {useToast} from "@/composables/toast";
-import {describeRequestError} from "@/utils/topography";
-
 import {
     BSpinner
 } from 'bootstrap-vue-next';
@@ -15,13 +12,9 @@ export default {
         BSpinner
     },
     emits: [
-        'delete:topography',
-        'deleting:topography',
+        'request:delete',
         'update:topography'
     ],
-    setup() {
-        return {toast: useToast()};
-    },
     props: {
         url: String,  // API url
         name: String,  // Used for the title of the card
@@ -29,23 +22,9 @@ export default {
     },
     methods: {
         deleteTopography() {
-            // The row goes once the server has deleted the measurement (or
-            // it was gone already); after any other failure it is still there
-            const request = axios.delete(this.url);
-            this.$emit('deleting:topography', request);
-            request.then(() => {
-                this.$emit('delete:topography', this.url);
-            }).catch(error => {
-                if (error.response?.status === 404) {
-                    this.$emit('delete:topography', this.url);
-                } else {
-                    this.toast.create({
-                        title: "Failed to delete measurement",
-                        body: describeRequestError(error),
-                        variant: 'danger'
-                    })?.show();
-                }
-            });
+            // TopographyCard sends the request; this card may be replaced
+            // before it completes
+            this.$emit('request:delete');
         },
         forceInspect() {
             axios.post(`${this.url}force-inspect/`).then(response => {
