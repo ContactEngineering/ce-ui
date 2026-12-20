@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef} from "vue";
 
 import {
     BAlert,
@@ -101,6 +101,17 @@ const _deleteIndex = ref(null);
 // The measurements as a list of cards or a grid of thumbnails; the choice
 // holds for every dataset and survives a reload
 const _viewMode = useViewMode("dataset-measurements");
+// Measurements (by id) whose card has unsaved edits or is saving them; they
+// stay cards in the grid view, since unmounting the card would lose the edit
+const _editingIds = reactive(new Set());
+
+function setEditing(id, editing) {
+    if (editing) {
+        _editingIds.add(id);
+    } else {
+        _editingIds.delete(id);
+    }
+}
 
 
 onMounted(() => {
@@ -440,14 +451,20 @@ const isReorderable = computed(() => {
 });
 
 /* The measurements shown as cards, by index. In the list view, those that are
-   being uploaded: their card does the upload. In the grid view, also those
-   that are being processed or have failed: their card follows the processing
-   or offers what to do about the failure. */
+   being uploaded: their card does the upload. In the grid view, those that are
+   uploading, being processed or have failed keep their card (which uploads
+   them, follows their processing or offers what to do about the failure) above
+   the grid of the processed ones, and so does one whose metadata is being
+   edited, until it is saved or discarded. */
+function isTile(topography) {
+    return showsAsTile(topography) && !_editingIds.has(topography.id);
+}
+
 const _cardIndices = computed(() => _topographies.value
     .map((topography, index) => index)
     .filter(index => _viewMode.value === 'list'
         ? hasFileToUpload(_topographies.value[index])
-        : !showsAsTile(_topographies.value[index])));
+        : !isTile(_topographies.value[index])));
 
 // The rows of the table of the list view: everything that is not uploading
 const _tableIndices = computed(() => _viewMode.value !== 'list' ? [] : _topographies.value
@@ -456,7 +473,7 @@ const _tableIndices = computed(() => _viewMode.value !== 'list' ? [] : _topograp
 
 const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topographies.value
     .map((topography, index) => index)
-    .filter(index => showsAsTile(_topographies.value[index])));
+    .filter(index => isTile(_topographies.value[index])));
 
 const measurementCount = computed(() => {
     return _topographies.value.filter(t => t != null).length;
@@ -565,6 +582,7 @@ const measurementCount = computed(() => {
                                             v-model:topography="_topographies[index]"
                                             :disabled="!isEditable"
                                             :topography-url="_topographies[index].url"
+                                            @update:editing="editing => setEditing(_topographies[index].id, editing)"
                                             @delete:topography="() => deleteTopography(index)">
                             </TopographyCard>
                         </div>
