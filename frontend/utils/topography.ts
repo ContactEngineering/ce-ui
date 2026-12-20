@@ -299,41 +299,6 @@ function formatQuantity(value: number): string {
     return Math.abs(value) >= 1e-3 ? formatSignificant(value, 3) : formatExponential(value, 2);
 }
 
-/**
- * The physical size of a measurement for a tile of the grid view, e.g.
- * "10 × 5 µm" for a map or "100 µm" for a line scan.
- *
- * @returns The size, or null if the measurement has none yet.
- */
-export function describeMeasurementSize(topography: any): string | null {
-    const sizeX = topography?.size_x;
-    if (typeof sizeX !== "number") {
-        return null;
-    }
-    const sizeY = topography.size_y;
-    const extent = typeof sizeY === "number"
-        ? `${formatSignificant(sizeX, 3)} × ${formatSignificant(sizeY, 3)}`
-        : formatSignificant(sizeX, 3);
-    return topography.unit == null ? extent : `${extent} ${topography.unit}`;
-}
-
-/**
- * The number of data points of a measurement for a tile of the grid view, e.g.
- * "512 × 512 points" for a map or "1000 points" for a line scan.
- *
- * @returns The resolution, or null if the measurement has none yet.
- */
-export function describeMeasurementResolution(topography: any): string | null {
-    const resolutionX = topography?.resolution_x;
-    if (typeof resolutionX !== "number") {
-        return null;
-    }
-    const resolutionY = topography.resolution_y;
-    return typeof resolutionY === "number"
-        ? `${resolutionX} × ${resolutionY} points`
-        : `${resolutionX} points`;
-}
-
 /** An option of a `ChoiceList`: a value, its label and an optional explanation. */
 export interface Choice {
     value: any;
@@ -393,4 +358,39 @@ export function channelChoices(topography: any): Choice[] {
         text: name,
         description: unit == null ? 'No unit given' : `Unit: ${unit}`
     }));
+}
+
+/**
+ * The physical size of a measurement for a tile of the grid view, e.g.
+ * "10 × 5 µm" for a map or "100 µm" for a line scan.
+ *
+ * @returns The size, or null if the measurement has none yet.
+ */
+export function describeMeasurementSize(topography: any): string | null {
+    const sizeX = topography?.size_x;
+    if (typeof sizeX !== "number") {
+        return null;
+    }
+    const sizeY = topography.size_y;
+    const extent = typeof sizeY === "number"
+        ? `${formatSignificant(sizeX, 3)} × ${formatSignificant(sizeY, 3)}`
+        : formatSignificant(sizeX, 3);
+    return topography.unit == null ? extent : `${extent} ${topography.unit}`;
+}
+
+/**
+ * The number of data points of a measurement for a tile of the grid view, e.g.
+ * "512 × 512 points" for a map or "1000 points" for a line scan.
+ *
+ * @returns The resolution, or null if the measurement has none yet.
+ */
+export function describeMeasurementResolution(topography: any): string | null {
+    const resolutionX = topography?.resolution_x;
+    if (typeof resolutionX !== "number") {
+        return null;
+    }
+    const resolutionY = topography.resolution_y;
+    return typeof resolutionY === "number"
+        ? `${resolutionX} × ${resolutionY} points`
+        : `${resolutionX} points`;
 }

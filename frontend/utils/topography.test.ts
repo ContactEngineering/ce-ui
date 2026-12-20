@@ -283,6 +283,20 @@ describe("describeRequestError", () => {
     });
 });
 
+describe("channelChoices", () => {
+    it("offers each channel of the file by its index", () => {
+        expect(channelChoices({channel_names: [["Height", "nm"], ["Phase", null]]})).toEqual([
+            {value: 0, text: "Height", description: "Unit: nm"},
+            {value: 1, text: "Phase", description: "No unit given"}
+        ]);
+    });
+
+    it("offers nothing for a measurement whose file has not been read", () => {
+        expect(channelChoices({channel_names: null})).toEqual([]);
+        expect(channelChoices(null)).toEqual([]);
+    });
+});
+
 describe("describeMeasurementSize", () => {
     it("names both sides of a map and the length of a line scan", () => {
         expect(describeMeasurementSize({size_x: 10, size_y: 5.123456, unit: "µm"})).toBe("10 \u00d7 5.12 µm");
@@ -301,19 +315,5 @@ describe("describeMeasurementResolution", () => {
         expect(describeMeasurementResolution({resolution_x: 512, resolution_y: 256})).toBe("512 \u00d7 256 points");
         expect(describeMeasurementResolution({resolution_x: 1000, resolution_y: null})).toBe("1000 points");
         expect(describeMeasurementResolution({resolution_x: null})).toBeNull();
-    });
-});
-
-describe("channelChoices", () => {
-    it("offers each channel of the file by its index", () => {
-        expect(channelChoices({channel_names: [["Height", "nm"], ["Phase", null]]})).toEqual([
-            {value: 0, text: "Height", description: "Unit: nm"},
-            {value: 1, text: "Phase", description: "No unit given"}
-        ]);
-    });
-
-    it("offers nothing for a measurement whose file has not been read", () => {
-        expect(channelChoices({channel_names: null})).toEqual([]);
-        expect(channelChoices(null)).toEqual([]);
     });
 });
