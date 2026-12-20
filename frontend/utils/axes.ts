@@ -89,14 +89,13 @@ export interface WavelengthAxis {
  * 1. The x axis carries a wavevector. A reciprocal length alone is not enough —
  *    the curvature distribution is plotted against `µm⁻¹` as well, and 2π over
  *    a curvature is not a size scale.
- * 2. The x axis is logarithmic. The secondary axis is a Bokeh range linked to
- *    the primary one, and such a link can only express a mapping that is affine
- *    in the coordinates the axis is drawn in. `log λ = log 2π − log q` is affine
- *    in log space, so a log axis is exact; on a linear axis the same link would
- *    silently misplace every tick.
+ * 2. The x axis is logarithmic. Wavelengths are spread evenly along a
+ *    logarithmic wavevector axis (`log λ = log 2π − log q`), so the second
+ *    axis reads like the first; along a linear one they would crowd towards
+ *    one end and the axis would be of little use.
  *
  * @param label The label of the primary x axis.
- * @param axisType The Bokeh axis type of the primary x axis.
+ * @param axisType The type of the primary x axis.
  * @returns The secondary axis to add, or null if this plot gets none.
  */
 export function wavelengthAxis(label: string | null | undefined,

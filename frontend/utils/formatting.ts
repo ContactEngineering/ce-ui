@@ -22,6 +22,46 @@ export function unicodeSuperscript(s: string): string {
     return s.split('').map(c => superscriptMap[c] ?? c).join('');
 }
 
+/** A number split into the pieces of its power-of-ten notation. */
+export interface ExponentialParts {
+    /**
+     * What stands in front of the power of ten: the (signed) mantissa, a bare
+     * "-" for a negative power of ten, or null if the mantissa is one and is
+     * therefore not written. Without an exponent this is the whole number.
+     */
+    coefficient: string | null;
+    /** The exponent, or null if the number is written without a power of ten. */
+    exponent: number | null;
+}
+
+/**
+ * Split a number into mantissa and exponent, for typesetting it as a power of
+ * ten. A mantissa of one is dropped (10³ rather than 1×10³), and so is an
+ * exponent of zero (1.3 rather than 1.3×10⁰).
+ *
+ * @param d The number, which has to be finite and non-zero.
+ * @param maxNumberOfDecimalPlaces The number of decimal places of the mantissa.
+ * @returns The parts to typeset.
+ */
+export function exponentialParts(d: number, maxNumberOfDecimalPlaces: number = 3): ExponentialParts {
+    const multiplier = Math.pow(10, maxNumberOfDecimalPlaces);
+    const sign = d < 0 ? -1 : 1;
+    let e = Math.floor(Math.log(sign * d) / Math.log(10));
+    const m = sign * d / Math.pow(10, e);
+    let mRounded = Math.round(m * multiplier) / multiplier;
+    if (mRounded === 10) {
+        mRounded = 1;
+        e++;
+    }
+    if (e === 0) {
+        return {coefficient: String(sign * mRounded), exponent: null};  // do not attach ×10⁰ == 1
+    }
+    if (mRounded === 1) {
+        return {coefficient: sign > 0 ? null : "-", exponent: e};
+    }
+    return {coefficient: String(sign * mRounded), exponent: e};
+}
+
 /**
  * Format a number in exponential notation with no more than
  * `maxNumberOfDecimalPlaces` decimal places. Exponentials are displayed
@@ -36,44 +76,15 @@ export function formatExponential(d: number, maxNumberOfDecimalPlaces: number = 
         return String(d);
     }
 
-    const multiplier = Math.pow(10, maxNumberOfDecimalPlaces);
-    const sign = d < 0 ? -1 : 1;
-    let e = Math.floor(Math.log(sign * d) / Math.log(10));
-    const m = sign * d / Math.pow(10, e);
-    let mRounded = Math.round(m * multiplier) / multiplier;
-    if (mRounded === 10) {
-        mRounded = 1;
-        e++;
+    const {coefficient, exponent} = exponentialParts(d, maxNumberOfDecimalPlaces);
+    if (exponent == null) {
+        return coefficient;
     }
-    if (e === 0) {
-        return String(sign * mRounded);  // do not attach ×10⁰ == 1
+    const power = "10" + unicodeSuperscript(String(exponent));
+    if (coefficient == null || coefficient === "-") {
+        return (coefficient ?? "") + power;
     }
-    const exponent = "10" + unicodeSuperscript(String(e));
-    if (mRounded === 1) {
-        return sign > 0 ? exponent : "-" + exponent;
-    }
-    return String(sign * mRounded) + "×" + exponent;
-}
-
-/**
- * Choose the labels for one axis, given the labels its plain formatter
- * produced.
- *
- * Bokeh formats ticks as plain decimals while they stay inside
- * [10⁻³, 10⁵] and switches to e-notation (`1.0e-6`) outside it. Plain decimals
- * are the more readable of the two and are left untouched; only the
- * e-notation case is replaced by `formatExponential`.
- *
- * The decision is made for the whole tick set rather than per tick, so that a
- * single axis never mixes the two notations.
- *
- * @param ticks The tick values.
- * @param plainLabels The labels produced for them by Bokeh's own formatter.
- * @returns The labels to display.
- */
-export function preferExponentialLabels(ticks: number[], plainLabels: string[]): string[] {
-    const needsExponential = plainLabels.some(label => label.includes("e") || label.includes("E"));
-    return needsExponential ? ticks.map(tick => formatExponential(tick)) : plainLabels;
+    return coefficient + "×" + power;
 }
 
 /**
@@ -111,6 +122,21 @@ export function formatSignificant(value: number, significantDigits: number = 4):
     // toPrecision may yield exponential form; parseFloat converts back to a
     // plain decimal number and drops trailing zeros.
     return `${parseFloat(value.toPrecision(significantDigits))}`;
+}
+
+/**
+ * Format a coordinate of a data point for display next to it, e.g. in the
+ * tooltip of a plot: four significant digits, as a power of ten where a plain
+ * decimal would be mostly zeros.
+ */
+export function formatCoordinate(value: number | null | undefined): string {
+    if (value == null) {
+        return "–";
+    }
+    const magnitude = Math.abs(value);
+    return magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e5)
+        ? formatExponential(value, 3)
+        : formatSignificant(value, 4);
 }
 
 /** Shown wherever a duration or time stamp is absent. */

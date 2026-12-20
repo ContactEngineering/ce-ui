@@ -31,10 +31,10 @@ import {
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
 import ContactMechanicsParametersModal from "@/components/analysis/ContactMechanicsParametersModal.vue";
-import BokehPlot from "@/components/ui/BokehPlot.vue";
 import DeepZoomImagePanel from "@/components/ui/DeepZoomImagePanel.vue";
 import DownloadModal from "@/components/ui/DownloadModal.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import Plot from "@/components/ui/Plot.vue";
 
 const props = defineProps({
     apiUrl: {
@@ -76,7 +76,6 @@ const _dois = ref([]);
 const _dataSources = ref([]);
 const _functionKwargs = ref(null);
 const _limitsToFunctionKwargs = ref(null);
-const _outputBackend = ref("svg");
 const _selection = ref(null);
 const _isLoading = ref(false);
 // Units the user picked with the toggle on the card; null until they do, in
@@ -131,7 +130,6 @@ function updateCard() {
             _api.value = response.data.api;
 
             _dataSources.value = response.data.plotConfiguration?.dataSources;
-            _outputBackend.value = response.data.plotConfiguration?.outputBackend;
         })
         .catch(error => {
             toast.create({
@@ -145,10 +143,9 @@ function updateCard() {
         });
 }
 
-function onSelected(obj, data) {
-    const name = data.source.name;
-    const path = data.source.data.dataPath[data.source.selected.indices[0]];
-    const analysisId = parseInt(name.split("-")[1]);
+function onSelected(selection) {
+    const path = selection.columns.auxiliary.dataPath[selection.index];
+    const analysisId = parseInt(selection.sourceName.split("-")[1]);
     const folder = _analysesById[analysisId].folder;
     _isLoading.value = true;
     axios.get(folder).then(response => {
@@ -222,7 +219,7 @@ const contactMechanicsPlots = computed(() => {
     }];
 });
 
-/* BokehPlot builds its figures once, so it is recreated when the axes change */
+/* Recreate the plot when the axes change, so that a view zoomed into one set of units is not kept for another */
 const contactMechanicsPlotKey = computed(() => `${unitMode.value}-${summaryQuantities.value.load.key}`);
 
 const contactMechanicsCategories = computed(() => {
@@ -375,9 +372,11 @@ function downloadZip() {
                 <BDropdownItem @click="downloadZip()">
                     Download ZIP
                 </BDropdownItem>
-                <BDropdownItem @click="_plot.download()">
-                    <!-- The save format follows the Bokeh output backend -->
-                    Download {{ _outputBackend === 'svg' ? 'SVG' : 'PNG' }}
+                <BDropdownItem @click="_plot.download('svg')">
+                    Download SVG
+                </BDropdownItem>
+                <BDropdownItem @click="_plot.download('png')">
+                    Download PNG
                 </BDropdownItem>
             </template>
         </template>
@@ -405,17 +404,17 @@ function downloadZip() {
                         Nondimensional
                     </button>
                 </div>
-                <BokehPlot
+                <Plot
                     :key="contactMechanicsPlotKey"
                     ref="_plot"
                     :categories="contactMechanicsCategories"
                     :data-sources="_dataSources"
+                    function-title="Contact mechanics"
                     :options-widgets="['layout', 'legend', 'lineWidth', 'symbolSize']"
-                    :output-backend="_outputBackend"
                     :plots="contactMechanicsPlots"
                     :selectable="enlarged"
                     @selected="onSelected">
-                </BokehPlot>
+                </Plot>
             </div>
 
             <!-- Right with simulation details and actions -->
@@ -450,29 +449,26 @@ function downloadZip() {
                         </DeepZoomImagePanel>
                     </BTab>
                     <BTab id="contact-pressure-distribution" title="Pressure distribution">
-                        <BokehPlot v-if="_selection != null"
-                                   :key="unitMode"
-                                   :data-sources="distributionDataSources"
-                                   :options-widgets='["layout", "lineWidth", "symbolSize"]'
-                                   :output-backend="_outputBackend"
-                                   :plots="pressureDistributionPlot">
-                        </BokehPlot>
+                        <Plot v-if="_selection != null"
+                              :key="unitMode"
+                              :data-sources="distributionDataSources"
+                              :options-widgets='["layout", "lineWidth", "symbolSize"]'
+                              :plots="pressureDistributionPlot">
+                        </Plot>
                     </BTab>
                     <BTab id="contact-gap-distribution" title="Gap distribution">
-                        <BokehPlot v-if="_selection != null"
-                                   :data-sources="distributionDataSources"
-                                   :options-widgets='["layout", "lineWidth", "symbolSize"]'
-                                   :output-backend="_outputBackend"
-                                   :plots="gapDistributionPlot">
-                        </BokehPlot>
+                        <Plot v-if="_selection != null"
+                              :data-sources="distributionDataSources"
+                              :options-widgets='["layout", "lineWidth", "symbolSize"]'
+                              :plots="gapDistributionPlot">
+                        </Plot>
                     </BTab>
                     <BTab id="contact-cluster-area-distribution" title="Cluster area distribution">
-                        <BokehPlot v-if="_selection != null"
-                                   :data-sources="distributionDataSources"
-                                   :options-widgets='["layout", "lineWidth", "symbolSize"]'
-                                   :output-backend="_outputBackend"
-                                   :plots="clusterAreaDistributionPlot">
-                        </BokehPlot>
+                        <Plot v-if="_selection != null"
+                              :data-sources="distributionDataSources"
+                              :options-widgets='["layout", "lineWidth", "symbolSize"]'
+                              :plots="clusterAreaDistributionPlot">
+                        </Plot>
                     </BTab>
                 </BTabs>
             </div>

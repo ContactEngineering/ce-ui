@@ -30,7 +30,8 @@ except ImportError:  # topobank-rest-api reads the deprecated `thumbnail` field
     prefetch_derived_files = None
 
 from ce_ui import breadcrumb
-from ce_ui.publication_metadata import publication_metadata
+from ce_ui.publication_metadata import (add_signposting_header,
+                                        publication_metadata)
 from ce_ui.users.models import User
 
 ORDER_BY_CHOICES = {"name": "name", "-creation_datetime": "date"}
@@ -158,6 +159,14 @@ class DatasetDetailView(AppDetailView):
         context.update(publication_metadata(self.object, self.request))
 
         return context
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        # The same typed links as in the head of the page, for clients that
+        # read headers only
+        return add_signposting_header(
+            response, context.get("publication"), self.request
+        )
 
 
 class DatasetCollectionPublishView(AppView):
@@ -473,6 +482,29 @@ class StaffTaskDashboardView(StaffDashboardView):
     breadcrumb_title = "Tasks"
     breadcrumb_icon = "gears"
     breadcrumb_tooltip = "Analysis tasks and Celery worker status"
+
+
+class RecycleBinView(AppView):
+    """Deleted datasets and measurements, which can be restored until they are
+    removed for good (topobank#1024)."""
+
+    vue_component = "RecycleBin"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        breadcrumb.add_generic(
+            context,
+            {
+                "title": "Recycle bin",
+                "icon": "trash-can",
+                "icon_style_prefix": "fas",
+                "href": self.request.path,
+                "active": True,
+                "login_required": True,
+                "tooltip": "Deleted digital surface twins and measurements",
+            },
+        )
+        return context
 
 
 class FileFormatsView(AppView):

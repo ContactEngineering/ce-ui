@@ -131,12 +131,10 @@ LOGGING = {
     },
 }
 
-# Bokeh output backend. Possibilities are:
-# - 'canvas': The default
-# - 'svg': Render using SVG. Plot will download as SVG if this is enabled while they download as PNG in the 'canvas'
-#   backend. SVG has problems with zooming plots.
-# - 'webgl': Accelerates some plots using WebGL
-BOKEH_OUTPUT_BACKEND = "canvas"
+# Obsolete: plots are drawn by the frontend as SVG and no longer by Bokeh. Kept
+# only because topobank-rest-api and topobank-contact read this setting up to the
+# releases that still report it to the frontend; remove it once those are gone.
+BOKEH_OUTPUT_BACKEND = "svg"
 
 # STORAGE
 # ------------------------------------------------------------------------------

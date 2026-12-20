@@ -66,6 +66,7 @@ const contactModal = ref(false);
         </BNavbarNav>
         <BNavbarNav class="p-3 justify-content-end flex-grow-1">
             <BNavItem :href="connectionsUrl">Connected identities</BNavItem>
+            <BNavItem href="/ui/recycle-bin/">Recycle bin</BNavItem>
             <BNavItem href="/file-formats/">Supported file formats</BNavItem>
             <BNavItem href="/termsandconditions/">Terms &amp; conditions</BNavItem>
             <BNavItem href="https://github.com/ContactEngineering/TopoBank/discussions">

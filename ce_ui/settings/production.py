@@ -165,16 +165,10 @@ LOGGING = {
 # Your stuff...
 # ------------------------------------------------------------------------------
 
-# Bokeh output backend. Possibilities are:
-# - 'canvas': The default
-# - 'svg': Render using SVG. Plot will download as SVG if this is enabled while they download as PNG in the 'canvas'
-#   backend. SVG has problems with zooming plots.
-# - 'webgl': Accelerates some plots using WebGL
-# The SVG backend creates one DOM subtree per glyph; a PSD/ACF plot over a
-# large dataset collection has hundreds of line glyphs and legend entries,
-# which freezes the page long after the data has arrived. Canvas handles that
-# size comfortably; the trade-off is that plots download as PNG instead of SVG.
-BOKEH_OUTPUT_BACKEND = env.str("BOKEH_OUTPUT_BACKEND", default="canvas")
+# Obsolete: plots are drawn by the frontend as SVG and no longer by Bokeh. Kept
+# only because topobank-rest-api and topobank-contact read this setting up to the
+# releases that still report it to the frontend; remove it once those are gone.
+BOKEH_OUTPUT_BACKEND = "svg"
 
 # Settings for watchman
 # WATCHMAN_AUTH_DECORATOR = 'watchman.decorators.token_required'
