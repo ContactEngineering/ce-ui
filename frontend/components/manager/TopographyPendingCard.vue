@@ -12,7 +12,7 @@ export default {
         BSpinner
     },
     emits: [
-        'delete:topography',
+        'request:delete',
         'update:topography'
     ],
     props: {
@@ -22,8 +22,9 @@ export default {
     },
     methods: {
         deleteTopography() {
-            axios.delete(this.url).catch(() => {});
-            this.$emit('delete:topography', this.url);
+            // TopographyCard sends the request; this card may be replaced
+            // before it completes
+            this.$emit('request:delete');
         },
         forceInspect() {
             axios.post(`${this.url}force-inspect/`).then(response => {

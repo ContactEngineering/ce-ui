@@ -1,6 +1,5 @@
 <script setup>
 
-import axios from "axios";
 import {cloneDeep} from "lodash";
 import {onMounted, ref} from "vue";
 
@@ -17,7 +16,7 @@ import {uploadFile} from "@/utils/upload";
 const toast = useToast();
 
 const emit = defineEmits([
-    'delete:topography',
+    'request:delete',
     'update:topography'
 ]);
 
@@ -64,8 +63,9 @@ onMounted(() => {
 });
 
 function deleteTopography() {
-    axios.delete(props.topography.url).catch(() => {});
-    emit('delete:topography', props.topography.url);
+    // TopographyCard sends the request; this card is replaced once the
+    // upload finishes, which may be before the request completes
+    emit('request:delete');
 }
 
 </script>
