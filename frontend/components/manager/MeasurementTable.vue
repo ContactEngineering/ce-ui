@@ -132,13 +132,42 @@ function inputValue(column: MeasurementColumn, event: Event): any {
 // The measurement whose cell is being changed, for options that depend on it
 const currentRow = ref<any>(null);
 
-async function patchOne(index: number, column: MeasurementColumn, value: any) {
-    const topography = props.topographies[index];
+// Where a measurement is now: rows can be moved or deleted while a request is
+// under way, so an index taken before it may name another measurement after it
+function currentIndex(id: number): number {
+    return props.topographies.findIndex(t => t?.id === id);
+}
+
+// The saves of a measurement, one after the other: each response carries the
+// whole measurement, so one arriving out of order would undo a later change
+const _saves = new Map<number, Promise<unknown>>();
+
+function patchOne(index: number, column: MeasurementColumn, value: any): Promise<boolean> {
+    const id = props.topographies[index].id;
+    const previous = _saves.get(id) ?? Promise.resolve();
+    const save = previous.then(() => sendPatch(id, column, value));
+    _saves.set(id, save);
+    save.finally(() => {
+        if (_saves.get(id) === save) {
+            _saves.delete(id);
+        }
+    });
+    return save;
+}
+
+async function sendPatch(id: number, column: MeasurementColumn, value: any): Promise<boolean> {
+    const topography = props.topographies[currentIndex(id)];
+    if (topography == null) {
+        return false;  // Deleted meanwhile
+    }
     const key = cellKey(topography, column);
     _cellState[key] = "saving";
     try {
         const response = await axios.patch(topography.url, column.patch!(value));
-        emit("update:topography", index, response.data);
+        const index = currentIndex(id);
+        if (index >= 0) {
+            emit("update:topography", index, response.data);
+        }
         _cellState[key] = "saved";
         setTimeout(() => {
             if (_cellState[key] === "saved") {
@@ -148,8 +177,6 @@ async function patchOne(index: number, column: MeasurementColumn, value: any) {
         return true;
     } catch (error) {
         _cellState[key] = "error";
-        // Give the row back its old values
-        emit("update:topography", index, {...topography});
         toast.create({
             title: `Failed to change ${column.label.toLowerCase()} of ${topography.name}`,
             body: describeRequestError(error),
@@ -159,20 +186,27 @@ async function patchOne(index: number, column: MeasurementColumn, value: any) {
     }
 }
 
+function isSaving(topography: any, column: MeasurementColumn): boolean {
+    return _cellState[cellKey(topography, column)] === "saving";
+}
+
 function onCellChange(index: number, column: MeasurementColumn, event: Event) {
+    const id = props.topographies[index].id;
     currentRow.value = props.topographies[index];
     const value = inputValue(column, event);
     if (value === column.get(props.topographies[index])) {
         return;
     }
     patchOne(index, column, value).then(ok => {
-        if (!ok) {
-            // The control still shows the refused value
+        const current = props.topographies[currentIndex(id)];
+        if (!ok && current != null) {
+            // The control still shows the refused value; the row itself was
+            // never changed, so give the control the row's value back
             const target = event.target as HTMLInputElement;
             if (column.type === "checkbox") {
-                target.checked = column.get(props.topographies[index]);
+                target.checked = column.get(current);
             } else {
-                target.value = column.get(props.topographies[index]) ?? "";
+                target.value = column.get(current) ?? "";
             }
         }
     });
@@ -236,14 +270,17 @@ let _poll: ReturnType<typeof setTimeout> | null = null;
 
 const _pendingIndices = computed(() => props.indices.filter(i => needsStateCheck(props.topographies[i])));
 
+let _disposed = false;
+
 async function poll() {
     _poll = null;
     await Promise.all(_pendingIndices.value.map(async index => {
-        const topography = props.topographies[index];
+        const id = props.topographies[index].id;
         try {
-            const response = await axios.get(topography.url);
-            if (props.topographies[index]?.id === topography.id) {
-                emit("update:topography", index, response.data);
+            const response = await axios.get(props.topographies[index].url);
+            const current = currentIndex(id);
+            if (!_disposed && current >= 0) {
+                emit("update:topography", current, response.data);
             }
         } catch {
             // Try again at the next round
@@ -253,7 +290,7 @@ async function poll() {
 }
 
 function schedulePoll() {
-    if (_poll == null && _pendingIndices.value.length > 0) {
+    if (!_disposed && _poll == null && _pendingIndices.value.length > 0) {
         _poll = setTimeout(poll, POLLING_INTERVAL);
     }
 }
@@ -261,6 +298,7 @@ function schedulePoll() {
 watch(() => _pendingIndices.value.length, schedulePoll, {immediate: true});
 
 onBeforeUnmount(() => {
+    _disposed = true;
     if (_poll != null) {
         clearTimeout(_poll);
     }
@@ -302,6 +340,16 @@ function onDrop(index: number, event: DragEvent) {
     const from = _dragIndex.value;
     onDragEnd();
     emit("move", from, index);
+}
+
+/* Moving the last row shown down would take it, and the focused button, out of
+   the rows rendered; show one more row so it stays. */
+function moveByKeyboard(index: number, step: number) {
+    const destination = props.indices.indexOf(index) + step;
+    if (destination >= _shownIndices.value.length && destination < props.indices.length) {
+        _requested.value = destination + 1;
+    }
+    emit("move-by-keyboard", index, step);
 }
 
 function onDragEnd() {
@@ -392,14 +440,14 @@ function onDragEnd() {
                                 type="button" class="btn btn-link btn-sm p-0"
                                 :disabled="index === 0 || savingOrder"
                                 :aria-label="`Move ${topographies[index].name} up`"
-                                @click="emit('move-by-keyboard', index, -1)">
+                                @click="moveByKeyboard(index, -1)">
                             <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                         </button>
                         <button :id="`move-down-${topographies[index].id}`"
                                 type="button" class="btn btn-link btn-sm p-0"
                                 :disabled="index === topographies.length - 1 || savingOrder"
                                 :aria-label="`Move ${topographies[index].name} down`"
-                                @click="emit('move-by-keyboard', index, 1)">
+                                @click="moveByKeyboard(index, 1)">
                             <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                         </button>
                     </span>
@@ -436,6 +484,7 @@ function onDragEnd() {
                         <template v-if="editable && isCellEditable(column, topographies[index])">
                             <select v-if="column.type === 'select'"
                                     class="form-select form-select-sm"
+                                    :disabled="isSaving(topographies[index], column)"
                                     :aria-label="`${column.label} of ${topographies[index].name}`"
                                     @change="event => onCellChange(index, column, event)">
                                 <option v-for="option in column.options!(topographies[index])"
@@ -448,12 +497,14 @@ function onDragEnd() {
                             <input v-else-if="column.type === 'checkbox'"
                                    class="form-check-input"
                                    type="checkbox"
+                                   :disabled="isSaving(topographies[index], column)"
                                    :checked="column.get(topographies[index])"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
                                    @change="event => onCellChange(index, column, event)">
                             <input v-else
                                    class="form-control form-control-sm"
                                    :type="column.type"
+                                   :disabled="isSaving(topographies[index], column)"
                                    step="any"
                                    :value="column.get(topographies[index])"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
