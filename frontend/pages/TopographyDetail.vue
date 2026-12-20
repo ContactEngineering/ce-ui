@@ -2,7 +2,7 @@
 
 import axios from "axios";
 
-import { computed, inject, onMounted, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
     BAlert,
     BBadge,
@@ -13,15 +13,20 @@ import {
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
+import { useMeasurementEditor } from "@/composables/measurementEditor";
 import { useActiveTab } from "@/stores/tabs";
 
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { deepZoomFolderUrl } from "@/utils/derived";
+import { needsStateCheck } from "@/utils/topographyState";
 
 import Attachments from "@/components/manager/Attachments.vue";
 import FileMetadata from "@/components/manager/FileMetadata.vue";
+import MeasurementDataSource from "@/components/manager/MeasurementDataSource.vue";
+import MeasurementEditBar from "@/components/manager/MeasurementEditBar.vue";
+import MeasurementFilters from "@/components/manager/MeasurementFilters.vue";
+import MeasurementInstrument from "@/components/manager/MeasurementInstrument.vue";
 import TopographyBadges from "@/components/manager/TopographyBadges.vue";
-import TopographyCard from "@/components/manager/TopographyCard.vue";
 import DeepZoomImage from "@/components/ui/DeepZoomImage.vue";
 import LineScanPlot from "@/components/ui/LineScanPlot.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
@@ -40,7 +45,6 @@ const emit = defineEmits(["topography-deleted"]);
 
 const appProps = inject("appProps");
 
-const _disabled = ref(false);
 const attachmentCount = ref(0);
 const _showDeleteModal = ref(false);
 const _topography = ref(null);
@@ -61,24 +65,53 @@ onMounted(async () => {
 async function updateCard(topography = null) {
     if (topography !== null) {
         _topography.value = topography;
-        _disabled.value = _topography.value === null || _topography.value.permissions.current_user.permission === "view";
-    }
-
-    /* Fetch topography info from API endpoint if status is pending */
-    if (["pe", "st"].includes(topography.task_state)) {
-        try {
-            const response = await axios.get(_topography.value.url);
-            _topography.value = response.data;
-            _disabled.value = _topography.value === null || _topography.value.permissions.current_user.permission === "view";
-        } catch (error) {
-            toast.create({
-                title: "Failed to load measurement",
-                body: error,
-                variant: "danger"
-            })?.show();
-        }
     }
 }
+
+// Changes the user may make
+const _editable = computed(() => _topography.value != null
+    && _topography.value.permissions.current_user.permission !== "view");
+
+// The fields of the Data source, Instrument and Filters tabs, edited together
+const editor = useMeasurementEditor(_topography);
+
+/* While the measurement is being processed, it is fetched again every few
+   seconds, so the page follows the processing to its end. Its fields cannot be
+   edited meanwhile: processing may change them. */
+const POLLING_INTERVAL = 3000;  // milliseconds
+let _pollTimeout = null;
+
+const _busy = computed(() => needsStateCheck(_topography.value));
+
+async function poll() {
+    _pollTimeout = null;
+    try {
+        const response = await axios.get(_topography.value.url);
+        _topography.value = response.data;
+    } catch (error) {
+        toast.create({
+            title: "Failed to load measurement",
+            body: error,
+            variant: "danger"
+        })?.show();
+    }
+}
+
+watch(_topography, (topography) => {
+    if (_pollTimeout != null) {
+        clearTimeout(_pollTimeout);
+        _pollTimeout = null;
+    }
+    if (needsStateCheck(topography)) {
+        _pollTimeout = setTimeout(poll, POLLING_INTERVAL);
+    }
+});
+
+onBeforeUnmount(() => {
+    if (_pollTimeout != null) {
+        clearTimeout(_pollTimeout);
+    }
+});
 
 function deleteTopography() {
     axios.delete(_topography.value.url).then(response => {
@@ -136,6 +169,20 @@ const base64Subjects = computed(() => {
                        fill
                        pills
                        vertical>
+                    <BTab id="measurement-data-source" title="Data source">
+                        <MeasurementEditBar title="Data source"
+                                            :editing="editor.editing.value"
+                                            :saving="editor.saving.value"
+                                            :editable="_editable"
+                                            :busy="_busy"
+                                            @edit="editor.edit"
+                                            @save="editor.save"
+                                            @discard="editor.discard"/>
+                        <MeasurementDataSource :topography="_topography"
+                                               :editing="editor.editing.value"
+                                               :editable="_editable && !_busy"
+                                               @reprocess="forceInspect"/>
+                    </BTab>
                     <BTab id="measurement-visualization" title="Visualization">
                         <!-- Processing failed: show the error here instead of
                              attempting to render a plot/zoomable image (which
@@ -188,16 +235,35 @@ const base64Subjects = computed(() => {
                             </DeepZoomImage>
                         </template>
                     </BTab>
-                    <BTab id="measurement-details" title="Details">
-                        <TopographyCard :topography-url="_topography.url"
-                                        v-model:topography="_topography"
-                                        :enlarged="true"
-                                        :disabled="_disabled">
-                        </TopographyCard>
+                    <BTab id="measurement-instrument" title="Instrument">
+                        <MeasurementEditBar title="Instrument"
+                                            :editing="editor.editing.value"
+                                            :saving="editor.saving.value"
+                                            :editable="_editable"
+                                            :busy="_busy"
+                                            @edit="editor.edit"
+                                            @save="editor.save"
+                                            @discard="editor.discard"/>
+                        <MeasurementInstrument :topography="_topography"
+                                               :editing="editor.editing.value"/>
+                    </BTab>
+                    <BTab id="measurement-filters" title="Filters">
+                        <MeasurementEditBar title="Filters"
+                                            :editing="editor.editing.value"
+                                            :saving="editor.saving.value"
+                                            :editable="_editable"
+                                            :busy="_busy"
+                                            @edit="editor.edit"
+                                            @save="editor.save"
+                                            @discard="editor.discard"/>
+                        <MeasurementFilters :topography="_topography"
+                                            :editing="editor.editing.value"/>
                     </BTab>
                     <!-- Lazy: the metadata is fetched when the tab is opened -->
                     <BTab id="measurement-file-metadata" title="File metadata" lazy>
-                        <FileMetadata :topography="_topography"/>
+                        <FileMetadata :topography="_topography"
+                                      :reprocessable="_editable && !_busy"
+                                      @reprocess="forceInspect"/>
                     </BTab>
                     <BTab id="measurement-attachments">
                         <template #title>

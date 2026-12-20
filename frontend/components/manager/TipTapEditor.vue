@@ -7,11 +7,13 @@ import { BButton, BButtonGroup } from 'bootstrap-vue-next'
 
 // Props: modelValue for v-model, disabled for read-only, framed for a border
 // around the buttons and the text (without it, the editor lines up with the
-// other fields of a form)
+// other fields of a form), toolbar for the formatting buttons (a page that
+// shows the text for reading can leave them out until it is edited)
 const props = defineProps({
   modelValue: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
   framed: { type: Boolean, default: true },
+  toolbar: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -54,7 +56,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="editor" :class="{ container: framed }">
     <!-- Toolbar -->
-    <b-button-group class="toolbar mb-2" role="group">
+    <b-button-group v-if="toolbar" class="toolbar mb-2" role="group">
       <b-button
         size="sm"
         variant="light"

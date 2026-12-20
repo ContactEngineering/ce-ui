@@ -412,7 +412,6 @@ defineExpose({refreshAttachments});
             <div v-if="!loading && list.length === 0 && !isUploading"
                  class="attachments-empty rounded text-center text-body-secondary py-5 px-3"
                  :class="{ 'attachments-empty-editable': isEditable }">
-                <i class="fa-regular fa-folder-open fs-1 mb-3 d-block"></i>
                 <div class="mb-1">No attachments yet.</div>
                 <div v-if="isEditable" class="small">
                     Drop files here or
