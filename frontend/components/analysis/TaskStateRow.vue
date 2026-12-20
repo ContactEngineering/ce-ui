@@ -7,7 +7,7 @@
 
 import {computed, ref} from "vue";
 
-import {BButton, BProgress} from "bootstrap-vue-next";
+import {BButton, BProgress, BTooltip} from "bootstrap-vue-next";
 
 import {formatDateTime, formatDuration, prettyBytes} from "@/utils/formatting";
 import {SIGN_IN_TO_RENEW} from "@/utils/renew";
@@ -80,10 +80,32 @@ const _errorExpanded = ref(false);
                 {{ error ?? "Failed; the reason is being retrieved." }}
             </div>
         </td>
-        <td class="text-nowrap" :title="_createdAt == null ? undefined : `Created ${_createdAt}`">
-            <span v-if="_startedAt != null">{{ _startedAt }}</span>
-            <span v-else-if="analysis.task_state === 'pe'" class="text-body-secondary">waiting</span>
-            <span v-else class="text-body-secondary">&mdash;</span>
+        <td class="text-nowrap">
+            <!-- When the task was created is shown on hover and on focus, so
+                 that it can be reached from the keyboard too; screen readers
+                 read it with the start time -->
+            <BTooltip v-if="_createdAt != null"
+                      hover
+                      focus
+                      lazy
+                      unmount-lazy
+                      placement="top"
+                      teleport-to="body">
+                <template #target>
+                    <span class="task-time" tabindex="0">
+                        <template v-if="_startedAt != null">{{ _startedAt }}</template>
+                        <span v-else-if="analysis.task_state === 'pe'" class="text-body-secondary">waiting</span>
+                        <span v-else class="text-body-secondary">&mdash;</span>
+                        <span class="visually-hidden">, created {{ _createdAt }}</span>
+                    </span>
+                </template>
+                Created {{ _createdAt }}
+            </BTooltip>
+            <template v-else>
+                <span v-if="_startedAt != null">{{ _startedAt }}</span>
+                <span v-else-if="analysis.task_state === 'pe'" class="text-body-secondary">waiting</span>
+                <span v-else class="text-body-secondary">&mdash;</span>
+            </template>
         </td>
         <td class="text-nowrap">
             <BProgress v-if="_group.group === 'running'"
@@ -130,6 +152,10 @@ const _errorExpanded = ref(false);
 
 .task-error.text-truncate {
     white-space: nowrap;
+}
+
+.task-time {
+    cursor: help;
 }
 
 .task-progress {
