@@ -27,3 +27,13 @@ export function needsStateCheck(topography: any): boolean {
         && !hasFileToUpload(topography)
         && RUNNING_TASK_STATES.includes(topography.task_state);
 }
+
+/* True if the measurement is shown as a tile in the grid view of the dataset
+   page: it has been processed. One that is uploading, being processed or has
+   failed keeps its card, which uploads it, follows its processing or offers
+   what to do about the failure. */
+export function showsAsTile(topography: any): boolean {
+    return topography != null
+        && !hasFileToUpload(topography)
+        && topography.task_state === "su";
+}

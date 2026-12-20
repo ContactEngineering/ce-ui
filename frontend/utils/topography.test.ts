@@ -8,6 +8,8 @@ import {
     dataHistoryLabel,
     describeAppliedBy,
     describeDetrend,
+    describeMeasurementResolution,
+    describeMeasurementSize,
     describeProcessingParameters,
     describeProcessingSteps,
     describeRequestError,
@@ -292,5 +294,26 @@ describe("channelChoices", () => {
     it("offers nothing for a measurement whose file has not been read", () => {
         expect(channelChoices({channel_names: null})).toEqual([]);
         expect(channelChoices(null)).toEqual([]);
+    });
+});
+
+describe("describeMeasurementSize", () => {
+    it("names both sides of a map and the length of a line scan", () => {
+        expect(describeMeasurementSize({size_x: 10, size_y: 5.123456, unit: "µm"})).toBe("10 \u00d7 5.12 µm");
+        expect(describeMeasurementSize({size_x: 100, size_y: null, unit: "nm"})).toBe("100 nm");
+        expect(describeMeasurementSize({size_x: 2, size_y: 2, unit: null})).toBe("2 \u00d7 2");
+    });
+
+    it("has nothing to say without a size", () => {
+        expect(describeMeasurementSize({size_x: null, unit: "m"})).toBeNull();
+        expect(describeMeasurementSize(null)).toBeNull();
+    });
+});
+
+describe("describeMeasurementResolution", () => {
+    it("counts the points of a map and of a line scan", () => {
+        expect(describeMeasurementResolution({resolution_x: 512, resolution_y: 256})).toBe("512 \u00d7 256 points");
+        expect(describeMeasurementResolution({resolution_x: 1000, resolution_y: null})).toBe("1000 points");
+        expect(describeMeasurementResolution({resolution_x: null})).toBeNull();
     });
 });
