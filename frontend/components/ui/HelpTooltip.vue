@@ -1,12 +1,24 @@
 <script setup lang="ts">
 /**
- * Small inline help affordance: an info icon that reveals a popover with a
- * short explanation and an optional "learn more" link (e.g. to a section of
- * the reference paper). Use this for jargon or fields that need more than a
- * one-word label.
+ * An icon that reveals a short text on hover or focus, with an optional
+ * "learn more" link (e.g. to a section of the reference paper).
+ *
+ * Every explanation in the app is one of these: what a tab, a field or a
+ * value means, how something works. With `important`, the icon is an amber
+ * exclamation mark instead of a grey "i", for a note on a value that the user
+ * should not overlook, such as why a badge is red. What must not be missed at
+ * all is not hidden behind an icon but shown as a `Notice` (docs/ui-design.md,
+ * "Information and notices").
  */
 
 import { BPopover } from "bootstrap-vue-next";
+
+/* Classes and other attributes given to a HelpTooltip belong to its icon. Left
+   to Vue they would land on the root, the popover itself, where a class such
+   as `d-inline-block` beats the `display: none` of the closed popover: it then
+   stays in the page, invisible, and catches the clicks meant for whatever is
+   underneath. */
+defineOptions({ inheritAttrs: false });
 
 defineProps({
     // Explanatory text shown in the popover body.
@@ -21,19 +33,22 @@ defineProps({
     placement: { type: String, default: "top" },
     // Accessible label for the trigger.
     label: { type: String, default: "More information" },
-    // FontAwesome classes for the trigger icon (e.g. a question mark).
-    icon: { type: String, default: "fa-solid fa-circle-info" }
+    // An amber exclamation mark instead of the grey "i"
+    important: { type: Boolean, default: false }
 });
 </script>
 
 <template>
     <BPopover :placement="placement" :title="title" hover focus>
         <template #target>
-            <span class="help-tooltip text-secondary"
+            <span v-bind="$attrs"
+                  class="help-tooltip"
+                  :class="important ? 'help-tooltip-important' : 'text-secondary'"
                   role="button"
                   tabindex="0"
                   :aria-label="label">
-                <i :class="icon"></i>
+                <i :class="important ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-circle-info'"
+                   aria-hidden="true"></i>
             </span>
         </template>
         <div v-if="text">{{ text }}</div>
@@ -52,5 +67,16 @@ defineProps({
 <style scoped>
 .help-tooltip {
     cursor: help;
+}
+
+.help-tooltip-important {
+    color: var(--bs-warning);
+}
+
+/* On a coloured badge the icon takes the badge's text colour */
+/* The whole selector goes inside `:global()`: with only `.badge` in it, the
+   compiled rule is `.badge { … }` and turns the text of every badge dark */
+:global(.badge .help-tooltip) {
+    color: inherit !important;
 }
 </style>

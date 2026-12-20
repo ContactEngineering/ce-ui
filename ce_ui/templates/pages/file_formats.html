@@ -16,7 +16,8 @@
 
 {% block appcontent %}
     <div class="container mt-3">
-        <h1>Supported file formats</h1>
+        {# The breadcrumb shows the name of the page #}
+        <h1 class="visually-hidden">Supported file formats</h1>
 
         <p>
             Extending the list of supported file formats is a continuous work in
@@ -43,7 +44,7 @@
                                 aria-expanded="false"
                                 aria-controls="collapse-format-{{ forloop.counter }}">
                             <span class="me-auto">{{ name }}</span>
-                            <span class="badge bg-secondary ms-2">{{ format }}</span>
+                            <span class="badge text-bg-secondary ms-2">{{ format }}</span>
                         </button>
                     </h2>
                     <div id="collapse-format-{{ forloop.counter }}"

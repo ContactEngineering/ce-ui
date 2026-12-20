@@ -72,6 +72,14 @@
                 {%  if breadcrumb.href_previous %}
                     href_previous: '{{ breadcrumb.href_previous }}',
                 {% endif %}
+                {% if breadcrumb.version_label %}
+                    version: {
+                        label: '{{ breadcrumb.version_label|escapejs }}',
+                        state: '{{ breadcrumb.version_state|escapejs }}',
+                        number: {{ breadcrumb.version_number|default:'null' }},
+                        versionsUrl: '{{ breadcrumb.versions_url|escapejs }}'
+                    },
+                {% endif %}
                 active: {{ breadcrumb.active|yesno:'true,false' }},
                 login_required: {{ breadcrumb.login_required|yesno:'true,false' }},
                 tooltip: '{{ breadcrumb.tooltip }}'

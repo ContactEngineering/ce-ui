@@ -4,7 +4,6 @@ import axios from "axios";
 import {onBeforeUnmount, onMounted, ref} from "vue";
 
 import {
-    BAlert,
     BButton,
     BListGroup,
     BListGroupItem,
@@ -88,9 +87,9 @@ function clearNotifications() {
             </div>
         </template>
 
-        <BAlert :model-value="unreadCount === 0" variant="secondary">
-            <i class="fa-solid fa-circle-info me-2"></i>You have no unread notifications.
-        </BAlert>
+        <p v-if="unreadCount === 0" class="text-body-secondary px-3">
+            You have no unread notifications.
+        </p>
         <BListGroup>
             <BListGroupItem v-for="message in messages" :href="message.href">
                 {{ message.description }}

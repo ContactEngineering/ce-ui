@@ -1,31 +1,26 @@
 <script setup lang="ts">
 /**
- * A framed toolbar row (a compact card) that hosts page/tab actions such as
- * "Select all", "Edit" or "Save / Discard". Using it everywhere keeps all
- * toolbars visually identical across the app.
+ * The toolbar of a tab body, a card or a page: one row at the top of the
+ * surface it acts on, closed by a hairline. It has no frame of its own.
+ *
+ * What the toolbar is about goes into the `start` slot, on the left: a
+ * selection, a filter, the title of a card. The actions go into the default
+ * slot, on the right, the main one last. A toolbar with nothing in `start`
+ * keeps its actions on the right.
+ *
+ * Everything in a toolbar is small (`size="sm"`). Which button variant an
+ * action gets is laid down in docs/ui-design.md, "Buttons".
  */
-
-import { BCard } from "bootstrap-vue-next";
-
-defineProps({
-    // Horizontal alignment of the toolbar contents, mapped to a Bootstrap
-    // `justify-content-*` utility (e.g. "end", "between", "start", "center").
-    justify: { type: String, default: "end" },
-    // When true (default) the toolbar is wrapped in its own card frame. Set to
-    // false to render just the action row (e.g. inside an existing card).
-    framed: { type: Boolean, default: true }
-});
 </script>
 
 <template>
-    <BCard v-if="framed" body-class="py-2" class="mb-1">
-        <div class="d-flex align-items-center flex-wrap gap-2"
-             :class="`justify-content-${justify}`">
+    <div class="toolbar d-flex flex-wrap align-items-center gap-2 pb-2 mb-3 border-bottom"
+         role="toolbar">
+        <div v-if="$slots.start" class="d-flex flex-wrap align-items-center gap-2">
+            <slot name="start"></slot>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
             <slot></slot>
         </div>
-    </BCard>
-    <div v-else class="d-flex align-items-center flex-wrap gap-2 py-2"
-         :class="`justify-content-${justify}`">
-        <slot></slot>
     </div>
 </template>

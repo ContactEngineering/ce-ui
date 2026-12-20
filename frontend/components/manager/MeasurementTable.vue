@@ -2,8 +2,10 @@
 /* The list view of the measurements of a dataset: a compact table with a row
    per measurement (thumbnail, name, size, data points, what is amiss) instead
    of a card with every field. More fields can be shown as columns, chosen
-   above the table; the ones the user may change are edited in place, for one
-   measurement or for all selected ones at once (from the column header).
+   above the table. In the edit mode of the dataset's measurements, the ones
+   the user may change are edited in place, for one measurement or for all
+   selected ones at once (from the column header), and so is the order. The
+   changes go into a draft, which the page saves or discards as a whole.
 
    Only the first rows are rendered, more on request. The rows are cheap, so
    the limit matters for datasets of many hundreds of measurements. */
@@ -22,8 +24,8 @@ import {
     PAGE_SIZE,
     shownCount
 } from "@/utils/measurementColumns";
-import {enqueue, isQueued} from "@/utils/saveQueue";
-import {describeRequestError} from "@/utils/topography";
+import {draftValue, isChanged, type MeasurementDraft} from "@/utils/measurementDraft";
+import ShowMore from "@/components/ui/ShowMore.vue";
 import {needsStateCheck} from "@/utils/topographyState";
 
 const props = defineProps<{
@@ -32,11 +34,17 @@ const props = defineProps<{
     // The rows, as indices into `topographies`, in order
     indices: number[],
     columns: string[],
+    // The user may change the measurements: delete them, and edit them
     editable: boolean,
+    // The edit mode is on: cells, selection and order can be changed
+    editing: boolean,
+    // The changes made in the edit mode, not saved yet
+    draft: MeasurementDraft,
     reorderable: boolean,
-    savingOrder: boolean,
+    // The edit is being saved
+    saving: boolean,
     /* Replace a measurement with the server's newer copy of it. A callback
-       rather than an event: a save can complete after the table is gone (the
+       rather than an event: a poll can complete after the table is gone (the
        user switched to the grid), and Vue drops events of an unmounted
        component, which would leave the page with the old measurement. */
     replaceTopography: (topography: any) => void
@@ -44,6 +52,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     "update:selected": [index: number, value: boolean],
+    // Put a value for a cell into the draft
+    "set": [index: number, column: MeasurementColumn, value: any],
     "move": [from: number, to: number],
     "move-by-keyboard": [index: number, step: number],
     "delete": [index: number]
@@ -57,7 +67,6 @@ const toast = useToast();
 
 const _requested = ref(PAGE_SIZE);
 const _shownIndices = computed(() => props.indices.slice(0, shownCount(props.indices.length, _requested.value)));
-const _hidden = computed(() => props.indices.length - _shownIndices.value.length);
 
 function showMore() {
     _requested.value = _shownIndices.value.length + PAGE_SIZE;
@@ -109,14 +118,13 @@ function undefinedData(topography: any): string | null {
 // Editing a cell
 //
 
-// Saving state of a cell, by measurement and column
-const _cellState = reactive<Record<string, "saving" | "saved" | "error">>({});
-
-function cellKey(topography: any, column: MeasurementColumn) {
-    return `${topography.id}:${column.key}`;
+/* A measurement that is being processed cannot be edited: processing may
+   change its fields, as on the page of the measurement. */
+function cellEditable(column: MeasurementColumn, topography: any): boolean {
+    return props.editing && isCellEditable(column, topography) && !needsStateCheck(topography);
 }
 
-function inputValue(column: MeasurementColumn, event: Event): any {
+function inputValue(column: MeasurementColumn, event: Event, topography: any): any {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     switch (column.type) {
         case "checkbox":
@@ -125,7 +133,7 @@ function inputValue(column: MeasurementColumn, event: Event): any {
             return target.value === "" ? null : Number(target.value);
         case "select": {
             // Option values are strings in the DOM; find the typed one
-            const option = column.options!(null).concat(column.options!(currentRow.value))
+            const option = column.options!(null).concat(column.options!(topography))
                 .find(o => String(o.value) === target.value);
             return option?.value ?? target.value;
         }
@@ -134,97 +142,8 @@ function inputValue(column: MeasurementColumn, event: Event): any {
     }
 }
 
-// The measurement whose cell is being changed, for options that depend on it
-const currentRow = ref<any>(null);
-
-// Where a measurement is now: rows can be moved or deleted while a request is
-// under way, so an index taken before it may name another measurement after it
-function currentIndex(id: number): number {
-    return props.topographies.findIndex(t => t?.id === id);
-}
-
-/* Save a cell. The saves of a measurement run one after the other (see
-   `saveQueue`). The cell is busy from now until its save has completed, so
-   that it cannot be changed again before: a second change would be compared
-   with the server's value, not with the one waiting to be saved. */
-function patchOne(index: number, column: MeasurementColumn, value: any): Promise<boolean> {
-    const topography = props.topographies[index];
-    _cellState[cellKey(topography, column)] = "saving";
-    return enqueue(topography.id, () => sendPatch(topography.id, column, value));
-}
-
-async function sendPatch(id: number, column: MeasurementColumn, value: any): Promise<boolean> {
-    const topography = props.topographies[currentIndex(id)];
-    if (topography == null) {
-        delete _cellState[`${id}:${column.key}`];
-        return false;  // Deleted meanwhile
-    }
-    const key = cellKey(topography, column);
-    try {
-        const response = await axios.patch(topography.url, column.patch!(value));
-        props.replaceTopography(response.data);
-        _cellState[key] = "saved";
-        setTimeout(() => {
-            if (_cellState[key] === "saved") {
-                delete _cellState[key];
-            }
-        }, 1500);
-        return true;
-    } catch (error) {
-        _cellState[key] = "error";
-        toast.create({
-            title: `Failed to change ${column.label.toLowerCase()} of ${topography.name}`,
-            body: describeRequestError(error),
-            variant: "danger"
-        })?.show();
-        return false;
-    }
-}
-
-/* What is being typed into a text or number cell, until its save has
-   completed. The table is drawn again whenever a measurement changes, e.g.
-   by a poll, which would otherwise put the server's value back into the
-   field while the user is typing. */
-const _drafts = reactive<Record<string, string>>({});
-
-function onCellInput(topography: any, column: MeasurementColumn, event: Event) {
-    _drafts[cellKey(topography, column)] = (event.target as HTMLInputElement).value;
-}
-
-function cellValue(topography: any, column: MeasurementColumn) {
-    return _drafts[cellKey(topography, column)] ?? column.get(topography);
-}
-
-function isSaving(topography: any, column: MeasurementColumn): boolean {
-    return _cellState[cellKey(topography, column)] === "saving";
-}
-
 function onCellChange(index: number, column: MeasurementColumn, event: Event) {
-    const topography = props.topographies[index];
-    const key = cellKey(topography, column);
-    currentRow.value = topography;
-    const value = inputValue(column, event);
-    // Nothing to save if the server has the value already, unless a save of
-    // the measurement is queued, which may change it (e.g. one sent by an
-    // earlier table, before the user switched to the grid and back)
-    if (value === column.get(topography) && !isQueued(topography.id)) {
-        delete _drafts[key];
-        return;
-    }
-    patchOne(index, column, value).then(ok => {
-        delete _drafts[key];
-        const current = props.topographies[currentIndex(topography.id)];
-        if (!ok && current != null) {
-            // The control still shows the refused value; the row itself was
-            // never changed, so give the control the row's value back
-            const target = event.target as HTMLInputElement;
-            if (column.type === "checkbox") {
-                target.checked = column.get(current);
-            } else {
-                target.value = column.get(current) ?? "";
-            }
-        }
-    });
+    emit("set", index, column, inputValue(column, event, props.topographies[index]));
 }
 
 //
@@ -233,37 +152,28 @@ function onCellChange(index: number, column: MeasurementColumn, event: Event) {
 
 const _selectedIndices = computed(() => props.indices.filter(index => props.selected[index]));
 const _batchValues = reactive<Record<string, any>>({});
-const _batchBusy = reactive<Record<string, boolean>>({});
 
 function batchValue(column: MeasurementColumn) {
     return _batchValues[column.key] ?? (column.type === "checkbox" ? true : "");
 }
 
-async function applyBatch(column: MeasurementColumn, value: any) {
-    if (_batchBusy[column.key]) {
-        return;  // Enter in the input while the button is disabled
-    }
-    const selected = _selectedIndices.value;
+function applyBatch(column: MeasurementColumn, value: any) {
+    const selected = _selectedIndices.value
+        .filter(i => cellEditable(column, props.topographies[i]));
     const {targets, skipped} = batchTargets(column, selected.map(i => props.topographies[i]), value);
     const targetIds = new Set(targets.map(t => t.id));
-    // A measurement that already has the value is left alone, unless a save
-    // of it is queued, which may change it after this batch
-    const indices = selected.filter(i => targetIds.has(props.topographies[i].id)
-        && (column.get(props.topographies[i]) !== value || isQueued(props.topographies[i].id)));
-    _batchBusy[column.key] = true;
-    const results = await Promise.all(indices.map(i => patchOne(i, column, value)));
-    _batchBusy[column.key] = false;
+    const indices = selected.filter(i => targetIds.has(props.topographies[i].id));
+    for (const index of indices) {
+        emit("set", index, column, value);
+    }
     delete _batchValues[column.key];
-    const changed = results.filter(Boolean).length;
-    const unchanged = targets.length - indices.length;
-    const parts = [`${column.label} changed for ${changed} measurement${changed === 1 ? "" : "s"}`];
-    if (unchanged > 0) {
-        parts.push(`${unchanged} already had it`);
-    }
     if (skipped > 0) {
-        parts.push(`${skipped} cannot have it and kept theirs`);
+        toast.create({
+            title: `${column.label} not set for ${skipped} measurement${skipped === 1 ? "" : "s"}`,
+            body: "They cannot have this value and keep theirs.",
+            variant: "warning"
+        })?.show();
     }
-    toast.create({title: "Batch change", body: parts.join("; ") + ".", variant: "success"})?.show();
 }
 
 function onBatchSelect(column: MeasurementColumn, event: Event) {
@@ -296,15 +206,12 @@ async function poll() {
     _poll = null;
     await Promise.all(_pendingIndices.value.map(async index => {
         const topography = props.topographies[index];
-        if (isQueued(topography.id)) {
-            return;  // The save's response is newer; poll again next round
-        }
         try {
             const response = await axios.get(topography.url);
-            // Only if nothing replaced the row meanwhile, e.g. a save whose
-            // response is newer than this one, and no save is under way
-            const current = props.topographies[currentIndex(topography.id)];
-            if (!_disposed && current === topography && !isQueued(topography.id)) {
+            // Only if nothing replaced the row meanwhile; rows can be moved
+            // or deleted while the request is under way
+            const current = props.topographies.find(t => t?.id === topography.id);
+            if (!_disposed && current === topography) {
                 props.replaceTopography(response.data);
             }
         } catch {
@@ -389,7 +296,7 @@ function onDragEnd() {
         <table class="table table-sm table-hover align-middle measurement-table mb-1">
             <thead>
             <tr class="small text-body-secondary">
-                <th v-if="editable" class="col-check"></th>
+                <th v-if="editing" class="col-check"></th>
                 <th v-if="reorderable" class="col-order"><span class="visually-hidden">Order</span></th>
                 <th class="col-thumb"><span class="visually-hidden">Thumbnail</span></th>
                 <th>Name</th>
@@ -398,11 +305,11 @@ function onDragEnd() {
                 <th v-for="column in _columns" :key="column.key" class="col-extra">
                     <div class="text-nowrap">{{ column.label }}</div>
                     <!-- Set the column for all selected measurements -->
-                    <div v-if="editable && _selectedIndices.length > 0 && isBatchEditable(column)"
+                    <div v-if="editing && _selectedIndices.length > 0 && isBatchEditable(column)"
                          class="batch-control mt-1">
                         <select v-if="column.type === 'select'"
                                 class="form-select form-select-sm"
-                                :disabled="_batchBusy[column.key]"
+                                :disabled="saving"
                                 :aria-label="`Set ${column.label} of the selected measurements`"
                                 @change="event => onBatchSelect(column, event)">
                             <option value="" selected>Set {{ _selectedIndices.length }} selected…</option>
@@ -425,7 +332,7 @@ function onDragEnd() {
                                    @input="event => onBatchInput(column, event)"
                                    @keydown.enter.prevent="applyBatch(column, batchValue(column))">
                             <button class="btn btn-outline-primary" type="button"
-                                    :disabled="_batchBusy[column.key]"
+                                    :disabled="saving"
                                     :title="`Set for the ${_selectedIndices.length} selected measurements`"
                                     @click="applyBatch(column, batchValue(column))">
                                 Set
@@ -445,7 +352,7 @@ function onDragEnd() {
                 }"
                 @dragover="event => onDragOver(index, event)"
                 @drop="event => onDrop(index, event)">
-                <td v-if="editable" class="col-check">
+                <td v-if="editing" class="col-check">
                     <input class="form-check-input" type="checkbox"
                            :checked="selected[index]"
                            :aria-label="`Select ${topographies[index].name}`"
@@ -453,7 +360,7 @@ function onDragEnd() {
                 </td>
                 <td v-if="reorderable" class="col-order text-nowrap">
                     <span class="drag-handle text-body-secondary"
-                          :draggable="!savingOrder"
+                          :draggable="!saving"
                           title="Drag to reorder"
                           aria-hidden="true"
                           @dragstart="event => onDragStart(index, event)"
@@ -463,14 +370,14 @@ function onDragEnd() {
                     <span class="order-buttons" role="group" :aria-label="`Position of ${topographies[index].name}`">
                         <button :id="`move-up-${topographies[index].id}`"
                                 type="button" class="btn btn-link btn-sm p-0"
-                                :disabled="index === 0 || savingOrder"
+                                :disabled="index === 0 || saving"
                                 :aria-label="`Move ${topographies[index].name} up`"
                                 @click="moveByKeyboard(index, -1)">
                             <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                         </button>
                         <button :id="`move-down-${topographies[index].id}`"
                                 type="button" class="btn btn-link btn-sm p-0"
-                                :disabled="index === topographies.length - 1 || savingOrder"
+                                :disabled="index === topographies.length - 1 || saving"
                                 :aria-label="`Move ${topographies[index].name} down`"
                                 @click="moveByKeyboard(index, 1)">
                             <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
@@ -506,47 +413,43 @@ function onDragEnd() {
                 <td class="small text-nowrap">{{ points(topographies[index]) }}</td>
                 <td v-for="column in _columns" :key="column.key" class="col-extra small">
                     <div class="d-flex align-items-center gap-1">
-                        <template v-if="editable && isCellEditable(column, topographies[index])">
+                        <template v-if="cellEditable(column, topographies[index])">
                             <select v-if="column.type === 'select'"
                                     class="form-select form-select-sm"
-                                    :disabled="isSaving(topographies[index], column)"
+                                    :class="{'cell-changed': isChanged(draft, topographies[index], column)}"
+                                    :disabled="saving"
                                     :aria-label="`${column.label} of ${topographies[index].name}`"
                                     @change="event => onCellChange(index, column, event)">
                                 <option v-for="option in column.options!(topographies[index])"
                                         :key="String(option.value)"
                                         :value="option.value"
-                                        :selected="option.value === column.get(topographies[index])">
+                                        :selected="option.value === draftValue(draft, topographies[index], column)">
                                     {{ option.text }}
                                 </option>
                             </select>
                             <input v-else-if="column.type === 'checkbox'"
                                    class="form-check-input"
+                                   :class="{'cell-changed': isChanged(draft, topographies[index], column)}"
                                    type="checkbox"
-                                   :disabled="isSaving(topographies[index], column)"
-                                   :checked="column.get(topographies[index])"
+                                   :disabled="saving"
+                                   :checked="draftValue(draft, topographies[index], column)"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
                                    @change="event => onCellChange(index, column, event)">
                             <input v-else
                                    class="form-control form-control-sm"
+                                   :class="{'cell-changed': isChanged(draft, topographies[index], column)}"
                                    :type="column.type"
-                                   :disabled="isSaving(topographies[index], column)"
                                    step="any"
-                                   :value="cellValue(topographies[index], column)"
+                                   :disabled="saving"
+                                   :value="draftValue(draft, topographies[index], column)"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
-                                   @input="event => onCellInput(topographies[index], column, event)"
                                    @change="event => onCellChange(index, column, event)">
                         </template>
                         <span v-else class="text-body-secondary text-nowrap"
-                              :title="editable && column.type !== 'readonly' ? 'Fixed by the data file' : undefined">
+                              :title="editing && column.type !== 'readonly' && isCellEditable(column, topographies[index])
+                                  ? 'Can be edited once processing has finished'
+                                  : (editing && column.type !== 'readonly' ? 'Fixed by the data file' : undefined)">
                             {{ column.format ? column.format(topographies[index]) : (column.get(topographies[index]) ?? "—") }}
-                        </span>
-                        <span class="cell-state">
-                            <i v-if="_cellState[cellKey(topographies[index], column)] === 'saving'"
-                               class="fa-solid fa-spinner fa-spin text-body-secondary"></i>
-                            <i v-else-if="_cellState[cellKey(topographies[index], column)] === 'saved'"
-                               class="fa-solid fa-check text-success"></i>
-                            <i v-else-if="_cellState[cellKey(topographies[index], column)] === 'error'"
-                               class="fa-solid fa-triangle-exclamation text-danger"></i>
                         </span>
                     </div>
                 </td>
@@ -569,20 +472,14 @@ function onDragEnd() {
             </tbody>
         </table>
     </div>
-    <div class="d-flex flex-wrap align-items-center gap-2 small text-body-secondary">
-        <span>Showing {{ _shownIndices.length }} of {{ indices.length }}</span>
-        <template v-if="_hidden > 0">
-            <button type="button" class="btn btn-outline-secondary btn-sm" @click="showMore">
-                Show {{ Math.min(PAGE_SIZE, _hidden) }} more
-            </button>
-            <button type="button" class="btn btn-link btn-sm" @click="showAll">Show all</button>
-        </template>
-        <span v-if="editable && _selectedIndices.length > 0" class="ms-auto">
+    <ShowMore :shown="_shownIndices.length" :total="indices.length" :step="PAGE_SIZE" all
+              @more="showMore" @all="showAll">
+        <span v-if="editing && _selectedIndices.length > 0" class="ms-auto">
             {{ _selectedIndices.length }} selected<template
                 v-if="_selectedIndices.filter(i => !_shownIndices.includes(i)).length > 0">,
                 {{ _selectedIndices.filter(i => !_shownIndices.includes(i)).length }} of them not shown</template>
         </span>
-    </div>
+    </ShowMore>
 </template>
 
 <style scoped>
@@ -659,9 +556,10 @@ function onDragEnd() {
     font-size: 0.7rem;
 }
 
-.cell-state {
-    width: 1rem;
-    flex-shrink: 0;
+/* A cell whose value the draft changes, until the edit is saved */
+.cell-changed {
+    border-color: var(--bs-warning);
+    box-shadow: inset 3px 0 0 var(--bs-warning);
 }
 
 .drop-target {

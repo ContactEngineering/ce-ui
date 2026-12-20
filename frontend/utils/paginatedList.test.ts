@@ -32,6 +32,11 @@ function deferred() {
  */
 async function settled(promise: Promise<any>) {
     await promise.catch(() => undefined);
+    // The composable waits for all requests of a batch together, which puts a
+    // few more turns of the microtask queue between a response and its handler
+    for (let i = 0; i < 5; i++) {
+        await Promise.resolve();
+    }
     await nextTick();
 }
 
@@ -55,27 +60,75 @@ describe("usePaginatedList", () => {
         vi.restoreAllMocks();
     });
 
-    it("requests the slice that the offset asks for", () => {
+    it("starts a list with its first rows", () => {
         const list = usePaginatedList("/api/things");
 
-        list.load(50);
+        list.load();
 
         expect(mockGet).toHaveBeenCalledTimes(1);
-        expect(requestUrl(0)).toContain("offset=50");
+        expect(requestUrl(0)).toContain("offset=0");
         expect(requestUrl(0)).toContain("limit=25");
-        // Third page of 25, counted from one, is what the pager displays
-        expect(list.currentPage.value).toBe(3);
         expect(list.isLoading.value).toBe(true);
+        expect(list.isLoadingMore.value).toBe(false);
     });
 
-    it("translates a page number into an offset", () => {
-        const list = usePaginatedList("/api/things", {pageSize: 10});
+    it("appends the next rows to the ones shown", async () => {
+        const first = deferred();
+        const second = deferred();
+        mockGet.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const list = usePaginatedList("/api/things", {pageSize: 2});
 
-        list.goToPage(4);
+        list.load();
+        first.resolve({data: {results: [{id: 1}, {id: 2}], count: 3}});
+        await settled(first.promise);
 
-        expect(requestUrl(0)).toContain("offset=30");
-        expect(requestUrl(0)).toContain("limit=10");
-        expect(list.currentPage.value).toBe(4);
+        list.loadMore();
+        expect(requestUrl(1)).toContain("offset=2");
+        expect(requestUrl(1)).toContain("limit=2");
+        expect(list.isLoadingMore.value).toBe(true);
+        second.resolve({data: {results: [{id: 3}], count: 3}});
+        await settled(second.promise);
+
+        expect(list.items.value).toEqual([{id: 1}, {id: 2}, {id: 3}]);
+        expect(list.isLoadingMore.value).toBe(false);
+
+        // The list is complete: there is nothing more to ask for
+        list.loadMore();
+        expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not ask for more while a request is under way", () => {
+        const list = usePaginatedList("/api/things");
+
+        list.load();
+        list.loadMore();
+
+        expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it("refreshes a grown list at its length, within the limit of a request", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+
+        list.load();
+        first.resolve({data: {results: new Array(130).fill({id: 0}), count: 500}});
+        await settled(first.promise);
+
+        const a = deferred();
+        const b = deferred();
+        mockGet.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+        list.refresh();
+        expect(requestUrl(1)).toContain("offset=0");
+        expect(requestUrl(1)).toContain("limit=100");
+        expect(requestUrl(2)).toContain("offset=100");
+        expect(requestUrl(2)).toContain("limit=30");
+
+        a.resolve({data: {results: [{id: "a"}], count: 2}});
+        b.resolve({data: {results: [{id: "b"}], count: 2}});
+        await settled(b.promise);
+        expect(list.items.value).toEqual([{id: "a"}, {id: "b"}]);
+        expect(list.count.value).toBe(2);
     });
 
     it("publishes the rows and the total from the response", async () => {
@@ -175,16 +228,6 @@ describe("usePaginatedList", () => {
         expect(requestUrl(1)).not.toContain("search=");
     });
 
-    it("reloads when the page size changes", async () => {
-        const list = usePaginatedList("/api/things");
-
-        list.pageSize.value = 50;
-        await nextTick();
-
-        expect(mockGet).toHaveBeenCalledTimes(1);
-        expect(requestUrl(0)).toContain("limit=50");
-    });
-
     it("aborts the request still in flight", () => {
         const signals: AbortSignal[] = [];
         mockGet.mockImplementation((_url: string, config: any) => {
@@ -193,8 +236,8 @@ describe("usePaginatedList", () => {
         });
         const list = usePaginatedList("/api/things");
 
-        list.load(0);
-        list.load(25);
+        list.load();
+        list.load();
 
         expect(signals[0].aborted).toBe(true);
         expect(signals[1].aborted).toBe(false);
@@ -206,8 +249,8 @@ describe("usePaginatedList", () => {
         mockGet.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         const list = usePaginatedList("/api/things");
 
-        list.load(0);
-        list.load(25);
+        list.load();
+        list.load();
 
         second.resolve({data: {results: [{id: "current"}], count: 1}});
         await settled(second.promise);
@@ -253,8 +296,8 @@ describe("usePaginatedList", () => {
         mockGet.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         const list = usePaginatedList("/api/things");
 
-        list.load(0);
-        list.load(25);
+        list.load();
+        list.load();
         first.reject({response: {data: {detail: "stale failure"}}});
         await settled(first.promise);
 

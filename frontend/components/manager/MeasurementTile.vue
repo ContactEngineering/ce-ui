@@ -91,12 +91,12 @@ const _undefinedData = computed(() => {
             </div>
             <div v-if="_metadataIncomplete || _undefinedData != null" class="mt-1 d-flex flex-wrap gap-1">
                 <span v-if="_metadataIncomplete"
-                      class="badge bg-danger"
+                      class="badge text-bg-danger"
                       title="Required metadata (physical size, unit and height scale) is missing, so this measurement cannot be analyzed yet.">
                     metadata incomplete
                 </span>
                 <span v-if="_undefinedData != null"
-                      class="badge bg-danger"
+                      class="badge text-bg-danger"
                       title="Some pixels have no measured value (data gaps).">
                     {{ _undefinedData }}
                 </span>

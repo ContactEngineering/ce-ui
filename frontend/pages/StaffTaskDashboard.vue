@@ -6,14 +6,15 @@ import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {
     BAlert,
     BButton,
-    BButtonToolbar,
     BFormCheckbox,
     BFormInput,
     BFormSelect,
     BInputGroup,
-    BOverlay,
-    BPagination
+    BOverlay
 } from "bootstrap-vue-next";
+
+import ShowMore from "@/components/ui/ShowMore.vue";
+import Toolbar from "@/components/ui/Toolbar.vue";
 
 import TaskStateBadge from "@/components/staff/TaskStateBadge.vue";
 import WorkerStatusCard from "@/components/staff/WorkerStatusCard.vue";
@@ -52,8 +53,8 @@ const workersLoading = ref<boolean>(false);
 const summary = ref<any>(null);
 
 const {
-    items, count, currentPage, pageSize, isLoading, errorMessage,
-    searchTerm, ordering, load, goToPage, sortBy
+    items, count, pageSize, isLoading, isLoadingMore, errorMessage,
+    searchTerm, ordering, load, loadMore, refresh, sortBy
 } = usePaginatedList(props.taskApiUrl, {
     pageSize: 25,
     // Leave the ordering unset so the server default applies: running tasks
@@ -95,7 +96,7 @@ function loadSummary() {
 function refreshAll(force: boolean = false) {
     loadWorkers(force);
     loadSummary();
-    load((currentPage.value - 1) * pageSize.value);
+    refresh();
 }
 
 function startAutoRefresh() {
@@ -177,36 +178,33 @@ function subjectHref(subject: any): string | null {
         {{ errorMessage }}
     </BAlert>
 
-    <BButtonToolbar class="mb-3 gap-2 flex-wrap">
-        <BInputGroup class="flex-grow-1" style="max-width: 28rem;">
-            <template #prepend>
-                <span class="input-group-text"><i class="fa fa-search"></i></span>
-            </template>
-            <BFormInput v-model="searchTerm"
-                        placeholder="Search by workflow, subject, user, error or task ID"
-                        type="search">
-            </BFormInput>
-        </BInputGroup>
-        <BInputGroup prepend="State" style="max-width: 20rem;">
-            <BFormSelect v-model="stateFilter" :disabled="isLoading"
-                         :options="stateFilterChoices">
-            </BFormSelect>
-        </BInputGroup>
-        <BInputGroup prepend="Page size" style="max-width: 14rem;">
-            <BFormSelect v-model="pageSize" :disabled="isLoading"
-                         :options="[10, 25, 50, 100]">
-            </BFormSelect>
-        </BInputGroup>
-        <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
-                 @click="resetOrdering">
-            <i class="fa fa-arrow-rotate-left me-1"></i>Running first
-        </BButton>
-        <div class="d-flex align-items-center text-muted ms-auto">
+    <Toolbar>
+        <template #start>
+            <BInputGroup size="sm" class="toolbar-search">
+                <template #prepend>
+                    <span class="input-group-text"><i class="fa fa-search"></i></span>
+                </template>
+                <BFormInput v-model="searchTerm"
+                            placeholder="Search by workflow, subject, user, error or task ID"
+                            type="search">
+                </BFormInput>
+            </BInputGroup>
+            <BInputGroup size="sm" prepend="State" class="w-auto">
+                <BFormSelect v-model="stateFilter" :disabled="isLoading"
+                             :options="stateFilterChoices">
+                </BFormSelect>
+            </BInputGroup>
+            <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
+                     @click="resetOrdering">
+                <i class="fa fa-arrow-rotate-left me-1"></i>Running first
+            </BButton>
+        </template>
+        <span class="small text-body-secondary">
             {{ count }} task{{ count === 1 ? "" : "s" }}
-        </div>
-    </BButtonToolbar>
+        </span>
+    </Toolbar>
 
-    <BOverlay :show="isLoading">
+    <BOverlay :show="isLoading && !isLoadingMore">
         <div class="table-responsive">
             <table class="table table-sm table-hover align-middle">
                 <thead>
@@ -295,9 +293,7 @@ function subjectHref(subject: any): string | null {
             </table>
         </div>
 
-        <BPagination :disabled="isLoading" :limit="9" :model-value="currentPage"
-                     :per-page="pageSize" :total-rows="count"
-                     @update:model-value="goToPage">
-        </BPagination>
+        <ShowMore :shown="items.length" :total="count" :step="pageSize"
+                  :loading="isLoadingMore" @more="loadMore"/>
     </BOverlay>
 </template>

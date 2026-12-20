@@ -293,50 +293,81 @@ section[title="Terms and Conditions"] div.toc-container, #tc-terms-html {
     font-size: large;
 }
 
-/** Vertical navigation (the <BTabs pills vertical class="nav-pills-custom">).
- *  All selectors are qualified with `.nav-pills` so they only style this
- *  vertical pills nav — NOT other navs nested in the tab content (e.g. the
- *  `.nav-tabs` inside a TopographyUpdateCard), which previously inherited the
- *  full-width pill look and an extra bottom margin. */
+/** Side tabs: `<BTabs pills vertical fill class="side-tabs">`, the tabs of a
+ *  dataset and of a measurement (docs/ui-design.md, "Tabs").
+ *
+ *  The tab body is a panel, and the selected tab is part of it: same
+ *  background, same hairline, and no line between the two. The tab reaches one
+ *  pixel into the panel to cover its left border there. Everything is
+ *  qualified with the child combinator so that navs inside a tab body keep
+ *  their own look. */
 
-.nav-pills-custom .nav-pills .nav-item {
-    margin-bottom: 0.5rem;
-}
+$side-tabs-bg: $white;
 
-.nav-pills-custom .nav-pills.nav-fill {
+.side-tabs > div > .nav {
     width: 15rem;
+    flex-shrink: 0;
+    // bootstrap-vue-next sets a gap (`me-3`) between tabs and body
+    margin-right: 0 !important;
 }
 
-.nav-pills-custom .nav-pills .nav-link {
-    width: 100%;
-    background: $white;
+.side-tabs > div > .nav > .nav-item {
+    margin-bottom: 0.25rem;
+}
+
+.side-tabs > div > .nav > .nav-item > .nav-link {
     position: relative;
-    border: 1px solid $primary-border-subtle;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: calc(100% + 1px);
+    text-align: left;
+    color: $body-color;
+    background: transparent;
+    border: 1px solid transparent;
+    border-right: 0;
+    border-radius: $border-radius 0 0 $border-radius;
 }
 
-.nav-pills-custom .nav-pills .nav-link.active {
-    background: $primary;
-    border: 1px solid $primary;
+.side-tabs > div > .nav > .nav-item > .nav-link:hover:not(.active) {
+    background: $light;
 }
 
-/* Add indicator arrow for the active tab */
-@media (min-width: 992px) {
-    .nav-pills-custom .nav-pills .nav-link::before {
-        content: '';
-        display: block;
-        border-top: 8px solid transparent;
-        border-left: 10px solid $primary;
-        border-bottom: 8px solid transparent;
-        position: absolute;
-        top: 50%;
-        right: -8px;
-        transform: translateY(-50%);
-        opacity: 0;
-    }
+.side-tabs > div > .nav > .nav-item > .nav-link.active {
+    color: $primary;
+    font-weight: 600;
+    background: $side-tabs-bg;
+    border-color: $border-color;
+    // The accent marks the selected tab on its outer edge
+    box-shadow: inset 3px 0 0 $ce-amber;
 }
 
-.nav-pills-custom .nav-pills .nav-link.active::before {
-    opacity: 1;
+.side-tabs > .tab-content {
+    min-width: 0; // lets wide tables scroll instead of widening the page
+    min-height: 20rem;
+    padding: 1.25rem;
+    background: $side-tabs-bg;
+    border: 1px solid $border-color;
+    // Square where the tabs attach
+    border-radius: 0 $border-radius $border-radius 0;
+}
+
+/* What sits below the tabs in their column: the actions on the whole object
+   and its badges. Kept clear of the panel, which the tabs alone touch. */
+.side-tabs-aside {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.75rem 1rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid $border-color;
+}
+
+/* A search box in a toolbar (components/ui/Toolbar.vue) */
+.toolbar .toolbar-search {
+    width: 24rem;
+    max-width: 100%;
 }
 
 /* lined tabs */

@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
         <p class="mb-2">
             <i class="fa-solid fa-triangle-exclamation me-2"></i>There is no plot data for this measurement.
         </p>
-        <BButton variant="secondary"
+        <BButton variant="outline-secondary" size="sm"
                  @click="emit('retry')">
             Retry
         </BButton>

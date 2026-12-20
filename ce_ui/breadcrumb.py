@@ -1,3 +1,5 @@
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Max
 from django.urls import reverse
 from topobank.manager.models import Topography
 
@@ -14,11 +16,51 @@ def add_generic(context, d):
     context["extra_tabs"] += [d]
 
 
+def surface_version(surface):
+    """The version of a dataset that its breadcrumb shows, or None.
+
+    A dataset that has never been published has no versions, and its
+    breadcrumb shows none. Otherwise it is the draft (the editable original)
+    or one of its published versions, and the breadcrumb lets the user switch
+    between them (docs/ui-design.md, "Versions").
+    """
+    try:
+        publication = surface.publication
+    except ObjectDoesNotExist:
+        publication = None
+    original = surface if publication is None else publication.original_surface
+    latest = (
+        None
+        if original is None
+        else original.derived_publications.aggregate(latest=Max("version"))["latest"]
+    )
+    if publication is None and latest is None:
+        return None
+    if publication is None:
+        label, state = "Draft", "draft"
+    else:
+        label = f"Version {publication.version}"
+        state = "latest" if latest in (None, publication.version) else "older"
+    return {
+        "version_label": label,
+        "version_state": state,
+        "version_number": "" if publication is None else publication.version,
+        # The versions are fetched when the switch is opened
+        "versions_url": (
+            ""
+            if original is None
+            else f"{reverse('publication:publication-api-list')}?original_surface={original.pk}"
+        ),
+    }
+
+
 def add_surface(context, surface):
     add_generic(
         context,
         {
-            "title": f"{surface.label}",
+            # The version is shown by the switch next to the name
+            "title": f"{surface.name}",
+            **(surface_version(surface) or {}),
             "icon": "layer-group",
             "icon_style_prefix": "fa",
             "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",

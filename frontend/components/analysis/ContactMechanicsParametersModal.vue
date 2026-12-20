@@ -15,6 +15,8 @@ import {
     BModal
 } from "bootstrap-vue-next";
 
+import Notice from "@/components/ui/Notice.vue";
+
 const visible = defineModel('visible', {required: true});
 const kwargs = defineModel('kwargs', {required: true});
 
@@ -319,12 +321,11 @@ function pressureValidator(str) {
                 </div>
             </div>
 
-            <div class="alert alert-warning mt-2" v-if="_recalculateWarning">
-                <i class="fa-solid fa-triangle-exclamation me-2"></i>Some of the input parameters were invalid. We have updated those
-                parameters for you.
-                Please double-check
-                the parameters and click <b>Run calculation</b> when ready.
-            </div>
+            <Notice v-if="_recalculateWarning" class="mt-2">
+                Some of the input parameters were invalid. We have updated those
+                parameters for you. Please double-check the parameters and click
+                <b>Run calculation</b> when ready.
+            </Notice>
         </BForm>
     </BModal>
 </template>

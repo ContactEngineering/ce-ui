@@ -13,11 +13,11 @@ const props = defineProps({
 </script>
 
 <template>
-    <BButton variant="primary"
-             size="sm">
-        <a :href="`${detailUrl}${functionName}/?subjects=${subjectsToBase64(subjects)}`"
-           class="text-reset">
-            <i class="fa fa-expand"></i>
-        </a>
+    <BButton variant="outline-secondary"
+             size="sm"
+             title="Open on a page of its own"
+             aria-label="Open on a page of its own"
+             :href="`${detailUrl}${functionName}/?subjects=${subjectsToBase64(subjects)}`">
+        <i class="fa-solid fa-expand" aria-hidden="true"></i>
     </BButton>
 </template>

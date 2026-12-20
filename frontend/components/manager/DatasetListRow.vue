@@ -126,18 +126,18 @@ const summary = computed(() => {
                         :href="`https://doi.org/${_publication.doi_name}`">
                     https://doi.org/{{ _publication.doi_name }}
                 </BBadge>
-                <p v-if="dataset.sharing_status === 'own'" class='badge bg-info me-1'>
+                <p v-if="dataset.sharing_status === 'own'" class='badge text-bg-info me-1'>
                     Created by you
                 </p>
                 <p v-if="dataset.sharing_status === 'shared' && _creator == null"
-                   class='badge bg-info me-1'>
+                   class='badge text-bg-info me-1'>
                     Shared with you
                 </p>
                 <p v-if="dataset.sharing_status === 'shared' && _creator != null"
-                   class='badge bg-info me-1'>
+                   class='badge text-bg-info me-1'>
                     Created by {{ _creator }} and shared with you
                 </p>
-                <p v-for="tag of dataset.tags" class='badge bg-success me-1'>
+                <p v-for="tag of dataset.tags" class='badge text-bg-success me-1'>
                     {{ tag }}
                 </p>
                 <p class="dataset-title">
@@ -184,15 +184,15 @@ const summary = computed(() => {
             </div>
             <div class="d-block">
                 <BButtonGroup vertical size="sm">
-                    <BButton variant="light"
+                    <BButton variant="outline-secondary"
                              :href="`/ui/dataset-detail/${ dataset.id }/`">
                         View
                     </BButton>
-                    <BButton variant="light"
+                    <BButton variant="outline-secondary"
                              :href="`/ui/analysis-list/?subjects=${subjectsToBase64({surface: [dataset.id]})}`">
                         Analyze
                     </BButton>
-                    <BButton variant="light"
+                    <BButton variant="outline-secondary"
                              @click="download()">
                         Download
                     </BButton>

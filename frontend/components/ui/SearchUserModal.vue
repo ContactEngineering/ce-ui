@@ -57,9 +57,8 @@ export default {
     <b-modal title="Search user" ok-only ok-title="Close">
         <b-form>
             <b-form-group id="input-group-1"
-                          label="Name"
-                          label-for="input-1"
-                          description="Enter the full name or ORCID iD of the user.">
+                          label="Full name or ORCID iD"
+                          label-for="input-1">
                 <b-form-input id="input-1"
                               v-model="_searchTerm"
                               type="text"

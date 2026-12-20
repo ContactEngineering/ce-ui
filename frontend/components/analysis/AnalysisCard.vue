@@ -2,7 +2,7 @@
 
 import {computed, ref} from "vue";
 
-import {BButton, BDropdown, BDropdownItem, BSpinner} from 'bootstrap-vue-next';
+import {BButton, BButtonGroup, BDropdown, BDropdownItem, BSpinner} from 'bootstrap-vue-next';
 
 import {countTaskStates} from '@/utils/tasks';
 
@@ -79,11 +79,13 @@ const nbUnfinished = computed(() => {
 
 <template>
     <div>
-        <Toolbar justify="between">
-            <div class="d-flex align-items-center gap-2">
-                <BDropdown variant="primary" size="sm">
+        <Toolbar>
+            <template #start>
+                <BDropdown variant="outline-secondary" size="sm" no-caret
+                           title="Bibliography and downloads">
                     <template #button-content>
-                        <i class="fa fa-bars"></i>
+                        <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                        <span class="visually-hidden">Bibliography and downloads</span>
                     </template>
                     <BDropdownItem v-if="dois != null" @click="_bibliographyVisible = true">
                         Bibliography...
@@ -99,25 +101,27 @@ const nbUnfinished = computed(() => {
                                  link-text="Learn more in the paper"/>
                     <BSpinner class="ms-2" v-if="showLoadingSpinner" small/>
                 </span>
-            </div>
-            <div class="btn-group btn-group-sm">
+            </template>
+            <BButtonGroup size="sm">
                 <TasksButton v-if="analyses !== null"
                              v-model:analyses="analyses"
                              @allTasksFinished="(nbRunningOrPending) => emit('allTasksFinished', nbRunningOrPending)"
                              @someTasksFinished="(nbRunningOrPending) => emit('someTasksFinished', nbRunningOrPending)">
                 </TasksButton>
                 <BButton v-if="analyses !== null"
-                         variant="primary"
+                         variant="outline-secondary"
                          size="sm"
+                         title="Refresh"
+                         aria-label="Refresh"
                          @click="emit('refreshButtonClicked')">
-                    <i class="fa fa-redo"></i>
+                    <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                 </BButton>
                 <CardExpandButton v-if="!enlarged"
                                   :detail-url="detailUrl"
                                   :function-name="functionName"
                                   :subjects="subjects">
                 </CardExpandButton>
-            </div>
+            </BButtonGroup>
         </Toolbar>
 
         <LoadingIndicator v-if="analyses == null"/>
@@ -130,7 +134,7 @@ const nbUnfinished = computed(() => {
             <div class="alert alert-danger">
                 <i class="fa-solid fa-triangle-exclamation me-2"></i>All analysis
                 tasks for this workflow failed, so there is nothing to display.
-                Open the task status (the list icon above) for the error details,
+                Open the task status (the Tasks button above) for the error details,
                 or use the refresh button to try again.
             </div>
         </div>
@@ -142,9 +146,9 @@ const nbUnfinished = computed(() => {
         </div>
 
         <div v-if="analyses != null && analyses.length === 0" class="tab-content">
-            <div class="alert alert-secondary">
-                <i class="fa-solid fa-circle-info me-2"></i>This analysis reported no results for the selected datasets.
-            </div>
+            <p class="text-body-secondary">
+                This analysis reported no results for the selected datasets.
+            </p>
         </div>
 
         <div v-if="nbSuccess > 0" class="tab-content">

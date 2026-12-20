@@ -20,6 +20,7 @@ import {
 import {needsStateCheck} from "@/utils/topographyState";
 
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import Notice from "@/components/ui/Notice.vue";
 
 const props = withDefaults(defineProps<{
     topography: any,
@@ -93,20 +94,20 @@ function indent(depth: number) {
 <template>
     <LoadingIndicator v-if="_metadata == null && _error == null"/>
     <div v-else-if="_error != null" class="alert alert-danger">
-        <i class="fa-solid fa-circle-exclamation me-2"></i>Could not load the metadata of the file: {{ _error }}
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>Could not load the metadata of the file: {{ _error }}
     </div>
-    <div v-else-if="_processing" class="alert alert-secondary">
-        <i class="fa-solid fa-spinner fa-spin me-2"></i>The file is being read. Its metadata is shown here once that
-        has finished.
-    </div>
-    <div v-else-if="_metadata?.state === 'none'" class="alert alert-secondary">
-        <i class="fa-solid fa-circle-info me-2"></i>The reader for this file format reports no metadata beyond what the
+    <p v-else-if="_processing" class="text-body-secondary">
+        <i class="fa-solid fa-spinner fa-spin me-2" aria-hidden="true"></i>The file is being read. Its metadata
+        is shown here once that has finished.
+    </p>
+    <p v-else-if="_metadata?.state === 'none'" class="text-body-secondary">
+        The reader for this file format reports no metadata beyond what the
         <i>Data source</i> and <i>Instrument</i> tabs show.
-    </div>
-    <div v-else-if="_metadata?.state === 'not-processed'" class="alert alert-secondary">
+    </p>
+    <Notice v-else-if="_metadata?.state === 'not-processed'">
         <p class="mb-0">
-            <i class="fa-solid fa-circle-info me-2"></i>This file was last read before contact.engineering began to extract the
-            metadata of files, so its metadata has not been extracted yet.
+            The metadata of this file has not been extracted yet: it was last read before
+            contact.engineering began to extract the metadata of files.
             <template v-if="reprocessable">Reading the file again extracts it.</template>
         </p>
         <button v-if="reprocessable"
@@ -116,7 +117,7 @@ function indent(depth: number) {
                 @click="emit('reprocess')">
             <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read the file again
         </button>
-    </div>
+    </Notice>
     <div v-else-if="_metadata?.state === 'failed'" class="alert alert-warning">
         <i class="fa-solid fa-triangle-exclamation me-2"></i>The metadata of the file could not be extracted:
         {{ _metadata.error }}

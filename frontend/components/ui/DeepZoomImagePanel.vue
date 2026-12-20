@@ -28,10 +28,10 @@ const _image = ref(null);
                    :folder-url="folderUrl"
                    :prefix="prefix">
     </DeepZoomImage>
-    <div class="pull-right">
-        <a class="btn btn-default btn-block btn-lg mt-3"
-           @click="_image.download()">
-            Download PNG
-        </a>
+    <div class="d-flex justify-content-end mt-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm"
+                @click="_image.download()">
+            <i class="fa-solid fa-download me-1" aria-hidden="true"></i>Download PNG
+        </button>
     </div>
 </template>

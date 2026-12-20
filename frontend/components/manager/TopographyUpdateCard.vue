@@ -347,9 +347,8 @@ const sizeYModel = croppedSizeModel('size_y');
         <!-- Action toolbar: a framed card when shown standalone (the topography
              Details page); a bare row inside the measurement card otherwise.
              Hidden entirely when the batch controls live in the modal header. -->
-        <Toolbar v-if="!(batchEdit && hideBatchControls)"
-                 justify="between">
-                <div class="d-flex align-items-center gap-2">
+        <Toolbar v-if="!(batchEdit && hideBatchControls)">
+                <template #start>
                     <template v-if="!batchEdit && topography != null">
                         <BFormCheckbox v-if="selectable" v-model="selectedModel"
                                        :disabled="_editing"
@@ -364,7 +363,6 @@ const sizeYModel = croppedSizeModel('size_y');
                                 size="sm">
                             </BFormSelect>
                             <HelpTooltip
-                                icon="fa-solid fa-circle-question"
                                 label="What is a data channel?"
                                 text="A measurement file can contain several data channels — for example height, deflection/error, phase, or separate forward and backward scans. This selects which channel provides the surface-height data for this measurement."/>
                         </template>
@@ -372,19 +370,18 @@ const sizeYModel = croppedSizeModel('size_y');
                     <div v-if="batchEdit && !hideBatchControls" class="fs-5 fw-bold">
                         Batch edit
                     </div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
+                </template>
                     <BButtonGroup
                         v-if="!batchEdit && topography != null && !_editing && !_saving && !saving && !enlarged"
                         size="sm">
                         <BButton v-if="!selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Open this measurement in full view"
                                  :href="`/ui/topography/${topography.id}/`">
                             <i class="fa fa-expand"></i>
                         </BButton>
                         <BButton v-if="selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  disabled>
                             <i class="fa fa-expand"></i>
                         </BButton>
@@ -393,25 +390,25 @@ const sizeYModel = croppedSizeModel('size_y');
                         v-if="!batchEdit && topography != null && !_editing && !_saving && !saving"
                         size="sm">
                         <BButton v-if="!disabled"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Edit metadata"
                                  :disabled="selected"
                                  @click="_savedTopography = cloneDeep(topography); _editing = true">
                             <i class="fa fa-pen"></i>
                         </BButton>
                         <BButton v-if="!enlarged && !selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Download the original data file"
                                  :href="topography.datafile?.file">
                             <i class="fa fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled && selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  disabled>
                             <i class="fa fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Re-inspect the data file (re-read metadata and regenerate previews)"
                                  :disabled="selected">
                             <i class="fa fa-refresh"
@@ -419,31 +416,31 @@ const sizeYModel = croppedSizeModel('size_y');
                         </BButton>
                         <BButton v-if="!disabled && !enlarged"
                                  :disabled="selected"
-                                 variant="danger"
+                                 variant="outline-danger"
                                  title="Delete this measurement"
                                  @click="_showDeleteModal = true">
                             <i class="fa fa-trash"></i>
                         </BButton>
                     </BButtonGroup>
-                    <BButtonGroup v-if="(_editing || _saving || saving) && !hideBatchControls" size="sm">
+                    <template v-if="(_editing || _saving || saving) && !hideBatchControls">
                         <BButton v-if="_editing"
-                                 variant="danger"
+                                 size="sm"
+                                 variant="outline-danger"
                                  @click="discardEdits">
                             Discard
                         </BButton>
-                        <BButton variant="success"
+                        <BButton size="sm"
+                                 variant="primary"
                                  @click="saveEdits">
-                            <BSpinner small v-if="_saving || saving"></BSpinner>
-                            Save
+                            <BSpinner small v-if="_saving || saving" class="me-1"></BSpinner>Save
                         </BButton>
-                    </BButtonGroup>
+                    </template>
                     <BButtonGroup v-if="!batchEdit" size="sm">
-                        <BButton variant="primary"
+                        <BButton variant="outline-primary"
                                  :href="`/ui/analysis-list/?subjects=${subjectsToBase64({topography: [topography.id]})}`">
                             Analyze
                         </BButton>
                     </BButtonGroup>
-                </div>
             </Toolbar>
 
             <!-- Sub-tabs for the metadata sections. -->

@@ -57,3 +57,19 @@ export function publicationDate(datetime: string | null | undefined): string | n
     const date = new Date(datetime);
     return isNaN(date.getTime()) ? null : date.toISOString().substring(0, 10);
 }
+
+/**
+ * Link to the draft of a dataset, the editable original its versions were
+ * published from, if the user may see it.
+ *
+ * @param publications Publications as returned by the publication API, which
+ *     name the original and say whether the user has access to it.
+ * @returns The link, or null if there is no draft to offer.
+ */
+export function draftHref(publications: any[] | null | undefined): string | null {
+    const publication = publications?.find(p => p?.original_surface != null);
+    if (publication == null || publication.has_access_to_original_surface !== true) {
+        return null;
+    }
+    return `/ui/dataset-detail/${getIdFromUrl(publication.original_surface)}/`;
+}
