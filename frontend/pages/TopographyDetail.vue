@@ -19,6 +19,7 @@ import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { deepZoomFolderUrl } from "@/utils/derived";
 
 import Attachments from "@/components/manager/Attachments.vue";
+import FileMetadata from "@/components/manager/FileMetadata.vue";
 import TopographyBadges from "@/components/manager/TopographyBadges.vue";
 import TopographyCard from "@/components/manager/TopographyCard.vue";
 import DeepZoomImage from "@/components/ui/DeepZoomImage.vue";
@@ -193,6 +194,10 @@ const base64Subjects = computed(() => {
                                         :enlarged="true"
                                         :disabled="_disabled">
                         </TopographyCard>
+                    </BTab>
+                    <!-- Lazy: the metadata is fetched when the tab is opened -->
+                    <BTab id="measurement-file-metadata" title="File metadata" lazy>
+                        <FileMetadata :topography="_topography"/>
                     </BTab>
                     <BTab id="measurement-attachments">
                         <template #title>

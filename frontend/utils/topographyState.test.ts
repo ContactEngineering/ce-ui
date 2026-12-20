@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {hasFileToUpload, needsStateCheck} from "@/utils/topographyState";
+import {hasFileToUpload, needsStateCheck, showsAsTile} from "@/utils/topographyState";
 
 const INSTRUCTIONS = {method: "POST", url: "https://store/upload", fields: {}};
 
@@ -66,5 +66,22 @@ describe("needsStateCheck", () => {
 
         expect(sequence.map(hasFileToUpload)).toEqual([true, false, false, false, false]);
         expect(sequence.map(needsStateCheck)).toEqual([false, true, true, true, false]);
+    });
+});
+
+describe("showsAsTile", () => {
+    const uploading = {task_state: "no", file: {}, datafile: {upload_instructions: {}}};
+
+    it("shows processed measurements as tiles", () => {
+        expect(showsAsTile({task_state: "su"})).toBe(true);
+    });
+
+    it("keeps the card of one that is uploading, processing or failed", () => {
+        expect(showsAsTile(uploading)).toBe(false);
+        expect(showsAsTile({...uploading, task_state: "su"})).toBe(false);
+        for (const state of ["no", "pe", "st", "fa"]) {
+            expect(showsAsTile({task_state: state})).toBe(false);
+        }
+        expect(showsAsTile(null)).toBe(false);
     });
 });
