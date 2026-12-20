@@ -231,7 +231,7 @@ async function moveTopography(from, to) {
         _orderAnnouncement.value = "The order could not be saved.";
         toast.create({
             title: "Failed to save the order of the measurements",
-            body: error,
+            body: describeRequestError(error),
             variant: 'danger'
         })?.show();
     } finally {
