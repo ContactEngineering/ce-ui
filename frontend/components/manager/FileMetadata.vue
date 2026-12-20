@@ -23,9 +23,13 @@ import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 const props = withDefaults(defineProps<{
     topography: any,
     // The user may have the file read again, which extracts its metadata
-    reprocessable?: boolean
+    reprocessable?: boolean,
+    // The fields of the measurement are being edited or saved, which reading
+    // the file again would interfere with
+    changing?: boolean
 }>(), {
-    reprocessable: false
+    reprocessable: false,
+    changing: false
 });
 
 const emit = defineEmits(["reprocess"]);
@@ -107,6 +111,7 @@ function indent(depth: number) {
         <button v-if="reprocessable"
                 type="button"
                 class="btn btn-outline-secondary btn-sm mt-2"
+                :disabled="changing"
                 @click="emit('reprocess')">
             <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read the file again
         </button>
