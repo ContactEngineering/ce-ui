@@ -22,6 +22,7 @@ import {
     PAGE_SIZE,
     shownCount
 } from "@/utils/measurementColumns";
+import {enqueue, isQueued} from "@/utils/saveQueue";
 import {describeRequestError} from "@/utils/topography";
 import {needsStateCheck} from "@/utils/topographyState";
 
@@ -142,30 +143,23 @@ function currentIndex(id: number): number {
     return props.topographies.findIndex(t => t?.id === id);
 }
 
-// The saves of a measurement, one after the other: each response carries the
-// whole measurement, so one arriving out of order would undo a later change
-const _saves = new Map<number, Promise<unknown>>();
-
+/* Save a cell. The saves of a measurement run one after the other (see
+   `saveQueue`). The cell is busy from now until its save has completed, so
+   that it cannot be changed again before: a second change would be compared
+   with the server's value, not with the one waiting to be saved. */
 function patchOne(index: number, column: MeasurementColumn, value: any): Promise<boolean> {
-    const id = props.topographies[index].id;
-    const previous = _saves.get(id) ?? Promise.resolve();
-    const save = previous.then(() => sendPatch(id, column, value));
-    _saves.set(id, save);
-    save.finally(() => {
-        if (_saves.get(id) === save) {
-            _saves.delete(id);
-        }
-    });
-    return save;
+    const topography = props.topographies[index];
+    _cellState[cellKey(topography, column)] = "saving";
+    return enqueue(topography.id, () => sendPatch(topography.id, column, value));
 }
 
 async function sendPatch(id: number, column: MeasurementColumn, value: any): Promise<boolean> {
     const topography = props.topographies[currentIndex(id)];
     if (topography == null) {
+        delete _cellState[`${id}:${column.key}`];
         return false;  // Deleted meanwhile
     }
     const key = cellKey(topography, column);
-    _cellState[key] = "saving";
     try {
         const response = await axios.patch(topography.url, column.patch!(value));
         props.replaceTopography(response.data);
@@ -187,19 +181,36 @@ async function sendPatch(id: number, column: MeasurementColumn, value: any): Pro
     }
 }
 
+/* What is being typed into a text or number cell, until its save has
+   completed. The table is drawn again whenever a measurement changes, e.g.
+   by a poll, which would otherwise put the server's value back into the
+   field while the user is typing. */
+const _drafts = reactive<Record<string, string>>({});
+
+function onCellInput(topography: any, column: MeasurementColumn, event: Event) {
+    _drafts[cellKey(topography, column)] = (event.target as HTMLInputElement).value;
+}
+
+function cellValue(topography: any, column: MeasurementColumn) {
+    return _drafts[cellKey(topography, column)] ?? column.get(topography);
+}
+
 function isSaving(topography: any, column: MeasurementColumn): boolean {
     return _cellState[cellKey(topography, column)] === "saving";
 }
 
 function onCellChange(index: number, column: MeasurementColumn, event: Event) {
-    const id = props.topographies[index].id;
-    currentRow.value = props.topographies[index];
+    const topography = props.topographies[index];
+    const key = cellKey(topography, column);
+    currentRow.value = topography;
     const value = inputValue(column, event);
-    if (value === column.get(props.topographies[index])) {
+    if (value === column.get(topography)) {
+        delete _drafts[key];
         return;
     }
     patchOne(index, column, value).then(ok => {
-        const current = props.topographies[currentIndex(id)];
+        delete _drafts[key];
+        const current = props.topographies[currentIndex(topography.id)];
         if (!ok && current != null) {
             // The control still shows the refused value; the row itself was
             // never changed, so give the control the row's value back
@@ -280,7 +291,7 @@ async function poll() {
     _poll = null;
     await Promise.all(_pendingIndices.value.map(async index => {
         const topography = props.topographies[index];
-        if (_saves.has(topography.id)) {
+        if (isQueued(topography.id)) {
             return;  // The save's response is newer; poll again next round
         }
         try {
@@ -288,7 +299,7 @@ async function poll() {
             // Only if nothing replaced the row meanwhile, e.g. a save whose
             // response is newer than this one, and no save is under way
             const current = props.topographies[currentIndex(topography.id)];
-            if (!_disposed && current === topography && !_saves.has(topography.id)) {
+            if (!_disposed && current === topography && !isQueued(topography.id)) {
                 props.replaceTopography(response.data);
             }
         } catch {
@@ -515,8 +526,9 @@ function onDragEnd() {
                                    :type="column.type"
                                    :disabled="isSaving(topographies[index], column)"
                                    step="any"
-                                   :value="column.get(topographies[index])"
+                                   :value="cellValue(topographies[index], column)"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
+                                   @input="event => onCellInput(topographies[index], column, event)"
                                    @change="event => onCellChange(index, column, event)">
                         </template>
                         <span v-else class="text-body-secondary text-nowrap"
