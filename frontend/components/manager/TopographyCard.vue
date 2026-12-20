@@ -49,6 +49,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'delete:topography',
+    'deleting:topography',
     'update:topography',
     'update:selected'
 ]);
@@ -98,6 +99,11 @@ function topographyDeleted(url) {
     emit('delete:topography', url);
 }
 
+// Passes on the DELETE request, so the page knows when it has completed
+function topographyDeleting(request) {
+    emit('deleting:topography', request);
+}
+
 const topographyModel = computed({
     get() {
         return props.topography;
@@ -128,6 +134,7 @@ const activeTab = defineModel('activeTab', {
     <TopographyUploadCard
         v-if="topography !== null && isUploading"
         @delete:topography="topographyDeleted"
+        @deleting:topography="topographyDeleting"
         v-model:topography="topographyModel">
     </TopographyUploadCard>
     <TopographyPendingCard
@@ -136,6 +143,7 @@ const activeTab = defineModel('activeTab', {
         :name="topography.name"
         :task-state="topography.task_state"
         @delete:topography="topographyDeleted"
+        @deleting:topography="topographyDeleting"
         v-model:topography="topographyModel">
     </TopographyPendingCard>
     <TopographyErrorCard
@@ -143,6 +151,7 @@ const activeTab = defineModel('activeTab', {
         :topography-url="topographyUrl"
         :topography="topography"
         @delete:topography="topographyDeleted"
+        @deleting:topography="topographyDeleting"
         v-model:topography="topographyModel">
     </TopographyErrorCard>
     <TopographyUpdateCard
@@ -154,6 +163,7 @@ const activeTab = defineModel('activeTab', {
         :selectable="selectable"
         :syncTab="syncTab"
         @delete:topography="topographyDeleted"
+        @deleting:topography="topographyDeleting"
         v-model:active-tab="activeTab"
         v-model:topography="topographyModel"
         v-model:selected="selectedModel">

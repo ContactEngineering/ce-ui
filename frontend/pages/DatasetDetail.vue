@@ -27,7 +27,8 @@ import {
     measurementOrderRequest,
     measurementOrderUrl,
     moveAnnouncement,
-    moveItem
+    moveItem,
+    restoreOrder
 } from "@/utils/measurementOrder";
 
 import Attachments from '@/components/manager/Attachments.vue';
@@ -88,6 +89,10 @@ const _selected = ref([]);  // Selected topographies (for batch editing)
 const batchActiveTab = ref('home'); // shared active tab for batch mode
 const activeTab = useActiveTab("dataset-detail");  // survives a page reload
 const _savingOrder = ref(false);  // Storing a new order of the measurements
+// Measurements being created or deleted. The server only accepts an order
+// that lists exactly the measurements it has, so the order is fixed until
+// these requests have completed.
+const _pendingRequests = ref(0);
 const _orderAnnouncement = ref("");  // Read out by screen readers after a move
 const _dragIndex = ref(null);  // Measurement being dragged
 const _dropIndex = ref(null);  // Where it would be dropped
@@ -191,6 +196,7 @@ function filesDropped(files) {
 }
 
 function uploadNewTopography(file) {
+    _pendingRequests.value++;
     axios.post(props.newTopographyUrl, {
         // The v1 create endpoint validates `surface` against the v1 route, so
         // the URL is constructed here rather than taken from the v2 object
@@ -201,7 +207,19 @@ function uploadNewTopography(file) {
         upload.file = file;  // need to know which file to upload
         _topographies.value.push(upload);  // this will trigger showing a topography-upload-card
         _selected.value.push(false);  // initially unselected
+    }).finally(() => {
+        _pendingRequests.value--;
     });
+}
+
+/* A card started deleting a measurement; `request` settles once the server
+   has answered. Some cards remove their row before that, others after. */
+function trackDeletion(request) {
+    _pendingRequests.value++;
+    const done = () => {
+        _pendingRequests.value--;
+    };
+    request.then(done, done);
 }
 
 function deleteTopography(index) {
@@ -210,24 +228,28 @@ function deleteTopography(index) {
 }
 
 /* Move the measurement at `from` to `to` and store the new order. The page
-   shows it right away and goes back to the old one if storing it fails. */
+   shows it right away and goes back to the old order if storing it fails. */
 async function moveTopography(from, to) {
     const count = _topographies.value.length;
-    if (_savingOrder.value || from === to || to < 0 || to >= count) {
+    if (isOrderLocked.value || !isReorderable.value || from === to || to < 0 || to >= count) {
         return;
     }
-    const previousTopographies = _topographies.value;
-    const previousSelected = _selected.value;
-    _topographies.value = moveItem(previousTopographies, from, to);
-    _selected.value = moveItem(previousSelected, from, to);
+    const previousIds = _topographies.value.map(t => t.id);
+    _topographies.value = moveItem(_topographies.value, from, to);
+    _selected.value = moveItem(_selected.value, from, to);
     _orderAnnouncement.value = moveAnnouncement(_topographies.value[to].name, to, count);
     _savingOrder.value = true;
     try {
         await axios.post(measurementOrderUrl(_surface.value.url),
             measurementOrderRequest(_topographies.value));
     } catch (error) {
-        _topographies.value = previousTopographies;
-        _selected.value = previousSelected;
+        // Only the order goes back: edits, deletions, new measurements and
+        // selections made while the request was pending stay
+        const topographies = _topographies.value;
+        const selected = _selected.value;
+        const positions = restoreOrder(topographies, previousIds);
+        _topographies.value = positions.map(i => topographies[i]);
+        _selected.value = positions.map(i => selected[i] ?? false);
         _orderAnnouncement.value = "The order could not be saved.";
         toast.create({
             title: "Failed to save the order of the measurements",
@@ -301,7 +323,11 @@ function saveBatchEdit(topography) {
             }
 
             axios.patch(t.url, filterTopographyForPatchRequest(t)).then(response => {
-                _topographies.value[i] = response.data;
+                // The list may have been reordered or shortened meanwhile
+                const index = _topographies.value.findIndex(m => m?.id === t.id);
+                if (index >= 0) {
+                    _topographies.value[index] = response.data;
+                }
             }).catch(error => {
                 toast.create({
                     title: `Failed to update measurement ${t.name}`,
@@ -420,6 +446,12 @@ const isReorderable = computed(() => {
     return isEditable.value && canReorder(_topographies.value);
 });
 
+// Moves wait until the previous order is stored and no measurement is being
+// created or deleted
+const isOrderLocked = computed(() => {
+    return _savingOrder.value || _pendingRequests.value > 0;
+});
+
 const measurementCount = computed(() => {
     return _topographies.value.filter(t => t != null).length;
 });
@@ -487,14 +519,14 @@ const measurementCount = computed(() => {
                                  :aria-label="`Position of ${topography.name}`">
                                 <BButton :id="`move-up-${topography.id}`"
                                          variant="link" size="sm" class="p-0"
-                                         :disabled="index === 0 || _savingOrder"
+                                         :disabled="index === 0 || isOrderLocked"
                                          :title="`Move ${topography.name} up`"
                                          :aria-label="`Move ${topography.name} up`"
                                          @click="moveTopographyByKeyboard(index, -1)">
                                     <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                                 </BButton>
                                 <span class="measurement-drag-handle text-secondary"
-                                      :draggable="!_savingOrder"
+                                      :draggable="!isOrderLocked"
                                       title="Drag to reorder"
                                       aria-hidden="true"
                                       @dragstart="event => onDragStart(index, event)"
@@ -503,24 +535,28 @@ const measurementCount = computed(() => {
                                 </span>
                                 <BButton :id="`move-down-${topography.id}`"
                                          variant="link" size="sm" class="p-0"
-                                         :disabled="index === _topographies.length - 1 || _savingOrder"
+                                         :disabled="index === _topographies.length - 1 || isOrderLocked"
                                          :title="`Move ${topography.name} down`"
                                          :aria-label="`Move ${topography.name} down`"
                                          @click="moveTopographyByKeyboard(index, 1)">
                                     <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                                 </BButton>
                             </div>
-                            <TopographyCard v-if="topography != null"
-                                            :class="{'flex-grow-1 min-w-0': isReorderable}"
-                                            v-model:selected="_selected[index]"
-                                            v-model:topography="_topographies[index]"
-                                            v-model:active-tab="batchActiveTab"
-                                            :disabled="!isEditable"
-                                            :selectable="isEditable"
-                                            :topography-url="topography.url"
-                                            :syncTab="anySelected"
-                                            @delete:topography="() => deleteTopography(index)">
-                            </TopographyCard>
+                            <!-- TopographyCard has several roots, so the layout
+                                 classes go on a wrapper -->
+                            <div v-if="topography != null"
+                                 :class="{'flex-grow-1 min-w-0': isReorderable}">
+                                <TopographyCard v-model:selected="_selected[index]"
+                                                v-model:topography="_topographies[index]"
+                                                v-model:active-tab="batchActiveTab"
+                                                :disabled="!isEditable"
+                                                :selectable="isEditable"
+                                                :topography-url="topography.url"
+                                                :syncTab="anySelected"
+                                                @deleting:topography="trackDeletion"
+                                                @delete:topography="() => deleteTopography(index)">
+                                </TopographyCard>
+                            </div>
                         </div>
                         <!-- Batch edit happens in a modal (normal colour) rather
                              than inline on top of the measurement list. The

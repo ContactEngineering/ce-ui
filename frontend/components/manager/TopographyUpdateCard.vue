@@ -63,6 +63,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'delete:topography',
+    'deleting:topography',
     'update:topography',
     'update:selected',
     'save:edit',
@@ -200,7 +201,9 @@ function discardEdits() {
 }
 
 function deleteTopography() {
-    axios.delete(props.topographyUrl).then(response => {
+    const request = axios.delete(props.topographyUrl);
+    emit('deleting:topography', request);
+    request.then(response => {
         emit('delete:topography', props.topographyUrl);
     }).catch(error => {
         if (error.response && error.response.status === 404) {

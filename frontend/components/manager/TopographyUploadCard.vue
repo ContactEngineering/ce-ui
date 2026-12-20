@@ -18,6 +18,7 @@ const toast = useToast();
 
 const emit = defineEmits([
     'delete:topography',
+    'deleting:topography',
     'update:topography'
 ]);
 
@@ -64,7 +65,9 @@ onMounted(() => {
 });
 
 function deleteTopography() {
-    axios.delete(props.topography.url).catch(() => {});
+    const request = axios.delete(props.topography.url);
+    request.catch(() => {});
+    emit('deleting:topography', request);
     emit('delete:topography', props.topography.url);
 }
 

@@ -13,6 +13,7 @@ export default {
     },
     emits: [
         'delete:topography',
+        'deleting:topography',
         'update:topography'
     ],
     props: {
@@ -22,7 +23,9 @@ export default {
     },
     methods: {
         deleteTopography() {
-            axios.delete(this.url).catch(() => {});
+            const request = axios.delete(this.url);
+            request.catch(() => {});
+            this.$emit('deleting:topography', request);
             this.$emit('delete:topography', this.url);
         },
         forceInspect() {
