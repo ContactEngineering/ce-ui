@@ -63,11 +63,25 @@ const _errorExpanded = ref(false);
             <span class="visually-hidden">{{ _group.label }}</span>
         </td>
         <td class="task-subject">
-            <div class="text-truncate" :title="_subjectTitle">
-                <span v-if="subjectName != null">{{ subjectName }}</span>
-                <span v-else class="text-body-secondary">Loading&hellip;</span>
-                <span v-if="_ownKwargsText !== ''" class="text-body-secondary ms-2">{{ _ownKwargsText }}</span>
-            </div>
+            <!-- The tooltip has the line in full, on hover and on focus, so
+                 that what is cut off can be read from the keyboard too -->
+            <BTooltip v-if="_subjectTitle != null"
+                      hover
+                      focus
+                      lazy
+                      unmount-lazy
+                      placement="top"
+                      teleport-to="body">
+                <template #target>
+                    <div class="text-truncate" tabindex="0">
+                        <span v-if="subjectName != null">{{ subjectName }}</span>
+                        <span v-else class="text-body-secondary">Loading&hellip;</span>
+                        <span v-if="_ownKwargsText !== ''" class="text-body-secondary ms-2">{{ _ownKwargsText }}</span>
+                    </div>
+                </template>
+                <span class="task-tooltip">{{ _subjectTitle }}</span>
+            </BTooltip>
+            <div v-else class="text-truncate text-body-secondary">Loading&hellip;</div>
             <div v-if="analysis.task_state === 'fa'"
                  :class="['task-error', 'text-danger', {'text-truncate': !_errorExpanded}]"
                  role="button"
@@ -152,6 +166,10 @@ const _errorExpanded = ref(false);
 
 .task-error.text-truncate {
     white-space: nowrap;
+}
+
+.task-tooltip {
+    white-space: pre-line;
 }
 
 .task-time {
