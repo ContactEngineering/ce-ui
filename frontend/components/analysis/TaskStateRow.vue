@@ -1,205 +1,182 @@
-<script lang="ts">
-import axios from "axios";
-
-/* Task states are polled in one batched request per card (see TasksButton);
-   this row only displays them. It still fetches the workflow and subject
-   descriptions for its header - through a cache shared by all rows (module
-   scope, not per instance), since every row of a card asks for the same
-   workflow, and rows for the same subject repeat too. */
-const _sharedInfoCache = new Map();
-
-function cachedGet(url) {
-    if (!_sharedInfoCache.has(url)) {
-        _sharedInfoCache.set(url, axios.get(url).then(response => response.data).catch(error => {
-            // Do not cache failures
-            _sharedInfoCache.delete(url);
-            throw error;
-        }));
-    }
-    return _sharedInfoCache.get(url);
-}
-</script>
-
 <script setup lang="ts">
 
-import {computed, inject, ref, watch} from "vue";
+/* One task of the task list (TaskStatesModal), on one line: its state, its
+   subject, when it started, how long it ran and how much memory it took. A
+   failed task adds its error message underneath. The list fetches everything
+   this row shows and runs the renewal; the row only lays it out. */
 
-import {BButton} from "bootstrap-vue-next";
-import {useToast} from "@/composables/toast";
+import {computed, ref} from "vue";
+
+import {BButton, BProgress, BTooltip} from "bootstrap-vue-next";
 
 import {formatDateTime, formatDuration, prettyBytes} from "@/utils/formatting";
-import {renewErrorMessage, SIGN_IN_TO_RENEW} from "@/utils/renew";
+import {SIGN_IN_TO_RENEW} from "@/utils/renew";
+import {formatKwargs, TASK_GROUPS, taskGroup} from "@/utils/tasks";
 
-import ProgressIndicator from "@/components/ui/ProgressIndicator.vue";
+const props = defineProps<{
+    analysis: any,
+    // The subject's name, or null while it is being fetched
+    subjectName: string | null,
+    // The parameters this task does not share with the others of the list
+    ownKwargs: Record<string, any>,
+    // Why the task failed, if it did and the reason is known
+    error: string | null,
+    renewing: boolean,
+    anonymous: boolean
+}>();
 
-const toast = useToast();
+const emit = defineEmits<{renew: []}>();
 
-const analysis = defineModel('analysis', {required: true});
+const _group = computed(() => TASK_GROUPS.find(g => g.group === taskGroup(props.analysis.task_state))!);
 
-// Only signed-in users may renew an analysis (the API answers 403 otherwise)
-const appProps = inject("appProps", {}) as { userIsAnonymous?: boolean };
-const _isAnonymous = computed<boolean>(() => appProps?.userIsAnonymous === true);
+const _ownKwargsText = computed(() => formatKwargs(props.ownKwargs));
 
-const _error = ref(null);
-const _function = ref(null);
-const _subject = ref(null);
+// The line is cut to the width of the list, the parameters with the name:
+// the tooltip has both in full
+const _subjectTitle = computed(() => [props.subjectName, _ownKwargsText.value]
+    .filter(text => text != null && text !== "").join("\n") || undefined);
 
-function fetchInfo() {
-    if (_function.value == null && analysis.value.function != null) {
-        cachedGet(analysis.value.function).then(data => {
-            _function.value = data;
-        }).catch(error => {
-            toast.create({title: "Request failed", body: error, variant: 'danger'})?.show();
-        });
-    }
+const _createdAt = computed(() => formatDateTime(props.analysis.created_at || props.analysis.creation_time));
+const _startedAt = computed(() => formatDateTime(props.analysis.task_start_time));
 
-    if (_subject.value == null) {
-        const subject = analysis.value.subject;
-        const subjectUrl = subject.topography != null ?
-            subject.topography : subject.surface != null ?
-                subject.surface : subject.tag;
-        if (subjectUrl == null) {
-            toast.create({title: "Error", body: "Unable to determine subject for analysis", variant: 'danger'})?.show();
-        } else {
-            cachedGet(subjectUrl).then(data => {
-                _subject.value = data;
-            }).catch(error => {
-                toast.create({title: "Request failed", body: error, variant: 'danger'})?.show();
-            });
-        }
-    }
-}
-
-function fetchFailureReason() {
-    if (analysis.value.task_error) {
-        // The analysis function failed and we have an error message (Python exception).
-        _error.value = analysis.value.task_error;
-    } else {
-        // The analysis function did not raise an exception itself. This means it actually finished and
-        // we have a result.json, that should contain an error message.
-        axios.get(analysis.value.folder).then(response => {
-            const resultFile = response.data["result.json"];
-            if (resultFile?.url != null) {
-                axios.get(resultFile.url).then(response => {
-                    _error.value = response.data.message;
-                }).catch(error => {
-                    toast.create({title: "Request failed", body: error, variant: 'danger'})?.show();
-                });
-            }
-        }).catch(error => {
-            toast.create({title: "Request failed", body: error, variant: 'danger'})?.show();
-        });
-    }
-}
-
-// Renew stays disabled while a renewal request is outstanding, whatever the
-// poller reports meanwhile, so that only one request is ever in flight; the
-// counter additionally drops the callbacks of a request that is not the latest
-const _renewing = ref(false);
-let _renewAttempt = 0;
-
-function renew() {
-    // Show the task as pending right away, but remember what it was: if the
-    // request fails, the row must not keep claiming that it is queued
-    const attempt = ++_renewAttempt;
-    const previousState = analysis.value.task_state;
-    const previousError = _error.value;
-    _renewing.value = true;
-    analysis.value.task_state = 'pe';  // The batched poller in TasksButton picks this up
-    _error.value = null;
-    // A PUT request triggers renewal of the analysis
-    axios.put(analysis.value.url).then(response => {
-        if (attempt !== _renewAttempt) return;
-        analysis.value = response.data;
-    }).catch(error => {
-        if (attempt !== _renewAttempt) return;
-        analysis.value.task_state = previousState;
-        _error.value = previousError;
-        toast.create({
-            title: "Could not run the analysis again",
-            body: renewErrorMessage(error),
-            variant: 'danger'
-        })?.show();
-    }).finally(() => {
-        if (attempt === _renewAttempt) _renewing.value = false;
-    });
-}
-
-const taskMemoryPretty = computed(() => {
-    return prettyBytes(analysis.value.task_memory);
+const _progress = computed(() => {
+    const value = props.analysis.task_progress;
+    return typeof value === "number" && isFinite(value) ? Math.round(value) : 0;
 });
 
-const durationPretty = computed(() => formatDuration(analysis.value.task_duration));
-const creationTimePretty = computed(() => formatDateTime(analysis.value.created_at || analysis.value.creation_time));
-const startTimePretty = computed(() => formatDateTime(analysis.value.task_start_time));
+const _busy = computed(() => props.renewing || ["pe", "st", "re"].includes(props.analysis.task_state));
 
-watch(() => analysis.value, () => {
-    fetchInfo();
-    if (analysis.value.task_state === 'fa' && _error.value == null) {
-        fetchFailureReason();
-    }
-}, {immediate: true});
+const _renewTitle = computed(() => props.anonymous
+    ? SIGN_IN_TO_RENEW
+    : _busy.value ? "This task is already queued or running" : "Discard the result and run this analysis again");
+
+// A long error message is cut to one line until it is clicked
+const _errorExpanded = ref(false);
 
 </script>
 
 <template>
     <tr>
-        <td>
-            <div v-if="_function == null || _subject == null">
-                <div class="spinner"></div>
-                Retrieving function information...
-            </div>
-            <div v-if="_function != null && _subject != null">
-                <b>Function <i>{{ _function.display_name }}</i> on subject <i>{{
-                        _subject.name
-                    }}</i></b>
-            </div>
-            <div>
-                <b>Parameters:</b> {{ analysis.kwargs }}
-            </div>
-            <div v-if="analysis.task_state === 'su'">
-                <span><b>Created on:</b> {{ creationTimePretty }}
-                    <template v-if="startTimePretty != null">&#8212; <b>Started at:</b> {{ startTimePretty }}</template>
-                    <template v-if="analysis.task_duration != null">&#8212; <b>Duration:</b> {{ durationPretty }}</template></span>
-                <span v-if="analysis.task_memory != null">
-                    &#8212; <b>Peak memory usage:</b> {{ taskMemoryPretty }}
-                </span>
-            </div>
-            <div v-if="analysis.task_state === 'fa'">
-                This task was created on {{ creationTimePretty }}<template v-if="startTimePretty != null">, started running {{ startTimePretty }}</template>
-                but failed<span v-if="_error != null"> with message: <i>{{ _error }}</i></span><span v-else>.</span>
-            </div>
-            <div v-if="analysis.task_state === 'pe'">
-                This task was created on {{ creationTimePretty }} and is
-                currently waiting to be started.
-            </div>
-            <div v-if="analysis.task_state === 'st'">
-                This task was created on {{ creationTimePretty }}<template v-if="startTimePretty != null">, started
-                {{ startTimePretty }}</template>
-                and is currently running.
-            </div>
-            <!-- Wide progress bar underneath the task description. -->
-            <ProgressIndicator
-                class="mt-2"
-                :value="analysis.task_progress == null ? 0 : analysis.task_progress"
-                :state="analysis.task_state">
-            </ProgressIndicator>
+        <td class="task-state" :title="_group.label">
+            <i :class="['fa-solid', _group.icon, `text-${_group.variant}`, {'fa-spin': _group.group === 'running'}]"
+               aria-hidden="true"></i>
+            <span class="visually-hidden">{{ _group.label }}</span>
         </td>
-        <td class="align-middle text-end" style="width:120px">
-            <BButton variant="outline-primary"
+        <td class="task-subject">
+            <!-- The tooltip has the line in full, on hover and on focus, so
+                 that what is cut off can be read from the keyboard too -->
+            <BTooltip v-if="_subjectTitle != null"
+                      hover
+                      focus
+                      lazy
+                      unmount-lazy
+                      placement="top"
+                      teleport-to="body">
+                <template #target>
+                    <div class="text-truncate" tabindex="0">
+                        <span v-if="subjectName != null">{{ subjectName }}</span>
+                        <span v-else class="text-body-secondary">Loading&hellip;</span>
+                        <span v-if="_ownKwargsText !== ''" class="text-body-secondary ms-2">{{ _ownKwargsText }}</span>
+                    </div>
+                </template>
+                <span class="task-tooltip">{{ _subjectTitle }}</span>
+            </BTooltip>
+            <div v-else class="text-truncate text-body-secondary">Loading&hellip;</div>
+            <div v-if="analysis.task_state === 'fa'"
+                 :class="['task-error', 'text-danger', {'text-truncate': !_errorExpanded}]"
+                 role="button"
+                 tabindex="0"
+                 :aria-expanded="_errorExpanded"
+                 :title="_errorExpanded ? 'Show less' : 'Show the whole message'"
+                 @click="_errorExpanded = !_errorExpanded"
+                 @keydown.enter.prevent="_errorExpanded = !_errorExpanded"
+                 @keydown.space.prevent="_errorExpanded = !_errorExpanded">
+                {{ error ?? "Failed; the reason is being retrieved." }}
+            </div>
+        </td>
+        <td class="text-nowrap">
+            <!-- When the task was created is shown on hover and on focus, so
+                 that it can be reached from the keyboard too; screen readers
+                 read it with the start time -->
+            <BTooltip v-if="_createdAt != null"
+                      hover
+                      focus
+                      lazy
+                      unmount-lazy
+                      placement="top"
+                      teleport-to="body">
+                <template #target>
+                    <span class="task-time" tabindex="0">
+                        <template v-if="_startedAt != null">{{ _startedAt }}</template>
+                        <span v-else-if="analysis.task_state === 'pe'" class="text-body-secondary">waiting</span>
+                        <span v-else class="text-body-secondary">&mdash;</span>
+                        <span class="visually-hidden">, created {{ _createdAt }}</span>
+                    </span>
+                </template>
+                Created {{ _createdAt }}
+            </BTooltip>
+            <template v-else>
+                <span v-if="_startedAt != null">{{ _startedAt }}</span>
+                <span v-else-if="analysis.task_state === 'pe'" class="text-body-secondary">waiting</span>
+                <span v-else class="text-body-secondary">&mdash;</span>
+            </template>
+        </td>
+        <td class="text-nowrap">
+            <BProgress v-if="_group.group === 'running'"
+                       class="task-progress"
+                       :value="_progress"
+                       :max="100"
+                       :label="`${_progress}%`"
+                       striped
+                       animated/>
+            <template v-else>{{ formatDuration(analysis.task_duration) }}</template>
+        </td>
+        <td class="text-nowrap">
+            {{ analysis.task_memory == null ? "—" : prettyBytes(analysis.task_memory) }}
+        </td>
+        <td class="text-end">
+            <BButton variant="link"
                      size="sm"
-                     :disabled="_isAnonymous || _renewing || analysis.task_state === 'pe' || analysis.task_state === 'st'"
-                     :title="_isAnonymous
-                             ? SIGN_IN_TO_RENEW
-                             : _renewing || analysis.task_state === 'pe' || analysis.task_state === 'st'
-                               ? 'This task is already queued or running'
-                               : 'Discard the result and run this analysis again'"
-                     @click="renew">
-                <i class="fa fa-rotate-right me-1"></i>Renew
+                     class="py-0"
+                     :disabled="anonymous || _busy"
+                     :title="_renewTitle"
+                     :aria-label="`Run the analysis of ${subjectName ?? 'this subject'} again`"
+                     @click="emit('renew')">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
             </BButton>
-            <!-- A disabled button cannot be focused, so its title alone would
-                 hide the reason from keyboard users -->
-            <div v-if="_isAnonymous" class="form-text">{{ SIGN_IN_TO_RENEW }}</div>
         </td>
     </tr>
 </template>
+
+<style scoped>
+.task-state {
+    width: 1.5rem;
+}
+
+/* Takes the width the other columns leave, and cuts its text to it */
+.task-subject {
+    width: 100%;
+    max-width: 0;
+}
+
+.task-error {
+    white-space: pre-wrap;
+    cursor: pointer;
+}
+
+.task-error.text-truncate {
+    white-space: nowrap;
+}
+
+.task-tooltip {
+    white-space: pre-line;
+}
+
+.task-time {
+    cursor: help;
+}
+
+.task-progress {
+    width: 6rem;
+}
+</style>
