@@ -55,7 +55,8 @@ const emit = defineEmits([
     'delete:topography',
     'deleting:topography',
     'update:topography',
-    'update:selected'
+    'update:selected',
+    'update:editing'
 ]);
 
 let _currentTimeout = null;
@@ -181,6 +182,7 @@ const activeTab = defineModel('activeTab', {
         :selectable="selectable"
         :syncTab="syncTab"
         @request:delete="deleteTopography"
+        @update:editing="value => emit('update:editing', value)"
         v-model:active-tab="activeTab"
         v-model:topography="topographyModel"
         v-model:selected="selectedModel">

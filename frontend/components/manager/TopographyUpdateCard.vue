@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import {cloneDeep} from "lodash";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {
     BAlert,
@@ -66,7 +66,8 @@ const emit = defineEmits([
     'update:topography',
     'update:selected',
     'save:edit',
-    'discard:edit'
+    'discard:edit',
+    'update:editing'
 ]);
 
 const selectedModel = computed({
@@ -113,6 +114,18 @@ const _showDeleteModal = ref(false);
 
 // Old topography data (used to restore data when "Discard" is clicked)
 let _savedTopography = null;
+
+// Tell the parent while there are unsaved edits or a save is in flight: the
+// rollback snapshot and the editing flag live only here, so the card must not
+// be unmounted until then (the dataset's grid view keeps such cards as cards).
+// Reported from the start, too: a save that triggers reprocessing replaces this
+// card with the pending one before the save settles, and the card that comes
+// back once processing is done has to clear the flag that was left behind.
+if (!props.batchEdit) {
+    watch(() => _editing.value || _saving.value, (busy) => {
+        emit('update:editing', busy);
+    }, {immediate: true});
+}
 
 // Choices for select form components
 const _units = [

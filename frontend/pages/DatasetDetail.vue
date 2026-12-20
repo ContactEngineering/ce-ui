@@ -1,12 +1,13 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {computed, inject, nextTick, onMounted, ref, shallowRef} from "vue";
+import {computed, inject, nextTick, onMounted, reactive, ref, shallowRef} from "vue";
 
 import {
     BAlert,
     BBadge,
     BButton,
+    BButtonGroup,
     BCard,
     BDropdown,
     BDropdownItem,
@@ -19,6 +20,7 @@ import {
 import {useToast} from "@/composables/toast";
 
 import {useActiveTab} from "@/stores/tabs";
+import {useViewMode} from "@/stores/views";
 
 import {getIdFromUrl, subjectsToBase64} from "@/utils/api";
 import {describeRequestError, emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
@@ -30,8 +32,10 @@ import {
     moveItem,
     restoreOrder
 } from "@/utils/measurementOrder";
+import {showsAsTile} from "@/utils/topographyState";
 
 import Attachments from '@/components/manager/Attachments.vue';
+import MeasurementTile from '@/components/manager/MeasurementTile.vue';
 import BandwidthPlot from '@/components/manager/BandwidthPlot.vue';
 import CitationCard from '@/components/manager/CitationCard.vue';
 import DatasetDescription from '@/components/manager/DatasetDescription.vue';
@@ -96,6 +100,20 @@ const _pendingRequests = ref(0);
 const _orderAnnouncement = ref("");  // Read out by screen readers after a move
 const _dragIndex = ref(null);  // Measurement being dragged
 const _dropIndex = ref(null);  // Where it would be dropped
+// The measurements as a list of cards or a grid of thumbnails; the choice
+// holds for every dataset and survives a reload
+const _viewMode = useViewMode("dataset-measurements");
+// Measurements (by id) whose card has unsaved edits or is saving them; they
+// stay cards in the grid view, since unmounting the card would lose the edit
+const _editingIds = reactive(new Set());
+
+function setEditing(id, editing) {
+    if (editing) {
+        _editingIds.add(id);
+    } else {
+        _editingIds.delete(id);
+    }
+}
 
 // Batch edit data
 const _batchEditTopography = ref(emptyTopography());
@@ -451,9 +469,27 @@ const allSelected = computed({
     }
 });
 
-// Users who may edit the dataset can change the order of its measurements
+/* The measurements shown as cards, by index: all of them in the list view. In
+   the grid view, those that are uploading, being processed or have failed keep
+   their card (which uploads them, follows their processing or offers what to
+   do about the failure) above the grid of the processed ones, and so does one
+   whose metadata is being edited, until it is saved or discarded. */
+function isTile(topography) {
+    return showsAsTile(topography) && !_editingIds.has(topography.id);
+}
+
+const _cardIndices = computed(() => _topographies.value
+    .map((topography, index) => index)
+    .filter(index => _viewMode.value === 'list' || !isTile(_topographies.value[index])));
+
+const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topographies.value
+    .map((topography, index) => index)
+    .filter(index => isTile(_topographies.value[index])));
+
+// Users who may edit the dataset can change the order of its measurements,
+// in the list view: the grid shows some of them as cards above the tiles
 const isReorderable = computed(() => {
-    return isEditable.value && canReorder(_topographies.value);
+    return isEditable.value && _viewMode.value === 'list' && canReorder(_topographies.value);
 });
 
 // Moves wait until the previous order is stored and no measurement is being
@@ -484,22 +520,42 @@ const measurementCount = computed(() => {
                             Measurements <BBadge>{{measurementCount}}</BBadge>
                         </template>
                         <!-- Selection toolbar: Select all, plus a Batch edit
-                             button once anything is selected. -->
-                        <Toolbar v-if="isEditable && _topographies.length > 0"
+                             button once anything is selected, and the switch
+                             between the list and the grid view. -->
+                        <Toolbar v-if="_topographies.length > 0"
                                  justify="between">
-                            <BFormCheckbox v-model="allSelected"
+                            <BFormCheckbox v-if="isEditable"
+                                           v-model="allSelected"
                                            :indeterminate="someSelected" size="sm">
                                 Select all
                             </BFormCheckbox>
-                            <div v-if="anySelected"
-                                 class="d-flex align-items-center gap-2">
-                                <span class="text-secondary small">
-                                    {{ selectedCount }} selected
-                                </span>
-                                <BButton variant="primary" size="sm"
-                                         @click="_showBatchEditModal = true">
-                                    <i class="fa fa-pen me-1"></i>Batch edit
-                                </BButton>
+                            <span v-else></span>
+                            <div class="d-flex align-items-center gap-2">
+                                <template v-if="isEditable && anySelected">
+                                    <span class="text-secondary small">
+                                        {{ selectedCount }} selected
+                                    </span>
+                                    <BButton variant="primary" size="sm"
+                                             @click="_showBatchEditModal = true">
+                                        <i class="fa fa-pen me-1"></i>Batch edit
+                                    </BButton>
+                                </template>
+                                <BButtonGroup size="sm" aria-label="Show the measurements as">
+                                    <BButton variant="outline-secondary"
+                                             :pressed="_viewMode === 'list'"
+                                             title="List"
+                                             aria-label="List"
+                                             @click="_viewMode = 'list'">
+                                        <i class="fa-solid fa-list" aria-hidden="true"></i>
+                                    </BButton>
+                                    <BButton variant="outline-secondary"
+                                             :pressed="_viewMode === 'grid'"
+                                             title="Grid"
+                                             aria-label="Grid"
+                                             @click="_viewMode = 'grid'">
+                                        <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
+                                    </BButton>
+                                </BButtonGroup>
                             </div>
                         </Toolbar>
                         <DropZone v-if="isEditable" @files-dropped="filesDropped">
@@ -508,17 +564,19 @@ const measurementCount = computed(() => {
                         <!-- Left accent bar (primary) plus alternating row
                              background visually separate each measurement. -->
                         <!-- The order is the one analysis plots use; users
-                             who may edit change it with the arrow buttons or
-                             by dragging the grip. -->
+                             who may edit change it in the list view with the
+                             arrow buttons or by dragging the grip. -->
                         <p v-if="isReorderable" class="text-secondary small mb-2">
                             Analyses plot the measurements in this order. Use the arrows or drag the
                             <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> handle to change it.
                         </p>
                         <div class="visually-hidden" aria-live="polite">{{ _orderAnnouncement }}</div>
-                        <div v-for="(topography, index) in _topographies"
-                             :key="topography?.id ?? index"
+                        <!-- In the list view `_cardIndices` lists every
+                             measurement, so `index` is also its position -->
+                        <div v-for="(index, position) in _cardIndices"
+                             :key="_topographies[index]?.id ?? `new-${index}`"
                              class="measurement-row border-start border-primary border-4 ps-3 mb-2"
-                             :class="[index % 2 === 0 ? 'bg-body' : 'bg-body-tertiary',
+                             :class="[position % 2 === 0 ? 'bg-body' : 'bg-body-tertiary',
                                       {'d-flex align-items-start gap-2': isReorderable,
                                        'measurement-drop-target': _dropIndex === index && _dragIndex !== index}]"
                              @dragover="event => onDragOver(index, event)"
@@ -526,12 +584,12 @@ const measurementCount = computed(() => {
                             <div v-if="isReorderable"
                                  class="d-flex flex-column align-items-center pt-2"
                                  role="group"
-                                 :aria-label="`Position of ${topography.name}`">
-                                <BButton :id="`move-up-${topography.id}`"
+                                 :aria-label="`Position of ${_topographies[index].name}`">
+                                <BButton :id="`move-up-${_topographies[index].id}`"
                                          variant="link" size="sm" class="p-0"
                                          :disabled="index === 0 || isOrderLocked"
-                                         :title="`Move ${topography.name} up`"
-                                         :aria-label="`Move ${topography.name} up`"
+                                         :title="`Move ${_topographies[index].name} up`"
+                                         :aria-label="`Move ${_topographies[index].name} up`"
                                          @click="moveTopographyByKeyboard(index, -1)">
                                     <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                                 </BButton>
@@ -543,30 +601,39 @@ const measurementCount = computed(() => {
                                       @dragend="onDragEnd">
                                     <i class="fa-solid fa-grip-vertical"></i>
                                 </span>
-                                <BButton :id="`move-down-${topography.id}`"
+                                <BButton :id="`move-down-${_topographies[index].id}`"
                                          variant="link" size="sm" class="p-0"
                                          :disabled="index === _topographies.length - 1 || isOrderLocked"
-                                         :title="`Move ${topography.name} down`"
-                                         :aria-label="`Move ${topography.name} down`"
+                                         :title="`Move ${_topographies[index].name} down`"
+                                         :aria-label="`Move ${_topographies[index].name} down`"
                                          @click="moveTopographyByKeyboard(index, 1)">
                                     <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                                 </BButton>
                             </div>
                             <!-- TopographyCard has several roots, so the layout
                                  classes go on a wrapper -->
-                            <div v-if="topography != null"
+                            <div v-if="_topographies[index] != null"
                                  :class="{'flex-grow-1 min-w-0': isReorderable}">
                                 <TopographyCard v-model:selected="_selected[index]"
                                                 v-model:topography="_topographies[index]"
                                                 v-model:active-tab="batchActiveTab"
                                                 :disabled="!isEditable"
                                                 :selectable="isEditable"
-                                                :topography-url="topography.url"
+                                                :topography-url="_topographies[index].url"
                                                 :syncTab="anySelected"
+                                                @update:editing="editing => setEditing(_topographies[index].id, editing)"
                                                 @deleting:topography="trackDeletion"
                                                 @delete:topography="deleteTopography">
                                 </TopographyCard>
                             </div>
+                        </div>
+                        <div v-if="_tileIndices.length > 0" class="measurement-grid">
+                            <MeasurementTile v-for="index in _tileIndices"
+                                             :key="_topographies[index].id"
+                                             v-model:selected="_selected[index]"
+                                             :topography="_topographies[index]"
+                                             :selectable="isEditable">
+                            </MeasurementTile>
                         </div>
                         <!-- Batch edit happens in a modal (normal colour) rather
                              than inline on top of the measurement list. The
@@ -761,5 +828,12 @@ const measurementCount = computed(() => {
 
 .min-w-0 {
     min-width: 0;
+}
+
+/* As many columns of tiles as fit, each at least 11rem wide */
+.measurement-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.75rem;
 }
 </style>
