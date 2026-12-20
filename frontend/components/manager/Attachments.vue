@@ -49,23 +49,27 @@ const attachmentCount = defineModel("attachmentCount", {
 
 const toast = useToast();
 
-// The folder, as the API lists it: `{filename: manifest}`
-const attachments = ref<Record<string, Attachment>>({});
+// The folder. The API lists it as `{filename: manifest}`; kept here as a list,
+// since a filename makes a poor object key (think `__proto__`) and changes on
+// rename. Everything else refers to attachments by their ID.
+const list = ref<Attachment[]>([]);
 const loading = ref(true);
 
 // Uploads in flight, by a key of their own
 const uploads = ref<Record<string, { filename: string, progress: number }>>({});
 
+// Names that renames in flight will take, by attachment ID
+const renameTargets = ref<Map<number, string>>(new Map());
+
 const query = ref("");
 const sortKey = ref<AttachmentSortKey>("name");
 const ascending = ref(true);
-const selected = ref<Set<string>>(new Set());
+const selected = ref<Set<number>>(new Set());
 
-const renaming = ref<string | null>(null);
+const renaming = ref<number | null>(null);
 const newName = ref("");
 const renameInput = ref(null);
 
-// Dialogs hold on to attachments by ID, which survives a rename
 const noteId = ref<number | null>(null);
 const noteText = ref("");
 
@@ -80,18 +84,21 @@ const userNames = ref<Record<string, string>>({});
 
 const isEditable = computed(() => ['edit', 'full'].includes(props.permission));
 
-const list = computed(() => Object.values(attachments.value));
-// An upload claims its name as soon as it starts
+// A name is taken by a file, by an upload from the moment it starts, and by a
+// rename from the moment it is sent
 const takenNames = computed(() => new Set([
-    ...Object.keys(attachments.value),
+    ...list.value.map(a => a.filename),
     ...Object.values(uploads.value).map(upload => upload.filename),
+    ...renameTargets.value.values(),
 ]));
 const visible = computed(() =>
     sortAttachments(filterAttachments(list.value, query.value), sortKey.value, ascending.value));
 const allVisibleSelected = computed(() =>
-    visible.value.length > 0 && visible.value.every(a => selected.value.has(a.filename)));
-const renameProblem = computed(() =>
-    renaming.value == null ? null : filenameProblem(newName.value, takenNames.value, renaming.value));
+    visible.value.length > 0 && visible.value.every(a => selected.value.has(a.id)));
+const renamingAttachment = computed(() => renaming.value == null ? null : byId(renaming.value));
+const renameProblem = computed(() => renamingAttachment.value == null
+    ? null
+    : filenameProblem(newName.value, takenNames.value, renamingAttachment.value.filename));
 const isUploading = computed(() => Object.keys(uploads.value).length > 0);
 const noteAttachment = computed(() => noteId.value == null ? null : byId(noteId.value));
 const deleteNames = computed(() =>
@@ -109,48 +116,39 @@ function showError(title: string, error: any) {
     console.error(error);
 }
 
-function setAttachments(folder: Record<string, Attachment>) {
-    attachments.value = folder;
-    attachmentCount.value = Object.keys(folder).length;
-    // Forget the selection of files that are gone
-    selected.value = new Set([...selected.value].filter(name => name in folder));
-    fetchUserNames();
-}
-
 function byId(id: number): Attachment | null {
     return list.value.find(a => a.id === id) ?? null;
 }
 
+// Counts the changes made here, so that a listing can tell whether it is stale
+let edits = 0;
+
+function setList(attachments: Attachment[]) {
+    list.value = attachments;
+    attachmentCount.value = attachments.length;
+    // Forget the selection of files that are gone
+    const ids = new Set(attachments.map(a => a.id));
+    selected.value = new Set([...selected.value].filter(id => ids.has(id)));
+    fetchUserNames();
+}
+
 /**
- * Put a manifest the server returned in place of the attachment with its ID,
- * under its (possibly new) name. A response for an attachment that is gone in
- * the meantime is dropped, so it cannot bring the file back.
+ * Put a manifest in place of the attachment with its ID. A response for an
+ * attachment that is gone in the meantime is dropped, so it cannot bring the
+ * file back; a new one is added only if `add` is set.
  */
-function applyManifest(manifest: Attachment) {
-    const current = byId(manifest.id);
-    if (current == null) {
-        return;
+function applyManifest(manifest: Attachment, add = false) {
+    edits++;
+    if (byId(manifest.id) != null) {
+        setList(list.value.map(a => a.id === manifest.id ? manifest : a));
+    } else if (add) {
+        setList([...list.value, manifest]);
     }
-    const folder = {...attachments.value};
-    delete folder[current.filename];
-    folder[manifest.filename] = manifest;
-    if (current.filename !== manifest.filename && selected.value.has(current.filename)) {
-        const next = new Set(selected.value);
-        next.delete(current.filename);
-        next.add(manifest.filename);
-        selected.value = next;
-    }
-    setAttachments(folder);
 }
 
 function removeById(id: number) {
-    const current = byId(id);
-    if (current == null) {
-        return;
-    }
-    const folder = {...attachments.value};
-    delete folder[current.filename];
-    setAttachments(folder);
+    edits++;
+    setList(list.value.filter(a => a.id !== id));
 }
 
 // Changes to one attachment run one after the other, so that each request
@@ -173,18 +171,36 @@ function mutate<T>(id: number, request: (attachment: Attachment) => Promise<T>):
     return next;
 }
 
-function refreshAttachments() {
+// Only the latest listing counts
+let listing = 0;
+
+async function refreshAttachments() {
     if (props.attachmentsUrl == null) {
         return;
     }
+    const request = ++listing;
     loading.value = true;
-    axios.get(props.attachmentsUrl).then(response => {
-        setAttachments(response.data);
-    }).catch(error => {
-        showError("Error while listing attachments", error);
-    }).finally(() => {
-        loading.value = false;
-    });
+    try {
+        // A listing that crossed a change made here may predate it; ask again
+        let folder: Record<string, Attachment>;
+        let before: number;
+        do {
+            before = edits;
+            folder = (await axios.get(props.attachmentsUrl)).data;
+            if (request !== listing) {
+                return;
+            }
+        } while (before !== edits);
+        setList(Object.values(folder));
+    } catch (error) {
+        if (request === listing) {
+            showError("Error while listing attachments", error);
+        }
+    } finally {
+        if (request === listing) {
+            loading.value = false;
+        }
+    }
 }
 
 function fetchUserNames() {
@@ -223,14 +239,14 @@ function sortIcon(key: AttachmentSortKey): string {
     return ascending.value ? "fa-sort-up" : "fa-sort-down";
 }
 
-function toggleSelected(filename: string, value: boolean) {
+function toggleSelected(id: number, value: boolean) {
     const next = new Set(selected.value);
-    value ? next.add(filename) : next.delete(filename);
+    value ? next.add(id) : next.delete(id);
     selected.value = next;
 }
 
 function toggleAll(value: boolean) {
-    selected.value = value ? new Set(visible.value.map(a => a.filename)) : new Set();
+    selected.value = value ? new Set(visible.value.map(a => a.id)) : new Set();
 }
 
 //
@@ -294,21 +310,23 @@ async function uploadOne(file: File, filename: string) {
         });
         stored = true;
         // Fetching the manifest again confirms the upload and yields the link
-        const response = await axios.get(manifest.url);
-        attachments.value[response.data.filename] = response.data;
-        attachmentCount.value = Object.keys(attachments.value).length;
-        fetchUserNames();
+        applyManifest((await axios.get(manifest.url)).data, true);
     } catch (error) {
         if (stored) {
-            // The file arrived; only reading it back failed. Keep it, and let
-            // the listing confirm it.
+            // The file arrived; only reading it back failed. Keep it, listed
+            // as incomplete until the next listing confirms it.
             showError(`Error while reading back "${filename}"`, error);
-            refreshAttachments();
+            applyManifest(manifest, true);
         } else {
             showError(`Error while uploading "${filename}"`, error);
             if (manifest != null) {
-                // Leave no file behind that never arrived
-                axios.delete(manifest.url).catch(() => {});
+                // Leave no file behind that never arrived. Should that fail,
+                // list it, so that it can be deleted by hand.
+                try {
+                    await axios.delete(manifest.url);
+                } catch {
+                    applyManifest(manifest, true);
+                }
             }
         }
     } finally {
@@ -320,13 +338,13 @@ async function uploadOne(file: File, filename: string) {
 // Download
 //
 
-const downloading = ref<Set<string>>(new Set());
+const downloading = ref<Set<number>>(new Set());
 
 async function download(attachment: Attachment) {
     // Storage keeps a file under the name it was uploaded with; fetching it
     // here saves it under its current name. A bare `fetch`, since the file may
     // live in an object store that does not want this site's credentials.
-    downloading.value = new Set(downloading.value).add(attachment.filename);
+    downloading.value = new Set(downloading.value).add(attachment.id);
     try {
         const response = await fetch(attachment.file);
         if (!response.ok) {
@@ -339,7 +357,7 @@ async function download(attachment: Attachment) {
         window.open(attachment.file, "_blank", "noopener");
     } finally {
         const next = new Set(downloading.value);
-        next.delete(attachment.filename);
+        next.delete(attachment.id);
         downloading.value = next;
     }
 }
@@ -349,7 +367,7 @@ async function download(attachment: Attachment) {
 //
 
 function startRename(attachment: Attachment) {
-    renaming.value = attachment.filename;
+    renaming.value = attachment.id;
     newName.value = attachment.filename;
     nextTick(() => {
         const input = renameInput.value?.[0]?.$el ?? renameInput.value?.[0];
@@ -365,26 +383,38 @@ function cancelRename() {
 }
 
 function finishRename() {
-    const oldName = renaming.value;
-    if (oldName == null) {
+    const attachment = renamingAttachment.value;
+    if (attachment == null) {
+        renaming.value = null;
         return;
     }
     const name = newName.value.trim();
-    if (name === oldName) {
+    if (name === attachment.filename) {
         renaming.value = null;
         return;
     }
     if (renameProblem.value != null) {
         return;
     }
-    const id = attachments.value[oldName].id;
+    const id = attachment.id;
     renaming.value = null;
-    mutate(id, attachment => axios.patch(attachment.url, {filename: name})).then(response => {
+    const reserve = (value: string | null) => {
+        const next = new Map(renameTargets.value);
+        value == null ? next.delete(id) : next.set(id, value);
+        renameTargets.value = next;
+    };
+    reserve(name);
+    mutate(id, current => axios.patch(current.url, {filename: name})).then(response => {
         if (response != null) {
             applyManifest(response.data);
         }
     }).catch(error => {
         showError("Error while renaming", error);
+    }).finally(() => {
+        // A later rename of the same file holds its own reservation
+        if (renameTargets.value.get(id) === name) {
+            reserve(null);
+        }
     });
 }
 
@@ -417,8 +447,8 @@ function saveNote() {
 // Delete
 //
 
-function askDelete(filenames: string[]) {
-    deleteIds.value = filenames.map(name => attachments.value[name]?.id).filter(id => id != null);
+function askDelete(ids: number[]) {
+    deleteIds.value = ids;
     deleteModal.value = true;
 }
 
@@ -486,127 +516,130 @@ defineExpose({refreshAttachments});
                 </div>
             </div>
 
-            <table v-else class="table table-hover align-middle attachments-table mb-1">
-                <thead>
-                <tr class="small text-body-secondary">
-                    <th v-if="isEditable" class="attachments-check">
-                        <BFormCheckbox :model-value="allVisibleSelected"
-                                       :disabled="visible.length === 0"
-                                       aria-label="Select all"
-                                       @update:model-value="toggleAll"/>
-                    </th>
-                    <th>
-                        <button class="attachments-sort" @click="sortBy('name')">
-                            Name <i class="fa-solid" :class="sortIcon('name')"></i>
-                        </button>
-                    </th>
-                    <th class="text-end attachments-size">
-                        <button class="attachments-sort" @click="sortBy('size')">
-                            Size <i class="fa-solid" :class="sortIcon('size')"></i>
-                        </button>
-                    </th>
-                    <th class="d-none d-md-table-cell attachments-date">
-                        <button class="attachments-sort" @click="sortBy('created')">
-                            Uploaded <i class="fa-solid" :class="sortIcon('created')"></i>
-                        </button>
-                    </th>
-                    <th class="attachments-actions"><span class="visually-hidden">Actions</span></th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr v-for="upload in uploads" :key="upload.filename">
-                    <td v-if="isEditable"></td>
-                    <td>
-                        <i class="fa-solid fa-file-arrow-up fa-fw me-2 text-body-secondary"></i>
-                        <span class="text-body-secondary">{{ upload.filename }}</span>
-                        <BProgress class="mt-1 attachments-progress" :value="upload.progress" animated/>
-                    </td>
-                    <td class="text-end small text-body-secondary">{{ Math.round(upload.progress) }}%</td>
-                    <td class="d-none d-md-table-cell small text-body-secondary">Uploading…</td>
-                    <td></td>
-                </tr>
-                <tr v-for="attachment in visible" :key="attachment.id"
-                    :class="{ 'table-active': selected.has(attachment.filename) }">
-                    <td v-if="isEditable" class="attachments-check">
-                        <BFormCheckbox :model-value="selected.has(attachment.filename)"
-                                       :aria-label="`Select ${attachment.filename}`"
-                                       @update:model-value="value => toggleSelected(attachment.filename, value)"/>
-                    </td>
-                    <td class="attachments-name">
-                        <div class="d-flex align-items-center">
-                            <i class="fa-regular fa-fw me-2 text-body-secondary"
-                               :class="fileIcon(attachment.filename)"></i>
-                            <template v-if="renaming === attachment.filename">
-                                <div class="flex-grow-1">
-                                    <BFormInput ref="renameInput" v-model="newName" size="sm"
-                                                :state="renameProblem == null ? null : false"
-                                                aria-label="New name"
-                                                @keydown.enter.prevent="finishRename"
-                                                @keydown.esc.prevent="cancelRename"
-                                                @blur="finishRename"/>
-                                    <div v-if="renameProblem" class="small text-danger">{{ renameProblem }}</div>
-                                </div>
+            <!-- Scrolls sideways rather than squeezing the names on narrow screens -->
+            <div v-else class="table-responsive">
+                <table class="table table-hover align-middle attachments-table mb-1">
+                    <thead>
+                    <tr class="small text-body-secondary">
+                        <th v-if="isEditable" class="attachments-check">
+                            <BFormCheckbox :model-value="allVisibleSelected"
+                                           :disabled="visible.length === 0"
+                                           aria-label="Select all"
+                                           @update:model-value="toggleAll"/>
+                        </th>
+                        <th>
+                            <button class="attachments-sort" @click="sortBy('name')">
+                                Name <i class="fa-solid" :class="sortIcon('name')"></i>
+                            </button>
+                        </th>
+                        <th class="text-end attachments-size">
+                            <button class="attachments-sort" @click="sortBy('size')">
+                                Size <i class="fa-solid" :class="sortIcon('size')"></i>
+                            </button>
+                        </th>
+                        <th class="d-none d-md-table-cell attachments-date">
+                            <button class="attachments-sort" @click="sortBy('created')">
+                                Uploaded <i class="fa-solid" :class="sortIcon('created')"></i>
+                            </button>
+                        </th>
+                        <th class="attachments-actions"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr v-for="upload in uploads" :key="upload.filename">
+                        <td v-if="isEditable"></td>
+                        <td>
+                            <i class="fa-solid fa-file-arrow-up fa-fw me-2 text-body-secondary"></i>
+                            <span class="text-body-secondary">{{ upload.filename }}</span>
+                            <BProgress class="mt-1 attachments-progress" :value="upload.progress" animated/>
+                        </td>
+                        <td class="text-end small text-body-secondary">{{ Math.round(upload.progress) }}%</td>
+                        <td class="d-none d-md-table-cell small text-body-secondary">Uploading…</td>
+                        <td></td>
+                    </tr>
+                    <tr v-for="attachment in visible" :key="attachment.id"
+                        :class="{ 'table-active': selected.has(attachment.id) }">
+                        <td v-if="isEditable" class="attachments-check">
+                            <BFormCheckbox :model-value="selected.has(attachment.id)"
+                                           :aria-label="`Select ${attachment.filename}`"
+                                           @update:model-value="value => toggleSelected(attachment.id, value)"/>
+                        </td>
+                        <td class="attachments-name">
+                            <div class="d-flex align-items-center">
+                                <i class="fa-regular fa-fw me-2 text-body-secondary"
+                                   :class="fileIcon(attachment.filename)"></i>
+                                <template v-if="renaming === attachment.id">
+                                    <div class="flex-grow-1">
+                                        <BFormInput ref="renameInput" v-model="newName" size="sm"
+                                                    :state="renameProblem == null ? null : false"
+                                                    aria-label="New name"
+                                                    @keydown.enter.prevent="finishRename"
+                                                    @keydown.esc.prevent="cancelRename"
+                                                    @blur="finishRename"/>
+                                        <div v-if="renameProblem" class="small text-danger">{{ renameProblem }}</div>
+                                    </div>
+                                </template>
+                                <template v-else>
+                                    <a v-if="isUploaded(attachment)" :href="attachment.file"
+                                       class="text-truncate" :title="attachment.filename"
+                                       target="_blank" rel="noopener">{{ attachment.filename }}</a>
+                                    <span v-else class="text-truncate text-body-secondary"
+                                          :title="attachment.filename">{{ attachment.filename }}</span>
+                                    <span v-if="!isUploaded(attachment)"
+                                          class="badge text-bg-warning ms-2">Upload incomplete</span>
+                                </template>
+                            </div>
+                            <div v-if="attachment.note && renaming !== attachment.id"
+                                 class="small text-body-secondary attachments-note"
+                                 :title="attachment.note">
+                                {{ attachment.note }}
+                            </div>
+                        </td>
+                        <td class="text-end small text-nowrap">
+                            {{ attachment.size == null ? "—" : prettyBytes(attachment.size) }}
+                        </td>
+                        <td class="d-none d-md-table-cell small text-nowrap">
+                            {{ formatDateTime(attachment.created) }}
+                            <div v-if="attachment.uploaded_by && userNames[attachment.uploaded_by]"
+                                 class="text-body-secondary text-truncate">
+                                {{ userNames[attachment.uploaded_by] }}
+                            </div>
+                        </td>
+                        <td class="text-end text-nowrap attachments-actions">
+                            <BButton v-if="isUploaded(attachment)" size="sm" variant="link"
+                                     title="Download" :aria-label="`Download ${attachment.filename}`"
+                                     :disabled="downloading.has(attachment.id)"
+                                     @click="download(attachment)">
+                                <i class="fa-solid"
+                                   :class="downloading.has(attachment.id) ? 'fa-spinner fa-spin' : 'fa-download'"></i>
+                            </BButton>
+                            <template v-if="isEditable">
+                                <BButton size="sm" variant="link" title="Rename"
+                                         :aria-label="`Rename ${attachment.filename}`"
+                                         @click="startRename(attachment)">
+                                    <i class="fa-solid fa-pen"></i>
+                                </BButton>
+                                <BButton size="sm" variant="link" title="Edit note"
+                                         :aria-label="`Edit note of ${attachment.filename}`"
+                                         @click="editNote(attachment)">
+                                    <i class="fa-regular fa-note-sticky"></i>
+                                </BButton>
+                                <BButton size="sm" variant="link" class="text-danger" title="Delete"
+                                         :aria-label="`Delete ${attachment.filename}`"
+                                         @click="askDelete([attachment.id])">
+                                    <i class="fa-solid fa-trash"></i>
+                                </BButton>
                             </template>
-                            <template v-else>
-                                <a v-if="isUploaded(attachment)" :href="attachment.file"
-                                   class="text-truncate" :title="attachment.filename"
-                                   target="_blank" rel="noopener">{{ attachment.filename }}</a>
-                                <span v-else class="text-truncate text-body-secondary"
-                                      :title="attachment.filename">{{ attachment.filename }}</span>
-                                <span v-if="!isUploaded(attachment)"
-                                      class="badge text-bg-warning ms-2">Upload incomplete</span>
-                            </template>
-                        </div>
-                        <div v-if="attachment.note && renaming !== attachment.filename"
-                             class="small text-body-secondary attachments-note"
-                             :title="attachment.note">
-                            {{ attachment.note }}
-                        </div>
-                    </td>
-                    <td class="text-end small text-nowrap">
-                        {{ attachment.size == null ? "—" : prettyBytes(attachment.size) }}
-                    </td>
-                    <td class="d-none d-md-table-cell small text-nowrap">
-                        {{ formatDateTime(attachment.created) }}
-                        <div v-if="attachment.uploaded_by && userNames[attachment.uploaded_by]"
-                             class="text-body-secondary text-truncate">
-                            {{ userNames[attachment.uploaded_by] }}
-                        </div>
-                    </td>
-                    <td class="text-end text-nowrap attachments-actions">
-                        <BButton v-if="isUploaded(attachment)" size="sm" variant="link"
-                                 title="Download" :aria-label="`Download ${attachment.filename}`"
-                                 :disabled="downloading.has(attachment.filename)"
-                                 @click="download(attachment)">
-                            <i class="fa-solid"
-                               :class="downloading.has(attachment.filename) ? 'fa-spinner fa-spin' : 'fa-download'"></i>
-                        </BButton>
-                        <template v-if="isEditable">
-                            <BButton size="sm" variant="link" title="Rename"
-                                     :aria-label="`Rename ${attachment.filename}`"
-                                     @click="startRename(attachment)">
-                                <i class="fa-solid fa-pen"></i>
-                            </BButton>
-                            <BButton size="sm" variant="link" title="Edit note"
-                                     :aria-label="`Edit note of ${attachment.filename}`"
-                                     @click="editNote(attachment)">
-                                <i class="fa-regular fa-note-sticky"></i>
-                            </BButton>
-                            <BButton size="sm" variant="link" class="text-danger" title="Delete"
-                                     :aria-label="`Delete ${attachment.filename}`"
-                                     @click="askDelete([attachment.filename])">
-                                <i class="fa-solid fa-trash"></i>
-                            </BButton>
-                        </template>
-                    </td>
-                </tr>
-                <tr v-if="visible.length === 0 && !isUploading">
-                    <td :colspan="isEditable ? 5 : 4" class="text-center small text-body-secondary py-3">
-                        No attachment matches “{{ query }}”.
-                    </td>
-                </tr>
-                </tbody>
-            </table>
+                        </td>
+                    </tr>
+                    <tr v-if="visible.length === 0 && !isUploading">
+                        <td :colspan="isEditable ? 5 : 4" class="text-center small text-body-secondary py-3">
+                            No attachment matches “{{ query }}”.
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
             <div v-if="list.length > 0" class="small text-body-secondary">
                 {{ list.length }} {{ list.length === 1 ? "file" : "files" }},
                 {{ prettyBytes(totalSize(list)) }}
@@ -645,6 +678,8 @@ defineExpose({refreshAttachments});
 
 .attachments-table {
     table-layout: fixed;
+    /* The fixed columns take 18.5rem; leave the name at least 10rem */
+    min-width: 28.5rem;
 }
 
 .attachments-table th {
