@@ -17,6 +17,8 @@ import {
     metadataRows
 } from "@/utils/metadata";
 
+import {needsStateCheck} from "@/utils/topographyState";
+
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 
 const props = withDefaults(defineProps<{
@@ -59,6 +61,9 @@ async function load() {
 }
 
 watch(() => props.topography?.task_state, load, {immediate: true});
+
+// The file is being read; its metadata is shown once that has finished
+const _processing = computed(() => needsStateCheck(props.topography));
 
 /* Downloaded from memory rather than by linking to the file: the object store
    is on another origin, where browsers ignore the `download` attribute and
