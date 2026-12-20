@@ -11,6 +11,7 @@ def test_the_steps_are_listed():
         "thumbnail",
         "ce_ui.steps.DeepZoomStep",
         "pyramid",
+        "metadata",
     ]
 
 
@@ -30,7 +31,7 @@ def test_a_map_gets_its_thumbnail_deep_zoom_images_and_pyramid():
     assert topo.derived_file("dzi.json") is not None
     versions = dict(topo.processing_steps.values_list("name", "version"))
     # The squeezed datafile's version follows topobank's step
-    assert set(versions) == {"squeezed", "thumbnail", "deepzoom", "pyramid"}
+    assert set(versions) == {"squeezed", "thumbnail", "deepzoom", "pyramid", "metadata"}
     assert (versions["thumbnail"], versions["deepzoom"], versions["pyramid"]) == (
         "1",
         "2",

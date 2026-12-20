@@ -19,6 +19,10 @@ export const SQUEEZED_FILENAME = "squeezed.nc";
 export const THUMBNAIL_STEM = "thumbnail";
 /** Name of the descriptor of the deep zoom images */
 export const DEEPZOOM_FILENAME = "dzi.json";
+/** Name of the metadata in the header of the data file, as its reader reports it */
+export const METADATA_FILENAME = "metadata.json";
+/** Name of the index of the derived folder: its files, and the steps that wrote them */
+export const INDEX_FILENAME = "index.json";
 
 export type Inventory = Record<string, { file?: string | null }>;
 
