@@ -7,6 +7,7 @@ import {
     BAlert,
     BBadge,
     BButton,
+    BButtonGroup,
     BCard,
     BDropdown,
     BDropdownItem,
@@ -19,11 +20,14 @@ import {
 import {useToast} from "@/composables/toast";
 
 import {useActiveTab} from "@/stores/tabs";
+import {useViewMode} from "@/stores/views";
 
 import {getIdFromUrl, subjectsToBase64} from "@/utils/api";
 import {describeRequestError, emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
+import {showsAsTile} from "@/utils/topographyState";
 
 import Attachments from '@/components/manager/Attachments.vue';
+import MeasurementTile from '@/components/manager/MeasurementTile.vue';
 import BandwidthPlot from '@/components/manager/BandwidthPlot.vue';
 import CitationCard from '@/components/manager/CitationCard.vue';
 import DatasetDescription from '@/components/manager/DatasetDescription.vue';
@@ -80,6 +84,9 @@ const _showBatchEditModal = ref(false);  // Triggers batch-edit modal
 const _selected = ref([]);  // Selected topographies (for batch editing)
 const batchActiveTab = ref('home'); // shared active tab for batch mode
 const activeTab = useActiveTab("dataset-detail");  // survives a page reload
+// The measurements as a list of cards or a grid of thumbnails; the choice
+// holds for every dataset and survives a reload
+const _viewMode = useViewMode("dataset-measurements");
 
 // Batch edit data
 const _batchEditTopography = ref(emptyTopography());
@@ -328,6 +335,18 @@ const allSelected = computed({
     }
 });
 
+/* The measurements shown as cards, by index: all of them in the list view. In
+   the grid view, those that are uploading, being processed or have failed keep
+   their card (which uploads them, follows their processing or offers what to
+   do about the failure) above the grid of the processed ones. */
+const _cardIndices = computed(() => _topographies.value
+    .map((topography, index) => index)
+    .filter(index => _viewMode.value === 'list' || !showsAsTile(_topographies.value[index])));
+
+const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topographies.value
+    .map((topography, index) => index)
+    .filter(index => showsAsTile(_topographies.value[index])));
+
 const measurementCount = computed(() => {
     return _topographies.value.filter(t => t != null).length;
 });
@@ -350,22 +369,42 @@ const measurementCount = computed(() => {
                             Measurements <BBadge>{{measurementCount}}</BBadge>
                         </template>
                         <!-- Selection toolbar: Select all, plus a Batch edit
-                             button once anything is selected. -->
-                        <Toolbar v-if="isEditable && _topographies.length > 0"
+                             button once anything is selected, and the switch
+                             between the list and the grid view. -->
+                        <Toolbar v-if="_topographies.length > 0"
                                  justify="between">
-                            <BFormCheckbox v-model="allSelected"
+                            <BFormCheckbox v-if="isEditable"
+                                           v-model="allSelected"
                                            :indeterminate="someSelected" size="sm">
                                 Select all
                             </BFormCheckbox>
-                            <div v-if="anySelected"
-                                 class="d-flex align-items-center gap-2">
-                                <span class="text-secondary small">
-                                    {{ selectedCount }} selected
-                                </span>
-                                <BButton variant="primary" size="sm"
-                                         @click="_showBatchEditModal = true">
-                                    <i class="fa fa-pen me-1"></i>Batch edit
-                                </BButton>
+                            <span v-else></span>
+                            <div class="d-flex align-items-center gap-2">
+                                <template v-if="isEditable && anySelected">
+                                    <span class="text-secondary small">
+                                        {{ selectedCount }} selected
+                                    </span>
+                                    <BButton variant="primary" size="sm"
+                                             @click="_showBatchEditModal = true">
+                                        <i class="fa fa-pen me-1"></i>Batch edit
+                                    </BButton>
+                                </template>
+                                <BButtonGroup size="sm" aria-label="Show the measurements as">
+                                    <BButton variant="outline-secondary"
+                                             :pressed="_viewMode === 'list'"
+                                             title="List"
+                                             aria-label="List"
+                                             @click="_viewMode = 'list'">
+                                        <i class="fa-solid fa-list" aria-hidden="true"></i>
+                                    </BButton>
+                                    <BButton variant="outline-secondary"
+                                             :pressed="_viewMode === 'grid'"
+                                             title="Grid"
+                                             aria-label="Grid"
+                                             @click="_viewMode = 'grid'">
+                                        <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
+                                    </BButton>
+                                </BButtonGroup>
                             </div>
                         </Toolbar>
                         <DropZone v-if="isEditable" @files-dropped="filesDropped">
@@ -373,20 +412,28 @@ const measurementCount = computed(() => {
                         <LoadingIndicator v-if="_loadingTopographies"/>
                         <!-- Left accent bar (primary) plus alternating row
                              background visually separate each measurement. -->
-                        <div v-for="(topography, index) in _topographies"
-                             :key="topography?.id ?? index"
+                        <div v-for="(index, position) in _cardIndices"
+                             :key="_topographies[index]?.id ?? `new-${index}`"
                              class="border-start border-primary border-4 ps-3 mb-2"
-                             :class="index % 2 === 0 ? 'bg-body' : 'bg-body-tertiary'">
-                            <TopographyCard v-if="topography != null"
+                             :class="position % 2 === 0 ? 'bg-body' : 'bg-body-tertiary'">
+                            <TopographyCard v-if="_topographies[index] != null"
                                             v-model:selected="_selected[index]"
                                             v-model:topography="_topographies[index]"
                                             v-model:active-tab="batchActiveTab"
                                             :disabled="!isEditable"
                                             :selectable="isEditable"
-                                            :topography-url="topography.url"
+                                            :topography-url="_topographies[index].url"
                                             :syncTab="anySelected"
                                             @delete:topography="() => deleteTopography(index)">
                             </TopographyCard>
+                        </div>
+                        <div v-if="_tileIndices.length > 0" class="measurement-grid">
+                            <MeasurementTile v-for="index in _tileIndices"
+                                             :key="_topographies[index].id"
+                                             v-model:selected="_selected[index]"
+                                             :topography="_topographies[index]"
+                                             :selectable="isEditable">
+                            </MeasurementTile>
                         </div>
                         <!-- Batch edit happens in a modal (normal colour) rather
                              than inline on top of the measurement list. The
@@ -567,3 +614,12 @@ const measurementCount = computed(() => {
     </BModal>
     <DownloadModal ref="_downloadModal"></DownloadModal>
 </template>
+
+<style scoped>
+/* As many columns of tiles as fit, each at least 11rem wide */
+.measurement-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.75rem;
+}
+</style>
