@@ -85,19 +85,34 @@ const _changing = computed(() => editor.editing.value || editor.saving.value);
 const POLLING_INTERVAL = 3000;  // milliseconds
 let _pollTimeout = null;
 
-const _busy = computed(() => needsStateCheck(_topography.value));
+// A request to read the file again is in flight
+const _reprocessing = ref(false);
+
+const _busy = computed(() => _reprocessing.value || needsStateCheck(_topography.value));
+
+let _pollFailed = false;  // The last poll failed; tell the user only once
+let _unmounted = false;
 
 async function poll() {
     _pollTimeout = null;
     try {
         const response = await axios.get(_topography.value.url);
+        _pollFailed = false;
         _topography.value = response.data;
     } catch (error) {
-        toast.create({
-            title: "Failed to load measurement",
-            body: error,
-            variant: "danger"
-        })?.show();
+        if (!_pollFailed) {
+            toast.create({
+                title: "Failed to load measurement",
+                body: error,
+                variant: "danger"
+            })?.show();
+        }
+        _pollFailed = true;
+        // The measurement is unchanged, so the watcher below will not ask
+        // again; try once more, or the page shows it processing for good
+        if (!_unmounted && _pollTimeout == null && needsStateCheck(_topography.value)) {
+            _pollTimeout = setTimeout(poll, POLLING_INTERVAL);
+        }
     }
 }
 
@@ -112,6 +127,7 @@ watch(_topography, (topography) => {
 });
 
 onBeforeUnmount(() => {
+    _unmounted = true;
     if (_pollTimeout != null) {
         clearTimeout(_pollTimeout);
     }
@@ -138,9 +154,11 @@ function deleteTopography() {
 }
 
 async function forceInspect() {
-    if (_changing.value) {
+    if (_changing.value || _reprocessing.value) {
         return;
     }
+    // Busy until the response arrives, so that no edit starts it would overwrite
+    _reprocessing.value = true;
     try {
         const response = await axios.post(_topography.value.api.force_inspect);
         await updateCard(response.data);
@@ -150,6 +168,8 @@ async function forceInspect() {
             body: error,
             variant: "danger"
         })?.show();
+    } finally {
+        _reprocessing.value = false;
     }
 }
 
