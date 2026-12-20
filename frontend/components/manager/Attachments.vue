@@ -54,12 +54,16 @@ const toast = useToast();
 // rename. Everything else refers to attachments by their ID.
 const list = ref<Attachment[]>([]);
 const loading = ref(true);
+// Whether the folder has been listed, without which new names cannot be chosen
+const loaded = ref(false);
 
 // Uploads in flight, by a key of their own
 const uploads = ref<Record<string, { filename: string, progress: number }>>({});
 
-// Names that renames in flight will take, by attachment ID
+// Names that renames in flight will take, by a key per rename (one file may
+// have more than one rename queued)
 const renameTargets = ref<Map<number, string>>(new Map());
+let renameCount = 0;
 
 const query = ref("");
 const sortKey = ref<AttachmentSortKey>("name");
@@ -83,6 +87,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const userNames = ref<Record<string, string>>({});
 
 const isEditable = computed(() => ['edit', 'full'].includes(props.permission));
+const canUpload = computed(() => isEditable.value && loaded.value);
 
 // A name is taken by a file, by an upload from the moment it starts, and by a
 // rename from the moment it is sent
@@ -105,7 +110,11 @@ const deleteNames = computed(() =>
     deleteIds.value.map(id => byId(id)?.filename).filter(name => name != null));
 
 onMounted(refreshAttachments);
-watch(() => props.attachmentsUrl, refreshAttachments);
+watch(() => props.attachmentsUrl, () => {
+    // Another folder: its names are not known yet
+    loaded.value = false;
+    refreshAttachments();
+});
 
 function showError(title: string, error: any) {
     const detail = error?.response?.data;
@@ -192,6 +201,7 @@ async function refreshAttachments() {
             }
         } while (before !== edits);
         setList(Object.values(folder));
+        loaded.value = true;
     } catch (error) {
         if (request === listing) {
             showError("Error while listing attachments", error);
@@ -254,7 +264,9 @@ function toggleAll(value: boolean) {
 //
 
 function chooseFiles() {
-    fileInput.value?.click();
+    if (canUpload.value) {
+        fileInput.value?.click();
+    }
 }
 
 function onFilesChosen(event: Event) {
@@ -265,7 +277,7 @@ function onFilesChosen(event: Event) {
 }
 
 function onDragEnter(event: DragEvent) {
-    if (isEditable.value && event.dataTransfer?.types.includes("Files")) {
+    if (canUpload.value && event.dataTransfer?.types.includes("Files")) {
         dragDepth.value++;
     }
 }
@@ -276,7 +288,7 @@ function onDragLeave() {
 
 function onDrop(event: DragEvent) {
     dragDepth.value = 0;
-    if (isEditable.value) {
+    if (canUpload.value) {
         uploadFiles([...(event.dataTransfer?.files ?? [])]);
     }
 }
@@ -324,6 +336,8 @@ async function uploadOne(file: File, filename: string) {
                 // list it, so that it can be deleted by hand.
                 try {
                     await axios.delete(manifest.url);
+                    // A listing may have picked it up meanwhile
+                    removeById(manifest.id);
                 } catch {
                     applyManifest(manifest, true);
                 }
@@ -352,9 +366,11 @@ async function download(attachment: Attachment) {
         }
         triggerBlobDownload(attachment.filename, await response.blob());
     } catch (error) {
-        // Storage that does not allow this origin can still be opened directly
+        // Storage that does not allow this origin can still be opened
+        // directly. In this tab: after the wait, a new window would count as
+        // a pop-up and be blocked.
         console.error(error);
-        window.open(attachment.file, "_blank", "noopener");
+        window.location.assign(attachment.file);
     } finally {
         const next = new Set(downloading.value);
         next.delete(attachment.id);
@@ -398,12 +414,8 @@ function finishRename() {
     }
     const id = attachment.id;
     renaming.value = null;
-    const reserve = (value: string | null) => {
-        const next = new Map(renameTargets.value);
-        value == null ? next.delete(id) : next.set(id, value);
-        renameTargets.value = next;
-    };
-    reserve(name);
+    const key = ++renameCount;
+    renameTargets.value = new Map(renameTargets.value).set(key, name);
     mutate(id, current => axios.patch(current.url, {filename: name})).then(response => {
         if (response != null) {
             applyManifest(response.data);
@@ -411,10 +423,9 @@ function finishRename() {
     }).catch(error => {
         showError("Error while renaming", error);
     }).finally(() => {
-        // A later rename of the same file holds its own reservation
-        if (renameTargets.value.get(id) === name) {
-            reserve(null);
-        }
+        const next = new Map(renameTargets.value);
+        next.delete(key);
+        renameTargets.value = next;
     });
 }
 
@@ -491,7 +502,7 @@ defineExpose({refreshAttachments});
                 </BButton>
             </template>
             <BButton v-if="isEditable" size="sm" variant="primary" class="ms-auto"
-                     @click="chooseFiles">
+                     :disabled="!canUpload" @click="chooseFiles">
                 <i class="fa-solid fa-upload me-1"></i>Upload files
             </BButton>
         </div>
