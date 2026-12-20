@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {computed, inject, nextTick, onMounted, reactive, ref, shallowRef} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef} from "vue";
 
 import {
     BAlert,
@@ -13,17 +13,17 @@ import {
     BDropdownItem,
     BFormCheckbox,
     BModal,
-    BSpinner,
     BTab,
     BTabs
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
 import {useActiveTab} from "@/stores/tabs";
+import {useShownColumns} from "@/stores/columns";
 import {useViewMode} from "@/stores/views";
 
 import {getIdFromUrl, subjectsToBase64} from "@/utils/api";
-import {describeRequestError, emptyTopography, filterTopographyForPatchRequest} from "@/utils/topography";
+import {describeRequestError} from "@/utils/topography";
 import {
     canReorder,
     measurementOrderRequest,
@@ -32,9 +32,11 @@ import {
     moveItem,
     restoreOrder
 } from "@/utils/measurementOrder";
-import {showsAsTile} from "@/utils/topographyState";
+import {hasFileToUpload, showsAsTile} from "@/utils/topographyState";
 
 import Attachments from '@/components/manager/Attachments.vue';
+import MeasurementColumnPicker from '@/components/manager/MeasurementColumnPicker.vue';
+import MeasurementTable from '@/components/manager/MeasurementTable.vue';
 import MeasurementTile from '@/components/manager/MeasurementTile.vue';
 import BandwidthPlot from '@/components/manager/BandwidthPlot.vue';
 import CitationCard from '@/components/manager/CitationCard.vue';
@@ -42,8 +44,6 @@ import DatasetDescription from '@/components/manager/DatasetDescription.vue';
 import DatasetPermissions from '@/components/manager/DatasetPermissions.vue';
 import DatasetProperties from '@/components/manager/DatasetProperties.vue';
 import TopographyCard from "@/components/manager/TopographyCard.vue";
-import TopographyUpdateCard from "@/components/manager/TopographyUpdateCard.vue";
-import DropZone from '@/components/ui/DropZone.vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import DownloadModal from '@/components/ui/DownloadModal.vue';
 import LoadingIndicator from '@/components/ui/LoadingIndicator.vue';
@@ -86,11 +86,9 @@ const _versions = ref(null);  // Published versions of this surface
 
 // GUI logic
 const _downloadModal = ref(null);  // Reports progress while the ZIP archive is built
-const _saving = ref(false);  // Saving batch edits
 const _showDeleteModal = ref(false);  // Triggers delete modal
-const _showBatchEditModal = ref(false);  // Triggers batch-edit modal
-const _selected = ref([]);  // Selected topographies (for batch editing)
-const batchActiveTab = ref('home'); // shared active tab for batch mode
+// Selected measurements, by index: the list view sets a column for all of them
+const _selected = ref([]);
 const activeTab = useActiveTab("dataset-detail");  // survives a page reload
 const _savingOrder = ref(false);  // Storing a new order of the measurements
 // Measurements being created, and those being deleted (by URL). The server
@@ -99,8 +97,14 @@ const _savingOrder = ref(false);  // Storing a new order of the measurements
 const _pendingRequests = ref(0);
 const _deletingUrls = reactive(new Set());
 const _orderAnnouncement = ref("");  // Read out by screen readers after a move
-const _dragIndex = ref(null);  // Measurement being dragged
-const _dropIndex = ref(null);  // Where it would be dropped
+// Optional columns of the list view, the same for every dataset
+const _shownColumns = useShownColumns("dataset-measurements");
+// Files dragged over the measurements: counts enter/leave of nested elements
+const _fileDragDepth = ref(0);
+const _fileInput = ref(null);
+// Measurement to delete (the object, not its index, which a reorder or
+// another deletion can change), while the confirmation is open
+const _deleteTarget = ref(null);
 // The measurements as a list of cards or a grid of thumbnails; the choice
 // holds for every dataset and survives a reload
 const _viewMode = useViewMode("dataset-measurements");
@@ -116,14 +120,26 @@ function setEditing(id, editing) {
     }
 }
 
-// Batch edit data
-const _batchEditTopography = ref(emptyTopography());
 
 onMounted(() => {
     if (_surface.value == null) {
         updateCard();
     }
+    // A file dropped next to the list would otherwise replace the page
+    document.addEventListener("dragover", preventFileDrop);
+    document.addEventListener("drop", preventFileDrop);
 });
+
+onBeforeUnmount(() => {
+    document.removeEventListener("dragover", preventFileDrop);
+    document.removeEventListener("drop", preventFileDrop);
+});
+
+function preventFileDrop(event) {
+    if (event.dataTransfer?.types.includes("Files")) {
+        event.preventDefault();
+    }
+}
 
 function getSurfaceId() {
     return getIdFromUrl(_surface.value.url);
@@ -317,81 +333,66 @@ async function moveTopographyByKeyboard(index, step) {
     }
 }
 
-function onDragStart(index, event) {
-    _dragIndex.value = index;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', String(_topographies.value[index].id));
-    // Drag the whole measurement, not just the handle
-    const row = event.target.closest('.measurement-row');
-    if (row != null) {
-        event.dataTransfer.setDragImage(row, 0, 0);
+//
+// Adding measurements: by the button, or by dropping files onto the list
+//
+
+function chooseFiles() {
+    _fileInput.value?.click();
+}
+
+function onFilesChosen(event) {
+    filesDropped([...(event.target.files ?? [])]);
+    // Choosing the same file again should upload it again
+    event.target.value = "";
+}
+
+function isFileDrag(event) {
+    return isEditable.value && event.dataTransfer?.types.includes("Files");
+}
+
+function onFileDragEnter(event) {
+    if (isFileDrag(event)) {
+        _fileDragDepth.value++;
     }
 }
 
-function onDragOver(index, event) {
-    if (_dragIndex.value == null) {
-        return;  // Not one of our measurements, e.g. a file
+function onFileDragOver(event) {
+    if (isFileDrag(event)) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
     }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    _dropIndex.value = index;
 }
 
-function onDrop(index, event) {
-    if (_dragIndex.value == null) {
+function onFileDragLeave(event) {
+    if (isFileDrag(event)) {
+        _fileDragDepth.value = Math.max(0, _fileDragDepth.value - 1);
+    }
+}
+
+function onFileDrop(event) {
+    if (!isFileDrag(event)) {
         return;
     }
     event.preventDefault();
-    const from = _dragIndex.value;
-    onDragEnd();
-    moveTopography(from, index);
+    _fileDragDepth.value = 0;
+    filesDropped([...event.dataTransfer.files]);
 }
 
-function onDragEnd() {
-    _dragIndex.value = null;
-    _dropIndex.value = null;
-}
-
-function saveBatchEdit(topography) {
-    // Trigger saving spinner
-    _saving.value = true;
-
-    // Clear all null fields
-    const cleanedBatchEditTopography = filterTopographyForPatchRequest(topography);
-
-    // Update all topographies and issue patch request
-    for (const i in _topographies.value) {
-        if (_selected.value[i]) {
-            const t = {
-                ..._topographies.value[i],
-                ...cleanedBatchEditTopography
-            }
-
-            axios.patch(t.url, filterTopographyForPatchRequest(t)).then(response => {
-                // The list may have been reordered or shortened meanwhile
-                const index = _topographies.value.findIndex(m => m?.id === t.id);
-                if (index >= 0) {
-                    _topographies.value[index] = response.data;
-                }
-            }).catch(error => {
-                toast.create({
-                    title: `Failed to update measurement ${t.name}`,
-                    body: describeRequestError(error),
-                    variant: 'danger'
-                })?.show();
-            });
-        }
+/* A newer copy of a measurement, from a save or a poll of the table. Found
+   by its id, since the list may have been reordered or shortened meanwhile. */
+function replaceTopography(topography) {
+    const index = _topographies.value.findIndex(t => t?.id === topography.id);
+    if (index >= 0) {
+        _topographies.value[index] = topography;
     }
-
-    resetBatchEdit();
-    _saving.value = false;
 }
 
-function resetBatchEdit() {
-    // Reset selection and the batch edit topography template, close the modal
-    _selected.value.fill(false);
-    _batchEditTopography.value = emptyTopography();
-    _showBatchEditModal.value = false;
+// Delete the measurement whose confirmation was accepted
+function deleteTopographyConfirmed() {
+    const topography = _deleteTarget.value;
+    _deleteTarget.value = null;
+    deleteTopography(topography?.url);
 }
 
 function surfaceHrefForVersion(version) {
@@ -486,28 +487,36 @@ const allSelected = computed({
     }
 });
 
-/* The measurements shown as cards, by index: all of them in the list view. In
-   the grid view, those that are uploading, being processed or have failed keep
-   their card (which uploads them, follows their processing or offers what to
-   do about the failure) above the grid of the processed ones, and so does one
-   whose metadata is being edited, until it is saved or discarded. */
+// Users who may edit the dataset can change the order of its measurements
+const isReorderable = computed(() => {
+    // Only the list shows every measurement in its place
+    return isEditable.value && _viewMode.value === 'list' && canReorder(_topographies.value);
+});
+
+/* The measurements shown as cards, by index. In the list view, those that are
+   being uploaded: their card does the upload. In the grid view, those that are
+   uploading, being processed or have failed keep their card (which uploads
+   them, follows their processing or offers what to do about the failure) above
+   the grid of the processed ones, and so does one whose metadata is being
+   edited, until it is saved or discarded. */
 function isTile(topography) {
     return showsAsTile(topography) && !_editingIds.has(topography.id);
 }
 
 const _cardIndices = computed(() => _topographies.value
     .map((topography, index) => index)
-    .filter(index => _viewMode.value === 'list' || !isTile(_topographies.value[index])));
+    .filter(index => _viewMode.value === 'list'
+        ? hasFileToUpload(_topographies.value[index])
+        : !isTile(_topographies.value[index])));
+
+// The rows of the table of the list view: everything that is not uploading
+const _tableIndices = computed(() => _viewMode.value !== 'list' ? [] : _topographies.value
+    .map((topography, index) => index)
+    .filter(index => _topographies.value[index] != null && !hasFileToUpload(_topographies.value[index])));
 
 const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topographies.value
     .map((topography, index) => index)
     .filter(index => isTile(_topographies.value[index])));
-
-// Users who may edit the dataset can change the order of its measurements,
-// in the list view: the grid shows some of them as cards above the tiles
-const isReorderable = computed(() => {
-    return isEditable.value && _viewMode.value === 'list' && canReorder(_topographies.value);
-});
 
 // Moves wait until the previous order is stored and no measurement is being
 // created or deleted
@@ -536,27 +545,36 @@ const measurementCount = computed(() => {
                         <template #title>
                             Measurements <BBadge>{{measurementCount}}</BBadge>
                         </template>
-                        <!-- Selection toolbar: Select all, plus a Batch edit
-                             button once anything is selected, and the switch
-                             between the list and the grid view. -->
-                        <Toolbar v-if="_topographies.length > 0"
+                        <div class="measurements position-relative"
+                             @dragenter="onFileDragEnter"
+                             @dragover="onFileDragOver"
+                             @dragleave="onFileDragLeave"
+                             @drop="onFileDrop">
+                        <input ref="_fileInput" class="d-none" type="file" multiple @change="onFilesChosen">
+                        <!-- Shown while files are dragged over the measurements -->
+                        <div v-if="_fileDragDepth > 0"
+                             class="measurements-drop-overlay rounded d-flex align-items-center justify-content-center">
+                            <span class="fs-5"><i class="fa-solid fa-cloud-arrow-up me-2"></i>Drop to add measurements</span>
+                        </div>
+                        <!-- Toolbar: Select all (list view), the columns of the
+                             list, the switch between the list and the grid view
+                             and adding measurements. -->
+                        <Toolbar v-if="_topographies.length > 0 || isEditable"
                                  justify="between">
-                            <BFormCheckbox v-if="isEditable"
+                            <BFormCheckbox v-if="isEditable && _viewMode === 'list' && _tableIndices.length > 0"
                                            v-model="allSelected"
                                            :indeterminate="someSelected" size="sm">
                                 Select all
                             </BFormCheckbox>
                             <span v-else></span>
                             <div class="d-flex align-items-center gap-2">
-                                <template v-if="isEditable && anySelected">
-                                    <span class="text-secondary small">
-                                        {{ selectedCount }} selected
-                                    </span>
-                                    <BButton variant="primary" size="sm"
-                                             @click="_showBatchEditModal = true">
-                                        <i class="fa fa-pen me-1"></i>Batch edit
-                                    </BButton>
-                                </template>
+                                <span v-if="isEditable && _viewMode === 'list' && anySelected"
+                                      class="text-secondary small">
+                                    {{ selectedCount }} selected<template v-if="_shownColumns.length === 0">:
+                                        add columns to change them together</template>
+                                </span>
+                                <MeasurementColumnPicker v-if="_viewMode === 'list'"
+                                                         v-model="_shownColumns"/>
                                 <BButtonGroup size="sm" aria-label="Show the measurements as">
                                     <BButton variant="outline-secondary"
                                              :pressed="_viewMode === 'list'"
@@ -572,11 +590,28 @@ const measurementCount = computed(() => {
                                              @click="_viewMode = 'grid'">
                                         <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
                                     </BButton>
+                                    <BButton variant="outline-secondary"
+                                             :pressed="_viewMode === 'compact'"
+                                             title="Compact grid"
+                                             aria-label="Compact grid"
+                                             @click="_viewMode = 'compact'">
+                                        <i class="fa-solid fa-table-cells" aria-hidden="true"></i>
+                                    </BButton>
                                 </BButtonGroup>
+                                <BButton v-if="isEditable" variant="primary" size="sm" @click="chooseFiles">
+                                    <i class="fa-solid fa-upload me-1"></i>Add measurements
+                                </BButton>
                             </div>
                         </Toolbar>
-                        <DropZone v-if="isEditable" @files-dropped="filesDropped">
-                        </DropZone>
+                        <!-- An empty dataset says how to fill it -->
+                        <div v-if="!_loadingTopographies && _topographies.length === 0"
+                             class="measurements-empty rounded text-center text-body-secondary py-5 px-3">
+                            <div class="mb-1">No measurements yet.</div>
+                            <div v-if="isEditable" class="small">
+                                Drop data files here or <a href="#" @click.prevent="chooseFiles">choose files</a>
+                                to add measurements.
+                            </div>
+                        </div>
                         <LoadingIndicator v-if="_loadingTopographies"/>
                         <!-- Left accent bar (primary) plus alternating row
                              background visually separate each measurement. -->
@@ -588,99 +623,42 @@ const measurementCount = computed(() => {
                             <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> handle to change it.
                         </p>
                         <div class="visually-hidden" aria-live="polite">{{ _orderAnnouncement }}</div>
-                        <!-- In the list view `_cardIndices` lists every
-                             measurement, so `index` is also its position -->
                         <div v-for="(index, position) in _cardIndices"
                              :key="_topographies[index]?.id ?? `new-${index}`"
                              class="measurement-row border-start border-primary border-4 ps-3 mb-2"
-                             :class="[position % 2 === 0 ? 'bg-body' : 'bg-body-tertiary',
-                                      {'d-flex align-items-start gap-2': isReorderable,
-                                       'measurement-drop-target': _dropIndex === index && _dragIndex !== index}]"
-                             @dragover="event => onDragOver(index, event)"
-                             @drop="event => onDrop(index, event)">
-                            <div v-if="isReorderable"
-                                 class="d-flex flex-column align-items-center pt-2"
-                                 role="group"
-                                 :aria-label="`Position of ${_topographies[index].name}`">
-                                <BButton :id="`move-up-${_topographies[index].id}`"
-                                         variant="link" size="sm" class="p-0"
-                                         :disabled="index === 0 || isOrderLocked"
-                                         :title="`Move ${_topographies[index].name} up`"
-                                         :aria-label="`Move ${_topographies[index].name} up`"
-                                         @click="moveTopographyByKeyboard(index, -1)">
-                                    <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
-                                </BButton>
-                                <span class="measurement-drag-handle text-secondary"
-                                      :draggable="!isOrderLocked"
-                                      title="Drag to reorder"
-                                      aria-hidden="true"
-                                      @dragstart="event => onDragStart(index, event)"
-                                      @dragend="onDragEnd">
-                                    <i class="fa-solid fa-grip-vertical"></i>
-                                </span>
-                                <BButton :id="`move-down-${_topographies[index].id}`"
-                                         variant="link" size="sm" class="p-0"
-                                         :disabled="index === _topographies.length - 1 || isOrderLocked"
-                                         :title="`Move ${_topographies[index].name} down`"
-                                         :aria-label="`Move ${_topographies[index].name} down`"
-                                         @click="moveTopographyByKeyboard(index, 1)">
-                                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                                </BButton>
-                            </div>
-                            <!-- TopographyCard has several roots, so the layout
-                                 classes go on a wrapper -->
-                            <div v-if="_topographies[index] != null"
-                                 :class="{'flex-grow-1 min-w-0': isReorderable}">
-                                <TopographyCard v-model:selected="_selected[index]"
-                                                v-model:topography="_topographies[index]"
-                                                v-model:active-tab="batchActiveTab"
-                                                :disabled="!isEditable"
-                                                :selectable="isEditable"
-                                                :topography-url="_topographies[index].url"
-                                                :syncTab="anySelected"
-                                                @update:editing="editing => setEditing(_topographies[index].id, editing)"
-                                                @request:delete="deleteTopography">
-                                </TopographyCard>
-                            </div>
+                             :class="position % 2 === 0 ? 'bg-body' : 'bg-body-tertiary'">
+                            <TopographyCard v-if="_topographies[index] != null"
+                                            v-model:topography="_topographies[index]"
+                                            :disabled="!isEditable"
+                                            :topography-url="_topographies[index].url"
+                                            @update:editing="editing => setEditing(_topographies[index].id, editing)"
+                                            @request:delete="deleteTopography">
+                            </TopographyCard>
                         </div>
-                        <div v-if="_tileIndices.length > 0" class="measurement-grid">
+                        <MeasurementTable v-if="_tableIndices.length > 0"
+                                          :topographies="_topographies"
+                                          :selected="_selected"
+                                          :indices="_tableIndices"
+                                          :columns="_shownColumns"
+                                          :editable="isEditable"
+                                          :reorderable="isReorderable"
+                                          :saving-order="isOrderLocked"
+                                          :replace-topography="replaceTopography"
+                                          @update:selected="(index, value) => _selected[index] = value"
+                                          @move="moveTopography"
+                                          @move-by-keyboard="moveTopographyByKeyboard"
+                                          @delete="index => _deleteTarget = _topographies[index]">
+                        </MeasurementTable>
+                        <div v-if="_tileIndices.length > 0"
+                             class="measurement-grid"
+                             :class="{'measurement-grid-compact': _viewMode === 'compact'}">
                             <MeasurementTile v-for="index in _tileIndices"
                                              :key="_topographies[index].id"
-                                             v-model:selected="_selected[index]"
                                              :topography="_topographies[index]"
-                                             :selectable="isEditable">
+                                             :compact="_viewMode === 'compact'">
                             </MeasurementTile>
                         </div>
-                        <!-- Batch edit happens in a modal (normal colour) rather
-                             than inline on top of the measurement list. The
-                             Save/Discard live in the modal header, so the card
-                             hides its own controls and there is no redundant
-                             close button or duplicate "Batch edit" title. -->
-                        <BModal v-model="_showBatchEditModal"
-                                title="Batch edit"
-                                size="xl"
-                                no-header-close>
-                            <TopographyUpdateCard v-model:topography="_batchEditTopography"
-                                                  v-model:active-tab="batchActiveTab"
-                                                  :batch-edit="true"
-                                                  :hide-batch-controls="true"
-                                                  :saving="_saving">
-                            </TopographyUpdateCard>
-                            <!-- Actions live in the modal footer (standard
-                                 Bootstrap placement: right-aligned, primary last). -->
-                            <template #footer>
-                                <BButton variant="danger"
-                                         @click="resetBatchEdit">
-                                    Discard
-                                </BButton>
-                                <BButton variant="success"
-                                         :disabled="_saving"
-                                         @click="saveBatchEdit(_batchEditTopography)">
-                                    <BSpinner small v-if="_saving"></BSpinner>
-                                    Save
-                                </BButton>
-                            </template>
-                        </BModal>
+                        </div>
                     </BTab>
                     <BTab id="dataset-bandwidths" title="Bandwidths">
                         <LoadingIndicator v-if="_loadingTopographies"/>
@@ -828,22 +806,35 @@ const measurementCount = computed(() => {
         }}</b> and all contained
         measurements. Are you sure you want to proceed?
     </BModal>
+    <BModal :model-value="_deleteTarget != null"
+            title="Delete measurement"
+            ok-title="Delete"
+            ok-variant="danger"
+            @update:model-value="value => { if (!value) _deleteTarget = null; }"
+            @ok="deleteTopographyConfirmed">
+        You are about to delete the measurement <b>{{ _deleteTarget?.name }}</b>.
+        Are you sure you want to proceed?
+    </BModal>
     <DownloadModal ref="_downloadModal"></DownloadModal>
 </template>
 
 <style scoped>
-.measurement-drag-handle {
-    cursor: grab;
-    padding: 0.25rem;
+.measurements {
+    min-height: 8rem;
 }
 
-.measurement-drop-target {
-    outline: 2px dashed var(--bs-primary);
-    outline-offset: 2px;
+.measurements-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    border: 2px dashed var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.08);
+    color: var(--bs-primary);
+    pointer-events: none;
 }
 
-.min-w-0 {
-    min-width: 0;
+.measurements-empty {
+    border: 2px dashed var(--bs-border-color);
 }
 
 /* As many columns of tiles as fit, each at least 11rem wide */
@@ -851,5 +842,11 @@ const measurementCount = computed(() => {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: 0.75rem;
+}
+
+/* Small thumbnails, at least 6rem wide, to see many measurements at once */
+.measurement-grid-compact {
+    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+    gap: 0.5rem;
 }
 </style>

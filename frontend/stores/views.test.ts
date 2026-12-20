@@ -29,6 +29,11 @@ describe("useViewMode", () => {
         expect(useViewStore().viewModes).toEqual({});
     });
 
+    it("knows the compact grid", () => {
+        useViewMode("dataset-measurements").value = "compact";
+        expect(useViewMode("dataset-measurements").value).toBe("compact");
+    });
+
     it("ignores a stored value it does not know", () => {
         (useViewStore().viewModes as any)["dataset-measurements"] = "table";
         expect(useViewMode("dataset-measurements").value).toBe("list");
