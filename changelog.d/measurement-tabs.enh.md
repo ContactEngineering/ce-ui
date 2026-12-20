@@ -1,3 +1,2 @@
-The measurement page shows the former "Details" card as the tabs Data source,
-Instrument and Filters; data channels, kinds of instrument and filters are
-chosen from tiles that show every option instead of from dropdowns
+The measurement page shows its details as tabs, with tiles instead of
+dropdowns for the data channel, the kind of instrument and the filters
