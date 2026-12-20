@@ -16,6 +16,7 @@ import {
     filterMetadataRows,
     metadataRows
 } from "@/utils/metadata";
+
 import {needsStateCheck} from "@/utils/topographyState";
 
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
@@ -61,7 +62,7 @@ async function load() {
 
 watch(() => props.topography?.task_state, load, {immediate: true});
 
-// The file is being read; the metadata above is from before
+// The file is being read; its metadata is shown once that has finished
 const _processing = computed(() => needsStateCheck(props.topography));
 
 /* Downloaded from memory rather than by linking to the file: the object store
