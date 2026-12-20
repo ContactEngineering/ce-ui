@@ -122,8 +122,9 @@ export function countMetadataValues(rows: MetadataRow[]): number {
     return rows.filter(row => row.value !== null).length;
 }
 
-function startsWith(path: string[], prefix: string[]): boolean {
-    return prefix.length <= path.length && prefix.every((key, index) => path[index] === key);
+// A path as one string, to look it up in a set; keys cannot contain NUL
+function pathKey(path: string[]): string {
+    return path.join("\u0000");
 }
 
 /**
@@ -136,12 +137,31 @@ export function filterMetadataRows(rows: MetadataRow[], query: string): Metadata
     if (needle === "") {
         return rows;
     }
-    const matches = rows.filter(row => row.key.toLocaleLowerCase().includes(needle)
-        || (row.value ?? "").toLocaleLowerCase().includes(needle));
-    const matchedGroups = matches.filter(row => row.value === null).map(row => row.path);
+    const matches = new Set(rows.filter(row => row.key.toLocaleLowerCase().includes(needle)
+        || (row.value ?? "").toLocaleLowerCase().includes(needle)));
+    // Sets of path keys, so that each row looks up only its own ancestors and
+    // the search stays linear in the number of rows
+    const matchedGroups = new Set<string>();
+    const aboveMatch = new Set<string>();
+    for (const match of matches) {
+        if (match.value === null) {
+            matchedGroups.add(pathKey(match.path));
+        }
+        for (let length = 1; length < match.path.length; length++) {
+            aboveMatch.add(pathKey(match.path.slice(0, length)));
+        }
+    }
+    const insideMatchedGroup = (path: string[]) => {
+        for (let length = 1; length < path.length; length++) {
+            if (matchedGroups.has(pathKey(path.slice(0, length)))) {
+                return true;
+            }
+        }
+        return false;
+    };
     return rows.filter(row =>
         // A match, or inside a matching group
-        matches.includes(row) || matchedGroups.some(group => startsWith(row.path, group))
+        matches.has(row) || insideMatchedGroup(row.path)
         // A group above a match
-        || (row.value === null && matches.some(match => startsWith(match.path, row.path))));
+        || (row.value === null && aboveMatch.has(pathKey(row.path))));
 }
