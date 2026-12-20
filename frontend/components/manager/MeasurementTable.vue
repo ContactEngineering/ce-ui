@@ -33,11 +33,15 @@ const props = defineProps<{
     columns: string[],
     editable: boolean,
     reorderable: boolean,
-    savingOrder: boolean
+    savingOrder: boolean,
+    /* Replace a measurement with the server's newer copy of it. A callback
+       rather than an event: a save can complete after the table is gone (the
+       user switched to the grid), and Vue drops events of an unmounted
+       component, which would leave the page with the old measurement. */
+    replaceTopography: (topography: any) => void
 }>();
 
 const emit = defineEmits<{
-    "update:topography": [index: number, topography: any],
     "update:selected": [index: number, value: boolean],
     "move": [from: number, to: number],
     "move-by-keyboard": [index: number, step: number],
@@ -164,10 +168,7 @@ async function sendPatch(id: number, column: MeasurementColumn, value: any): Pro
     _cellState[key] = "saving";
     try {
         const response = await axios.patch(topography.url, column.patch!(value));
-        const index = currentIndex(id);
-        if (index >= 0) {
-            emit("update:topography", index, response.data);
-        }
+        props.replaceTopography(response.data);
         _cellState[key] = "saved";
         setTimeout(() => {
             if (_cellState[key] === "saved") {
@@ -225,6 +226,9 @@ function batchValue(column: MeasurementColumn) {
 }
 
 async function applyBatch(column: MeasurementColumn, value: any) {
+    if (_batchBusy[column.key]) {
+        return;  // Enter in the input while the button is disabled
+    }
     const selected = _selectedIndices.value;
     const {targets, skipped} = batchTargets(column, selected.map(i => props.topographies[i]), value);
     const targetIds = new Set(targets.map(t => t.id));
@@ -275,12 +279,17 @@ let _disposed = false;
 async function poll() {
     _poll = null;
     await Promise.all(_pendingIndices.value.map(async index => {
-        const id = props.topographies[index].id;
+        const topography = props.topographies[index];
+        if (_saves.has(topography.id)) {
+            return;  // The save's response is newer; poll again next round
+        }
         try {
-            const response = await axios.get(props.topographies[index].url);
-            const current = currentIndex(id);
-            if (!_disposed && current >= 0) {
-                emit("update:topography", current, response.data);
+            const response = await axios.get(topography.url);
+            // Only if nothing replaced the row meanwhile, e.g. a save whose
+            // response is newer than this one, and no save is under way
+            const current = props.topographies[currentIndex(topography.id)];
+            if (!_disposed && current === topography && !_saves.has(topography.id)) {
+                props.replaceTopography(response.data);
             }
         } catch {
             // Try again at the next round

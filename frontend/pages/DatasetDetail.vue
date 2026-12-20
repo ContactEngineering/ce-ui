@@ -102,8 +102,9 @@ const _shownColumns = useShownColumns("dataset-measurements");
 // Files dragged over the measurements: counts enter/leave of nested elements
 const _fileDragDepth = ref(0);
 const _fileInput = ref(null);
-// Measurement to delete, by index, while the confirmation is open
-const _deleteIndex = ref(null);
+// Measurement to delete (the object, not its index, which a reorder or
+// another deletion can change), while the confirmation is open
+const _deleteTarget = ref(null);
 // The measurements as a list of cards or a grid of thumbnails; the choice
 // holds for every dataset and survives a reload
 const _viewMode = useViewMode("dataset-measurements");
@@ -378,10 +379,19 @@ function onFileDrop(event) {
     filesDropped([...event.dataTransfer.files]);
 }
 
+/* A newer copy of a measurement, from a save or a poll of the table. Found
+   by its id, since the list may have been reordered or shortened meanwhile. */
+function replaceTopography(topography) {
+    const index = _topographies.value.findIndex(t => t?.id === topography.id);
+    if (index >= 0) {
+        _topographies.value[index] = topography;
+    }
+}
+
 // Delete the measurement whose confirmation was accepted
 function deleteTopographyConfirmed() {
-    const topography = _topographies.value[_deleteIndex.value];
-    _deleteIndex.value = null;
+    const topography = _deleteTarget.value;
+    _deleteTarget.value = null;
     deleteTopography(topography?.url);
 }
 
@@ -633,11 +643,11 @@ const measurementCount = computed(() => {
                                           :editable="isEditable"
                                           :reorderable="isReorderable"
                                           :saving-order="isOrderLocked"
-                                          @update:topography="(index, topography) => _topographies[index] = topography"
+                                          :replace-topography="replaceTopography"
                                           @update:selected="(index, value) => _selected[index] = value"
                                           @move="moveTopography"
                                           @move-by-keyboard="moveTopographyByKeyboard"
-                                          @delete="index => _deleteIndex = index">
+                                          @delete="index => _deleteTarget = _topographies[index]">
                         </MeasurementTable>
                         <div v-if="_tileIndices.length > 0"
                              class="measurement-grid"
@@ -796,13 +806,13 @@ const measurementCount = computed(() => {
         }}</b> and all contained
         measurements. Are you sure you want to proceed?
     </BModal>
-    <BModal :model-value="_deleteIndex != null"
+    <BModal :model-value="_deleteTarget != null"
             title="Delete measurement"
             ok-title="Delete"
             ok-variant="danger"
-            @update:model-value="value => { if (!value) _deleteIndex = null; }"
+            @update:model-value="value => { if (!value) _deleteTarget = null; }"
             @ok="deleteTopographyConfirmed">
-        You are about to delete the measurement <b>{{ _topographies[_deleteIndex]?.name }}</b>.
+        You are about to delete the measurement <b>{{ _deleteTarget?.name }}</b>.
         Are you sure you want to proceed?
     </BModal>
     <DownloadModal ref="_downloadModal"></DownloadModal>
