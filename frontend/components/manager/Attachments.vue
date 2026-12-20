@@ -65,10 +65,11 @@ const renaming = ref<string | null>(null);
 const newName = ref("");
 const renameInput = ref(null);
 
-const noteKey = ref<string | null>(null);
+// Dialogs hold on to attachments by ID, which survives a rename
+const noteId = ref<number | null>(null);
 const noteText = ref("");
 
-const deleteKeys = ref<string[]>([]);
+const deleteIds = ref<number[]>([]);
 const deleteModal = ref(false);
 
 const dragDepth = ref(0);
@@ -80,7 +81,11 @@ const userNames = ref<Record<string, string>>({});
 const isEditable = computed(() => ['edit', 'full'].includes(props.permission));
 
 const list = computed(() => Object.values(attachments.value));
-const takenNames = computed(() => new Set(Object.keys(attachments.value)));
+// An upload claims its name as soon as it starts
+const takenNames = computed(() => new Set([
+    ...Object.keys(attachments.value),
+    ...Object.values(uploads.value).map(upload => upload.filename),
+]));
 const visible = computed(() =>
     sortAttachments(filterAttachments(list.value, query.value), sortKey.value, ascending.value));
 const allVisibleSelected = computed(() =>
@@ -88,6 +93,9 @@ const allVisibleSelected = computed(() =>
 const renameProblem = computed(() =>
     renaming.value == null ? null : filenameProblem(newName.value, takenNames.value, renaming.value));
 const isUploading = computed(() => Object.keys(uploads.value).length > 0);
+const noteAttachment = computed(() => noteId.value == null ? null : byId(noteId.value));
+const deleteNames = computed(() =>
+    deleteIds.value.map(id => byId(id)?.filename).filter(name => name != null));
 
 onMounted(refreshAttachments);
 watch(() => props.attachmentsUrl, refreshAttachments);
@@ -107,6 +115,62 @@ function setAttachments(folder: Record<string, Attachment>) {
     // Forget the selection of files that are gone
     selected.value = new Set([...selected.value].filter(name => name in folder));
     fetchUserNames();
+}
+
+function byId(id: number): Attachment | null {
+    return list.value.find(a => a.id === id) ?? null;
+}
+
+/**
+ * Put a manifest the server returned in place of the attachment with its ID,
+ * under its (possibly new) name. A response for an attachment that is gone in
+ * the meantime is dropped, so it cannot bring the file back.
+ */
+function applyManifest(manifest: Attachment) {
+    const current = byId(manifest.id);
+    if (current == null) {
+        return;
+    }
+    const folder = {...attachments.value};
+    delete folder[current.filename];
+    folder[manifest.filename] = manifest;
+    if (current.filename !== manifest.filename && selected.value.has(current.filename)) {
+        const next = new Set(selected.value);
+        next.delete(current.filename);
+        next.add(manifest.filename);
+        selected.value = next;
+    }
+    setAttachments(folder);
+}
+
+function removeById(id: number) {
+    const current = byId(id);
+    if (current == null) {
+        return;
+    }
+    const folder = {...attachments.value};
+    delete folder[current.filename];
+    setAttachments(folder);
+}
+
+// Changes to one attachment run one after the other, so that each request
+// starts from the state the previous one left
+const pending = new Map<number, Promise<unknown>>();
+
+function mutate<T>(id: number, request: (attachment: Attachment) => Promise<T>): Promise<T | null> {
+    const previous = pending.get(id) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(() => {
+        const attachment = byId(id);
+        // Deleted while waiting its turn
+        return attachment == null ? null : request(attachment);
+    });
+    pending.set(id, next);
+    next.catch(() => {}).finally(() => {
+        if (pending.get(id) === next) {
+            pending.delete(id);
+        }
+    });
+    return next;
 }
 
 function refreshAttachments() {
@@ -205,9 +269,6 @@ async function uploadFiles(files: File[]) {
     // Names are claimed up front, so that two files of the same name dropped
     // together do not collide
     const taken = new Set(takenNames.value);
-    for (const upload of Object.values(uploads.value)) {
-        taken.add(upload.filename);
-    }
     await Promise.all(files.map(file => {
         const filename = uniqueFilename(file.name, taken);
         taken.add(filename);
@@ -219,6 +280,7 @@ async function uploadOne(file: File, filename: string) {
     const key = `${filename}-${Math.random()}`;
     uploads.value[key] = {filename, progress: 0};
     let manifest = null;
+    let stored = false;
     try {
         manifest = (await createFileManifest({folderUrl: props.attachmentsUrl, fileName: filename})).data;
         await uploadFile({
@@ -230,16 +292,24 @@ async function uploadOne(file: File, filename: string) {
                 }
             }
         });
+        stored = true;
         // Fetching the manifest again confirms the upload and yields the link
         const response = await axios.get(manifest.url);
         attachments.value[response.data.filename] = response.data;
         attachmentCount.value = Object.keys(attachments.value).length;
         fetchUserNames();
     } catch (error) {
-        showError(`Error while uploading "${filename}"`, error);
-        if (manifest != null) {
-            // Leave no file behind that never arrived
-            axios.delete(manifest.url).catch(() => {});
+        if (stored) {
+            // The file arrived; only reading it back failed. Keep it, and let
+            // the listing confirm it.
+            showError(`Error while reading back "${filename}"`, error);
+            refreshAttachments();
+        } else {
+            showError(`Error while uploading "${filename}"`, error);
+            if (manifest != null) {
+                // Leave no file behind that never arrived
+                axios.delete(manifest.url).catch(() => {});
+            }
         }
     } finally {
         delete uploads.value[key];
@@ -307,17 +377,12 @@ function finishRename() {
     if (renameProblem.value != null) {
         return;
     }
-    const attachment = attachments.value[oldName];
+    const id = attachments.value[oldName].id;
     renaming.value = null;
-    axios.patch(attachment.url, {filename: name}).then(response => {
-        const folder = {...attachments.value};
-        delete folder[oldName];
-        folder[response.data.filename] = response.data;
-        if (selected.value.has(oldName)) {
-            toggleSelected(oldName, false);
-            toggleSelected(response.data.filename, true);
+    mutate(id, attachment => axios.patch(attachment.url, {filename: name})).then(response => {
+        if (response != null) {
+            applyManifest(response.data);
         }
-        setAttachments(folder);
     }).catch(error => {
         showError("Error while renaming", error);
     });
@@ -328,18 +393,21 @@ function finishRename() {
 //
 
 function editNote(attachment: Attachment) {
-    noteKey.value = attachment.filename;
+    noteId.value = attachment.id;
     noteText.value = attachment.note ?? "";
 }
 
 function saveNote() {
-    const key = noteKey.value;
-    if (key == null) {
+    const id = noteId.value;
+    if (id == null) {
         return;
     }
-    noteKey.value = null;
-    axios.patch(attachments.value[key].url, {note: noteText.value.trim()}).then(response => {
-        attachments.value[key] = response.data;
+    noteId.value = null;
+    const note = noteText.value.trim();
+    mutate(id, attachment => axios.patch(attachment.url, {note})).then(response => {
+        if (response != null) {
+            applyManifest(response.data);
+        }
     }).catch(error => {
         showError("Error while saving the note", error);
     });
@@ -350,24 +418,21 @@ function saveNote() {
 //
 
 function askDelete(filenames: string[]) {
-    deleteKeys.value = filenames;
+    deleteIds.value = filenames.map(name => attachments.value[name]?.id).filter(id => id != null);
     deleteModal.value = true;
 }
 
 async function deleteAttachments() {
-    const filenames = deleteKeys.value;
+    const ids = deleteIds.value;
     deleteModal.value = false;
-    const results = await Promise.allSettled(
-        filenames.map(name => axios.delete(attachments.value[name].url)));
-    const folder = {...attachments.value};
-    results.forEach((result, i) => {
-        if (result.status === "fulfilled") {
-            delete folder[filenames[i]];
-        } else {
-            showError(`Error while deleting "${filenames[i]}"`, result.reason);
-        }
-    });
-    setAttachments(folder);
+    await Promise.all(ids.map(id => {
+        const filename = byId(id)?.filename;
+        return mutate(id, attachment => axios.delete(attachment.url)).then(() => {
+            removeById(id);
+        }).catch(error => {
+            showError(`Error while deleting "${byId(id)?.filename ?? filename}"`, error);
+        });
+    }));
 }
 
 defineExpose({refreshAttachments});
@@ -554,19 +619,19 @@ defineExpose({refreshAttachments});
             ok-title="Delete" ok-variant="danger" cancel-title="Cancel"
             @ok="deleteAttachments">
         <p class="mb-2">
-            {{ deleteKeys.length === 1 ? "Delete this file?" : `Delete these ${deleteKeys.length} files?` }}
+            {{ deleteNames.length === 1 ? "Delete this file?" : `Delete these ${deleteNames.length} files?` }}
             This cannot be undone.
         </p>
         <ul class="mb-0">
-            <li v-for="name in deleteKeys.slice(0, 10)" :key="name" class="text-break">{{ name }}</li>
-            <li v-if="deleteKeys.length > 10">and {{ deleteKeys.length - 10 }} more</li>
+            <li v-for="name in deleteNames.slice(0, 10)" :key="name" class="text-break">{{ name }}</li>
+            <li v-if="deleteNames.length > 10">and {{ deleteNames.length - 10 }} more</li>
         </ul>
     </BModal>
 
-    <BModal :model-value="noteKey != null" centered
-            :title="`Note on ${noteKey}`"
+    <BModal :model-value="noteId != null" centered
+            :title="`Note on ${noteAttachment?.filename ?? ''}`"
             ok-title="Save" cancel-title="Cancel"
-            @update:model-value="value => { if (!value) noteKey = null; }"
+            @update:model-value="value => { if (!value) noteId = null; }"
             @ok="saveNote">
         <BFormTextarea v-model="noteText" rows="4" max-rows="12"
                        placeholder="What is this file, and where does it come from?"/>
