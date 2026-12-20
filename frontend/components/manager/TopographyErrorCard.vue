@@ -10,7 +10,7 @@ export default {
         BFormSelect
     },
     emits: [
-        'delete:topography',
+        'request:delete',
         'update:topography'
     ],
     props: {
@@ -25,11 +25,9 @@ export default {
     },
     methods: {
         deleteTopography() {
-            axios.delete(this.topographyUrl).then(() => {
-                this.$emit('delete:topography', this.topographyUrl);
-            }).catch(() => {
-                this.$emit('delete:topography', this.topographyUrl);
-            });
+            // TopographyCard sends the request; this card may be replaced
+            // before it completes
+            this.$emit('request:delete');
         },
         forceInspect() {
             axios.post(`${this.topographyUrl}force-inspect/`).then(response => {

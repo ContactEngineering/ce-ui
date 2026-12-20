@@ -62,7 +62,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-    'delete:topography',
+    'request:delete',
     'update:topography',
     'update:selected',
     'save:edit',
@@ -213,19 +213,9 @@ function discardEdits() {
 }
 
 function deleteTopography() {
-    axios.delete(props.topographyUrl).then(response => {
-        emit('delete:topography', props.topographyUrl);
-    }).catch(error => {
-        if (error.response && error.response.status === 404) {
-            emit('delete:topography', props.topographyUrl);
-        } else {
-            toast.create({
-                title: "Failed to delete measurement",
-                body: error,
-                variant: 'danger'
-            })?.show();
-        }
-    });
+    // TopographyCard sends the request; this card may be replaced before it
+    // completes
+    emit('request:delete');
 }
 
 function forceInspect() {

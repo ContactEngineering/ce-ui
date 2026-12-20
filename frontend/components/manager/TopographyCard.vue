@@ -48,7 +48,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-    'delete:topography',
+    'request:delete',
     'update:topography',
     'update:selected',
     'update:editing'
@@ -95,8 +95,12 @@ watch(() => props.topography, (newTopography) => {
     scheduleStateCheck(newTopography);
 }, { immediate: true });
 
-function topographyDeleted(url) {
-    emit('delete:topography', url);
+/* The user asked to delete the measurement. The page sends the request: the
+   card shown inside this one changes with the measurement's state, and this
+   one goes too when the dataset page shows the measurement as a tile, either
+   of which can happen before the request completes. */
+function requestDelete() {
+    emit('request:delete', props.topographyUrl ?? props.topography?.url);
 }
 
 const topographyModel = computed({
@@ -128,7 +132,7 @@ const activeTab = defineModel('activeTab', {
 <template>
     <TopographyUploadCard
         v-if="topography !== null && isUploading"
-        @delete:topography="topographyDeleted"
+        @request:delete="requestDelete"
         v-model:topography="topographyModel">
     </TopographyUploadCard>
     <TopographyPendingCard
@@ -136,14 +140,14 @@ const activeTab = defineModel('activeTab', {
         :url="topographyUrl"
         :name="topography.name"
         :task-state="topography.task_state"
-        @delete:topography="topographyDeleted"
+        @request:delete="requestDelete"
         v-model:topography="topographyModel">
     </TopographyPendingCard>
     <TopographyErrorCard
         v-if="topography !== null && !isUploading && topography.task_state === 'fa'"
         :topography-url="topographyUrl"
         :topography="topography"
-        @delete:topography="topographyDeleted"
+        @request:delete="requestDelete"
         v-model:topography="topographyModel">
     </TopographyErrorCard>
     <TopographyUpdateCard
@@ -154,7 +158,7 @@ const activeTab = defineModel('activeTab', {
         :enlarged="enlarged"
         :selectable="selectable"
         :syncTab="syncTab"
-        @delete:topography="topographyDeleted"
+        @request:delete="requestDelete"
         @update:editing="value => emit('update:editing', value)"
         v-model:active-tab="activeTab"
         v-model:topography="topographyModel"
