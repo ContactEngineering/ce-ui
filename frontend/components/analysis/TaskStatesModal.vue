@@ -207,6 +207,16 @@ watch(_counts, counts => {
 
 const _search = ref("");
 
+// The search is offered only for long lists; when the list gets shorter (e.g.
+// tasks were renewed and dropped out), the field goes, and so must its text,
+// or it would go on hiding tasks with nothing on screen to say so
+const _searchShown = computed(() => (analyses.value ?? []).length > SEARCH_THRESHOLD);
+watch(_searchShown, shown => {
+    if (!shown) {
+        _search.value = "";
+    }
+});
+
 /* The list */
 
 const _sortKey = ref<TaskSortKey>("state");
@@ -244,7 +254,8 @@ const _items = computed(() => (analyses.value ?? [])
     }));
 
 const _shownItems = computed(() => sortTasks(
-    filterTasks(_items.value, _filter.value, _search.value), _sortKey.value, _ascending.value));
+    filterTasks(_items.value, _filter.value, _searchShown.value ? _search.value : ""),
+    _sortKey.value, _ascending.value));
 
 /* Renewal */
 
@@ -388,7 +399,7 @@ async function renewFailed() {
                     <i :class="['fa-solid', g.icon, 'me-1']" aria-hidden="true"></i>{{ g.label }}
                     <span class="badge text-bg-light ms-1">{{ _counts[g.group] }}</span>
                 </BButton>
-                <input v-if="analyses.length > SEARCH_THRESHOLD"
+                <input v-if="_searchShown"
                        v-model="_search"
                        type="search"
                        class="form-control form-control-sm task-search"
