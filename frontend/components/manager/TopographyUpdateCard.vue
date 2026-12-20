@@ -117,11 +117,14 @@ let _savedTopography = null;
 
 // Tell the parent while there are unsaved edits or a save is in flight: the
 // rollback snapshot and the editing flag live only here, so the card must not
-// be unmounted until then (the dataset's grid view keeps such cards as cards)
+// be unmounted until then (the dataset's grid view keeps such cards as cards).
+// Reported from the start, too: a save that triggers reprocessing replaces this
+// card with the pending one before the save settles, and the card that comes
+// back once processing is done has to clear the flag that was left behind.
 if (!props.batchEdit) {
     watch(() => _editing.value || _saving.value, (busy) => {
         emit('update:editing', busy);
-    });
+    }, {immediate: true});
 }
 
 // Choices for select form components
