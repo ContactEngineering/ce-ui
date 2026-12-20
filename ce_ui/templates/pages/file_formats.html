@@ -1,6 +1,19 @@
 {% extends "app.html" %}
 {% load static i18n %}
 
+{% block extra_css %}
+    <style>
+        /* Bootstrap pushes the chevron of an accordion button to the right
+           with an automatic margin. Next to the automatic margin after the
+           name, it would take half of the free space, and the badges would
+           sit wherever the length of the name puts them. A fixed gap leaves
+           the free space to the name: the badges line up on the right. */
+        #file-formats .accordion-button::after {
+            margin-left: 1rem;
+        }
+    </style>
+{% endblock extra_css %}
+
 {% block appcontent %}
     <div class="container mt-3">
         <h1>Supported file formats</h1>
@@ -30,7 +43,7 @@
                                 aria-expanded="false"
                                 aria-controls="collapse-format-{{ forloop.counter }}">
                             <span class="me-auto">{{ name }}</span>
-                            <span class="badge bg-secondary">{{ format }}</span>
+                            <span class="badge bg-secondary ms-2">{{ format }}</span>
                         </button>
                     </h2>
                     <div id="collapse-format-{{ forloop.counter }}"
