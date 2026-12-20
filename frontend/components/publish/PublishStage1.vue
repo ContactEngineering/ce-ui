@@ -71,7 +71,7 @@ Promise.all([
                         <h5 class="mb-0 fw-semibold text-primary">
                             <i class="fa-solid fa-layer-group me-2"></i>Dataset Overview
                         </h5>
-                        <span class="badge bg-secondary">ID: {{ surface.id }}</span>
+                        <span class="badge text-bg-secondary">ID: {{ surface.id }}</span>
                     </div>
                 </template>
                 <div class="row g-3">

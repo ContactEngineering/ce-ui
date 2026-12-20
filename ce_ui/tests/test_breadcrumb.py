@@ -7,7 +7,9 @@ detail page.
 
 import pytest
 from django.urls import reverse
-from topobank.testing.factories import SurfaceFactory, Topography1DFactory
+from topobank.testing.factories import (SurfaceFactory, Topography1DFactory,
+                                        UserFactory)
+from topobank_publication.models import Publication
 
 from ce_ui import breadcrumb
 
@@ -42,7 +44,7 @@ def test_dataset_tab_points_at_the_dataset():
     breadcrumb.add_surface(context, surface)
 
     (tab,) = context["extra_tabs"]
-    assert tab["title"] == surface.label
+    assert tab["title"] == surface.name
     assert tab["href"] == reverse("ce_ui:surface-detail", kwargs={"pk": surface.pk})
     assert tab["active"] is True
     assert tab["login_required"] is False
@@ -116,3 +118,70 @@ def test_neighbours_never_come_from_another_dataset():
     assert tab["href_next"] == reverse(
         "ce_ui:topography-detail", kwargs={"pk": second.pk}
     )
+
+
+AUTHORS = [
+    {
+        "first_name": "Harry",
+        "last_name": "Potter",
+        "orcid_id": "",
+        "affiliations": [{"name": "Hogwarts", "ror_id": ""}],
+    },
+]
+
+
+@pytest.fixture
+def draft(db, settings, orcid_socialapp):
+    """A dataset that has been published twice."""
+    settings.PUBLICATION_DOI_MANDATORY = False
+    settings.MIN_SECONDS_BETWEEN_SAME_SURFACE_PUBLICATIONS = None
+    user = UserFactory()
+    surface = SurfaceFactory(created_by=user, name="Diamond")
+    Topography1DFactory(surface=surface)
+    Publication.publish(surface, "ccby-4.0", user, AUTHORS)
+    Publication.publish(surface, "ccby-4.0", user, AUTHORS)
+    return surface
+
+
+def dataset_tab(surface):
+    context = {}
+    breadcrumb.add_surface(context, surface)
+    (tab,) = context["extra_tabs"]
+    return tab
+
+
+@pytest.mark.django_db
+def test_a_dataset_never_published_shows_no_version():
+    tab = dataset_tab(SurfaceFactory())
+
+    assert "version_label" not in tab
+
+
+def test_the_original_of_a_published_dataset_is_the_draft(draft):
+    tab = dataset_tab(draft)
+
+    assert tab["title"] == "Diamond"
+    assert tab["version_label"] == "Draft"
+    assert tab["version_state"] == "draft"
+    assert tab["version_number"] == ""
+    assert tab["versions_url"].endswith(f"?original_surface={draft.pk}")
+
+
+def test_versions_say_whether_they_are_the_latest(draft):
+    first, second = (
+        publication.surface
+        for publication in draft.derived_publications.order_by("version")
+    )
+
+    older, latest = dataset_tab(first), dataset_tab(second)
+
+    # The version is in the switch, not in the title
+    assert older["title"] == latest["title"] == "Diamond"
+    assert (older["version_label"], older["version_state"]) == ("Version 1", "older")
+    assert (latest["version_label"], latest["version_state"]) == (
+        "Version 2",
+        "latest",
+    )
+    assert latest["version_number"] == 2
+    # Both list the versions of the same draft
+    assert older["versions_url"] == latest["versions_url"] == dataset_tab(draft)["versions_url"]

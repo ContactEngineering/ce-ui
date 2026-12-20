@@ -100,7 +100,7 @@ function missing(field: string) {
                 <div v-for="entry in _file" :key="entry.label">
                     <dt class="fw-normal text-body-secondary">{{ entry.label }}</dt>
                     <dd class="mb-0">
-                        <a v-if="entry.link" :href="entry.link" class="badge bg-warning text-decoration-none"
+                        <a v-if="entry.link" :href="entry.link" class="badge text-bg-warning text-decoration-none"
                            title="Supported file formats">{{ entry.value }}</a>
                         <template v-else>{{ entry.value }}</template>
                     </dd>
@@ -159,7 +159,7 @@ function missing(field: string) {
                 <label for="measurement-size" class="form-label small mb-1">
                     Physical size
                     <HelpTooltip
-                        text="The real-world extent of the scanned area (width × height, or length for a line scan). This sets the length scale for every analysis. It is read from the data file when available."/>
+                        :text="`The real-world extent of the scanned area (width × height, or length for a line scan). This sets the length scale for every analysis. It is read from the data file when available.${topography.size_editable ? '' : ' This data file gives the size, so it cannot be changed.'}`"/>
                 </label>
                 <div class="input-group">
                     <BFormInput id="measurement-size"
@@ -184,9 +184,6 @@ function missing(field: string) {
                                  :options="LENGTH_UNITS"
                                  :class="missing('unit')"
                                  :disabled="!editing || !topography.unit_editable"/>
-                </div>
-                <div v-if="editing && !topography.size_editable" class="form-text">
-                    The data file gives the size, so it cannot be changed.
                 </div>
             </div>
             <div class="col-md-4">

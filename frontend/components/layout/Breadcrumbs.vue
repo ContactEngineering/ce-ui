@@ -1,4 +1,5 @@
 <script setup>
+import VersionSwitch from "@/components/layout/VersionSwitch.vue";
 
 const props = defineProps({
     tabs: {
@@ -22,7 +23,7 @@ function iconClass(tab) {
         <li v-for="(tab, index) in tabs"
             class="nav-item d-flex"
             :title="tab.tooltip">
-            <div :class="{ 'nav-link': true, 'active': tab.active }">
+            <div :class="{ 'nav-link': true, 'd-flex': true, 'align-items-center': true, 'active': tab.active }">
                 <a v-if="tab.href_previous != null"
                    class="link-underline link-underline-opacity-0"
                    :href="tab.href_previous">
@@ -33,6 +34,9 @@ function iconClass(tab) {
                     <i :class="iconClass(tab)"></i>
                     {{ tab.title }}
                 </a>
+                <VersionSwitch v-if="tab.version != null"
+                               :version="tab.version"
+                               :switchable="tab.active === true"/>
                 <a v-if="tab.href_next != null"
                    class="link-underline link-underline-opacity-0"
                    :href="tab.href_next">

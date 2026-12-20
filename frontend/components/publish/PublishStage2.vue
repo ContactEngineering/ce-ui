@@ -4,6 +4,7 @@ import { computed, inject, type PropType, ref, watch } from "vue";
 import { BCard, BButton, BButtonGroup, BFormInput, BFormInvalidFeedback, BAlert } from "bootstrap-vue-next";
 
 import HelpTooltip from "@/components/ui/HelpTooltip.vue";
+import Notice from "@/components/ui/Notice.vue";
 
 import {
     type Author,
@@ -131,11 +132,10 @@ const authorsString = computed(() => formatAuthorList(authors.value));
             </div>
         </div>
 
-        <BAlert :model-value="prefilled" variant="info" class="mb-4 shadow-sm">
-            <i class="fa-solid fa-clock-rotate-left me-2"></i>
+        <Notice v-if="prefilled" class="mb-4">
             The authors were taken over from version {{ props.previousVersion }} of this dataset.
             Please check that they are still correct for the new version.
-        </BAlert>
+        </Notice>
 
         <BAlert :model-value="true" variant="primary" class="border-primary-subtle bg-primary-subtle text-primary-emphasis mb-4 shadow-sm">
             <div class="d-flex align-items-center">
@@ -152,7 +152,7 @@ const authorsString = computed(() => formatAuthorList(authors.value));
                 <template #header>
                     <div class="d-flex align-items-center justify-content-between">
                         <div class="d-flex align-items-center">
-                            <span class="badge bg-primary me-2 fs-6">{{ index + 1 }}</span>
+                            <span class="badge text-bg-primary me-2 fs-6">{{ index + 1 }}</span>
                             <h6 class="mb-0 fw-bold">Author #{{ index + 1 }}</h6>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -215,7 +215,7 @@ const authorsString = computed(() => formatAuthorList(authors.value));
                             <i class="fa-solid fa-building-columns me-1"></i>
                             Affiliations ({{ author.affiliations.length }})
                         </h6>
-                        <BButton @click="addAffiliation(index)" variant="outline-success" size="sm">
+                        <BButton @click="addAffiliation(index)" variant="outline-secondary" size="sm">
                             <i class="fa-solid fa-plus me-1"></i> Add Affiliation
                         </BButton>
                     </div>

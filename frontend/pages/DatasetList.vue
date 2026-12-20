@@ -6,13 +6,11 @@ import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     BButton,
-    BButtonToolbar,
     BFormGroup,
     BFormSelect,
     BInputGroup,
     BListGroup,
-    BOverlay,
-    BPagination
+    BOverlay
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
@@ -23,6 +21,8 @@ import SelectionOffcanvas from "@/components/layout/SelectionOffcanvas.vue";
 import DatasetListRow from '@/components/manager/DatasetListRow.vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import SearchTokenInput from '@/components/ui/SearchTokenInput.vue';
+import ShowMore from '@/components/ui/ShowMore.vue';
+import Toolbar from '@/components/ui/Toolbar.vue';
 
 const toast = useToast();
 const selection = useDatasetSelectionStore();
@@ -32,14 +32,11 @@ const props = defineProps({
         type: String,
         default: "/manager/v2/surface/"
     },
-    currentPage: {
-        Number,
-        default: 0
-    },
     isAnonymous: Boolean,
+    // How many datasets the list starts with, and how many "Show more" adds
     pageSize: {
         type: Number,
-        default: 10
+        default: 25
     },
     searchTerm: {
         type: String,
@@ -67,12 +64,11 @@ const sharingStatusFilterChoices = computed(() => sharingStatusChoicesFor(_isAno
 
 
 // UI logic
-const _currentPage = ref<number>(props.currentPage);
 const _isLoading = ref<boolean>(false);
-const _nbDatasets = ref<number>(null);
-const _nbDatasetsOnCurrentPage = ref<number>(null);
+// The request under way adds datasets to the list rather than replacing it
+const _isLoadingMore = ref<boolean>(false);
+const _nbDatasets = ref<number>(0);
 const _orderBy = ref(orderByFilterChoices[0].value);
-const _pageSize = ref<number>(props.pageSize);
 const _searchTerm = ref<string>(props.searchTerm);
 // Structured search filters (chips), e.g. [{type: 'author', value: 'Lars'}]
 const _searchTokens = ref<any[]>([]);
@@ -80,8 +76,6 @@ const _selectionOffcanvasVisible = ref<boolean>(false);
 const _sharingStatus = ref<string>(initialSharingStatus(_isAnonymous.value));
 
 const _datasets = ref([]);
-const _nextUrl = ref(null);
-const _previousUrl = ref(null);
 
 let searchDelayTimer = null;
 
@@ -94,8 +88,11 @@ let _abortController: AbortController | null = null;
 // Minimum length of the free search text before it is sent to the server
 const MIN_SEARCH_LENGTH = 2;
 
-function getDatasets(offset: number = 0) {
+/* Fetch the datasets that match the search: the first ones, in place of the
+   list, or the next ones, appended to it. */
+function getDatasets(append: boolean = false) {
     searchDelayTimer = null;
+    const offset = append ? _datasets.value.length : 0;
     // Capture the token for this request; responses from superseded requests are ignored.
     const requestId = ++_requestSequence;
     // Cancel any request still in flight; its response would be discarded anyway
@@ -104,8 +101,8 @@ function getDatasets(offset: number = 0) {
     }
     _abortController = new AbortController();
     _isLoading.value = true;
-    _currentPage.value = offset / _pageSize.value + 1;
-    let queryUrl = `${props.apiUrl}?offset=${offset}&limit=${_pageSize.value}`;
+    _isLoadingMore.value = append;
+    let queryUrl = `${props.apiUrl}?offset=${offset}&limit=${props.pageSize}`;
     queryUrl += `&order=${_orderBy.value}`;
     queryUrl += `&sharing_status=${_sharingStatus.value}`;
     // Collapse published versions of a dataset to the latest one
@@ -125,11 +122,11 @@ function getDatasets(offset: number = 0) {
             return;
         }
         _nbDatasets.value = response.data.count;
-        _nbDatasetsOnCurrentPage.value = Math.min(response.data.results.length, _pageSize.value);
-        _nextUrl.value = response.data.next;
-        _previousUrl.value = response.data.previous;
-        _datasets.value = response.data.results;
+        _datasets.value = append
+            ? [..._datasets.value, ...response.data.results]
+            : response.data.results;
         _isLoading.value = false;
+        _isLoadingMore.value = false;
     }).catch(error => {
         if (requestId !== _requestSequence) {
             return;
@@ -137,13 +134,26 @@ function getDatasets(offset: number = 0) {
         if (axios.isCancel(error)) {
             return;
         }
+        if (!append) {
+            // The datasets shown belong to the previous search; "Show more"
+            // must not append the new one's to them
+            _datasets.value = [];
+            _nbDatasets.value = 0;
+        }
         toast.create({
             title: "Error fetching datasets",
             body: error,
             variant: 'danger'
         })?.show();
         _isLoading.value = false;
+        _isLoadingMore.value = false;
     });
+}
+
+function showMore() {
+    if (!_isLoading.value) {
+        getDatasets(true);
+    }
 }
 
 onMounted(() => {
@@ -157,15 +167,6 @@ onBeforeUnmount(() => {
     }
 });
 
-const currentPage = computed({
-    get() {
-        return _currentPage.value;
-    },
-    set(value) {
-        getDatasets((value - 1) * _pageSize.value);
-    }
-});
-
 const orderBy = computed({
     get() {
         return _orderBy.value;
@@ -176,20 +177,10 @@ const orderBy = computed({
     }
 });
 
-const pageSize = computed({
-    get() {
-        return _pageSize.value;
-    },
-    set(value) {
-        _pageSize.value = value;
-        getDatasets();
-    }
-});
-
 // Re-query (debounced) whenever the free text or the filter chips change
 watch([_searchTerm, _searchTokens], () => {
     clearTimeout(searchDelayTimer);
-    searchDelayTimer = setTimeout(getDatasets, props.searchDelay);
+    searchDelayTimer = setTimeout(() => getDatasets(), props.searchDelay);
 });
 
 function createSurface() {
@@ -210,13 +201,13 @@ function sharingStatusChanged() {
     getDatasets();
 }
 
+
 </script>
 
 <template>
     <div class="row">
         <div class="col-8">
-            <BFormGroup class="mb-2"
-                        description="Search for digital surface twins by name or tags. Type author:, tag: or name: to filter specific fields.">
+            <BFormGroup class="mb-2">
                 <div class="d-flex align-items-center gap-2">
                     <SearchTokenInput v-model:tokens="_searchTokens"
                                       v-model:text="_searchTerm"/>
@@ -244,8 +235,9 @@ function sharingStatusChanged() {
             </BFormGroup>
         </div>
         <div class="col-4">
-            <BFormGroup description="Filter results by sharing status">
-                <BFormSelect v-model="_sharingStatus" :disabled="_isLoading || _isAnonymous"
+            <BFormGroup class="mb-2">
+                <BFormSelect v-model="_sharingStatus"
+                             aria-label="Filter by sharing status" :disabled="_isLoading || _isAnonymous"
                              :title="_isAnonymous ? 'Sign in to see unpublished datasets' : undefined"
                              :options="sharingStatusFilterChoices" class="form-control"
                              name="sharing_status"
@@ -254,56 +246,39 @@ function sharingStatusChanged() {
             </BFormGroup>
         </div>
     </div>
-    <BOverlay :show="_isLoading">
-        <BButtonToolbar class="mb-2">
-            <BPagination v-model="currentPage"
-                         :disabled="_isLoading" :limit="9" :per-page="_pageSize"
-                         :total-rows="_nbDatasets"
-                         class="me-2 mb-0">
-            </BPagination>
-            <BInputGroup class="me-2" prepend="Page size">
-                <BFormSelect v-model="pageSize" :disabled="_isLoading"
-                             :options="[10, 25, 50, 100]">
-                </BFormSelect>
-            </BInputGroup>
-            <BInputGroup class="me-2" prepend="Sort by">
+    <Toolbar>
+        <template #start>
+            <BInputGroup size="sm" class="w-auto" prepend="Sort by">
                 <BFormSelect v-model="orderBy" :disabled="_isLoading"
                              :options="orderByFilterChoices">
                 </BFormSelect>
             </BInputGroup>
-            <BButton v-if="selection.nbSelected === 0" class="me-2" variant="light"
-                     disabled>
-                No selected datasets
-            </BButton>
-            <BButton v-if="selection.nbSelected > 0" class="me-2" variant="warning"
-                     :disabled="_isLoading"
+            <!-- Amber marks the selection, here as on the rows -->
+            <BButton v-if="selection.nbSelected > 0" size="sm" variant="warning"
                      @click="_selectionOffcanvasVisible = true">
-                {{ selection.nbSelected }} datasets selected
+                {{ selection.nbSelected }} selected
             </BButton>
-            <BButton v-if="_isAnonymous" disabled
-                     title="Please sign-in to use this feature"
-                     variant="primary">
-                Create new digital surface twin
-            </BButton>
-            <BButton v-if="!_isAnonymous"
-                     class="float-end"
-                     :disabled="_isLoading"
-                     variant="primary"
-                     @click="createSurface">
-                Create new digital surface twin
-            </BButton>
-        </BButtonToolbar>
+            <span v-else class="small text-body-secondary">Nothing selected</span>
+        </template>
+        <BButton size="sm" variant="primary"
+                 :disabled="_isAnonymous || _isLoading"
+                 :title="_isAnonymous ? 'Sign in to create a digital surface twin' : undefined"
+                 @click="createSurface">
+            <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>New digital surface twin
+        </BButton>
+    </Toolbar>
+    <BOverlay :show="_isLoading && !_isLoadingMore">
         <BListGroup>
             <DatasetListRow v-for="dataset in _datasets" :key="dataset.id"
                             :dataset="dataset"
                             v-model:selected="selection.datasetIds">
             </DatasetListRow>
         </BListGroup>
-
-        <div v-if="!_isLoading" class="mt-2">
-            Showing {{ _nbDatasetsOnCurrentPage }} digital surface twins out of
-            {{ _nbDatasets }}.
-        </div>
+        <p v-if="!_isLoading && _datasets.length === 0" class="text-body-secondary mt-3">
+            No digital surface twin matches.
+        </p>
+        <ShowMore :shown="_datasets.length" :total="_nbDatasets" :step="pageSize"
+                  :loading="_isLoadingMore" @more="showMore"/>
     </BOverlay>
     <SelectionOffcanvas
         v-model:visible="_selectionOffcanvasVisible"

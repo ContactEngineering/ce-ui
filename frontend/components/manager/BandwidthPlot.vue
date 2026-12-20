@@ -1,6 +1,6 @@
 <script setup>
 
-import {computed} from "vue";
+import {computed, ref} from "vue";
 
 import {bandwidthPlotData} from "@/utils/bandwidth";
 
@@ -46,6 +46,15 @@ function measurementIndex(barIndex) {
     return barIndex % _data.value.y.length;
 }
 
+// The download is offered by the toolbar of the page, not by the figure
+const _figure = ref(null);
+
+function download(format = "svg") {
+    return _figure.value?.download(format);
+}
+
+defineExpose({download});
+
 function onTap(hit) {
     if (hit.barIndex != null) {
         window.location.href = _data.value.link[measurementIndex(hit.barIndex)];
@@ -55,13 +64,15 @@ function onTap(hit) {
 </script>
 
 <template>
-    <PlotFigure :bars="_bars"
+    <PlotFigure ref="_figure"
+                :bars="_bars"
                 :frame="false"
                 :grid="false"
                 :height="Math.min(600, 140 + 24 * _data.y.length)"
                 :legend="_legend"
                 :selectable="true"
                 :tools="false"
+                :toolbar="false"
                 :x-axis="{label: 'Bandwidth (m)', type: 'log'}"
                 :y-axis="{visible: false}"
                 filename="bandwidths"

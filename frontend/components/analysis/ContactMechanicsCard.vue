@@ -387,17 +387,17 @@ function downloadZip() {
                      class="btn-group btn-group-sm mb-2"
                      role="group"
                      aria-label="Units of the plots">
-                    <button :class="unitMode === 'dimensional' ? 'btn-primary' : 'btn-outline-primary'"
+                    <button :class="{active: unitMode === 'dimensional'}"
                             :aria-pressed="unitMode === 'dimensional'"
-                            class="btn"
+                            class="btn btn-outline-secondary"
                             title="Pressures, forces and lengths in SI units"
                             type="button"
                             @click="_requestedUnitMode = 'dimensional'">
                         Dimensional (SI)
                     </button>
-                    <button :class="unitMode === 'nondimensional' ? 'btn-primary' : 'btn-outline-primary'"
+                    <button :class="{active: unitMode === 'nondimensional'}"
                             :aria-pressed="unitMode === 'nondimensional'"
-                            class="btn"
+                            class="btn btn-outline-secondary"
                             title="Pressures in units of E*, gaps in units of the rms height"
                             type="button"
                             @click="_requestedUnitMode = 'nondimensional'">
@@ -419,10 +419,10 @@ function downloadZip() {
 
             <!-- Right with simulation details and actions -->
             <div v-if="enlarged" class="col-6">
-                <div v-if="_selection == null && !_isLoading" id="geometry" class="alert alert-secondary">
-                    <i class="fa-solid fa-circle-info me-2"></i>Select a point
-                    in the graphs on the left for more details.
-                </div>
+                <!-- What the empty panel is for -->
+                <p v-if="_selection == null && !_isLoading" id="geometry" class="text-body-secondary">
+                    Select a point in the graphs on the left for more details.
+                </p>
                 <LoadingIndicator v-if="_isLoading"/>
                 <BTabs v-if="_selection != null && !_isLoading" v-model="activeTab">
                     <BTab id="contact-geometry" title="Contact geometry">

@@ -5,6 +5,8 @@ import {onMounted, ref} from "vue";
 
 import {BAlert, BButton, BOverlay, BSpinner} from "bootstrap-vue-next";
 
+import HelpTooltip from "@/components/ui/HelpTooltip.vue";
+import Toolbar from "@/components/ui/Toolbar.vue";
 import {formatTimestamp} from "@/utils/paginatedList";
 import {
     createRequestSequence,
@@ -91,11 +93,12 @@ onMounted(() => load());
 </script>
 
 <template>
-    <p class="text-muted">
-        Deleted digital surface twins and measurements stay here for a while and
-        can be restored until they are removed for good. Restoring a digital
-        surface twin also restores the measurements that were deleted with it.
-    </p>
+    <Toolbar>
+        <template #start>
+            <HelpTooltip label="About the recycle bin" placement="right"
+                         text="Deleted digital surface twins and measurements stay here for a while and can be restored until they are removed for good. Restoring a digital surface twin also restores the measurements that were deleted with it."/>
+        </template>
+    </Toolbar>
 
     <BAlert v-if="errorMessage != null" :model-value="true" variant="danger"
             dismissible @close="errorMessage = null">
@@ -112,8 +115,8 @@ onMounted(() => load());
     </BAlert>
 
     <BOverlay :show="isLoading">
-        <h2 class="h5 mt-4">Digital surface twins</h2>
-        <p v-if="!isLoading && datasets.length === 0" class="text-muted">
+        <h2 class="h5">Digital surface twins</h2>
+        <p v-if="!isLoading && datasets.length === 0" class="text-body-secondary">
             No deleted digital surface twins.
         </p>
         <div v-else class="table-responsive">
@@ -154,7 +157,7 @@ onMounted(() => load());
         </div>
 
         <h2 class="h5 mt-4">Measurements</h2>
-        <p v-if="!isLoading && measurements.length === 0" class="text-muted">
+        <p v-if="!isLoading && measurements.length === 0" class="text-body-secondary">
             No deleted measurements.
         </p>
         <div v-else class="table-responsive">

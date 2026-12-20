@@ -372,9 +372,9 @@ async function renewFailed() {
             title="Tasks"
             :ok-only="true"
             ok-title="Close">
-        <div v-if="analyses.length === 0" class="alert alert-secondary mb-0">
-            <i class="fa-solid fa-circle-info me-2"></i>No analysis was triggered for this function and these subjects.
-        </div>
+        <p v-if="analyses.length === 0" class="text-body-secondary mb-0">
+            No analysis was triggered for this function and these subjects.
+        </p>
         <template v-else>
             <div class="mb-2">
                 <b>{{ _functionName || "Retrieving the function…" }}</b>

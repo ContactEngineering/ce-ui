@@ -3,7 +3,6 @@
 import axios from "axios";
 
 import {
-    BAlert,
     BButton,
     BListGroup,
     BListGroupItem,
@@ -89,32 +88,32 @@ const selectionIsPublished = computed(() => {
                  on its inner link, not on the padding of the button it looks
                  like, and still looks enabled when disabled (topobank#1407) -->
             <div class="d-grid gap-2 p-3 flex-grow-1 align-content-end">
-                <BButton variant="success"
+                <BButton variant="primary"
                     :href="`${analysisListUrl}?subjects=${selection.selectedAsBase64}`"
                     :disabled="selection.nbSelected === 0">
                     Analyze
                 </BButton>
-                <BButton variant="light"
+                <BButton variant="outline-secondary"
                     :disabled="selection.nbSelected === 0"
                     @click="download()">
                     Download
                 </BButton>
-                <BButton v-if="selection.nbSelected > 1 && selectionIsPublished" variant="light"
+                <BButton v-if="selection.nbSelected > 1 && selectionIsPublished" variant="outline-secondary"
                     :href="`/ui/dataset-collection-publish/?${datasets.map((surface) => `dataset=${surface.id}`).join('&')}`">
                     Create collection
                 </BButton>
-                <BButton v-else variant="light" @click="showCollectionInfo()">
+                <BButton v-else variant="outline-secondary" @click="showCollectionInfo()">
                     Create collection
                 </BButton>
-                <BButton variant="secondary" @click="selection.clear()" :disabled="selection.nbSelected === 0">
+                <BButton variant="outline-danger" @click="selection.clear()" :disabled="selection.nbSelected === 0">
                     Clear selection
                 </BButton>
             </div>
         </template>
 
-        <BAlert :model-value="selection.nbSelected === 0" variant="secondary">
-            <i class="fa-solid fa-circle-info me-2"></i>You have not selected any datasets.
-        </BAlert>
+        <p v-if="selection.nbSelected === 0" class="text-body-secondary px-3">
+            You have not selected any datasets.
+        </p>
         <BListGroup>
             <BListGroupItem v-for="dataset in datasets">
                 <i class="fa fa-layer-group"></i>

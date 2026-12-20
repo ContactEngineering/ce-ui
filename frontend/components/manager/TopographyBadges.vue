@@ -41,20 +41,20 @@ const undefinedDataTooltip = computed(() => {
 
 <template>
     <div v-if="topography !== null && topography.resolution_y !== null">
-        <span class="badge bg-warning ms-1">{{ topography.datafile_format }}</span>
-        <span class="badge bg-info ms-2">{{ topography.resolution_x }} &times; {{
+        <span class="badge text-bg-warning ms-1">{{ topography.datafile_format }}</span>
+        <span class="badge text-bg-info ms-2">{{ topography.resolution_x }} &times; {{
                 topography.resolution_y
             }} data points</span>
-        <span v-if="topography.has_undefined_data" class="badge bg-danger ms-2">
+        <span v-if="topography.has_undefined_data" class="badge text-bg-danger ms-2">
             <template v-if="undefinedDataPercentage != null">{{ undefinedDataPercentage }} </template>undefined data
-            <HelpTooltip label="About undefined data"
+            <HelpTooltip important label="About undefined data"
                 :text="undefinedDataTooltip"/>
         </span>
-        <span v-if="isMetadataIncomplete" class="badge bg-danger ms-2">metadata incomplete
-            <HelpTooltip label="About incomplete metadata"
+        <span v-if="isMetadataIncomplete" class="badge text-bg-danger ms-2">metadata incomplete
+            <HelpTooltip important label="About incomplete metadata"
                 text="Required metadata (physical size, unit and height scale) is missing, so this measurement cannot be analyzed yet. Edit the metadata to complete it."/>
         </span>
-        <span v-if="topography.short_reliability_cutoff !== null" class="badge bg-dark ms-2">
+        <span v-if="topography.short_reliability_cutoff !== null" class="badge text-bg-dark ms-2">
                     reliability cutoff {{ shortReliabilityCutoff }}
             <HelpTooltip label="About the reliability cutoff"
                 text="Smallest length scale that can be trusted for this measurement. Below it, features are distorted by the tip radius or instrument resolution and are excluded from analyses."
@@ -63,18 +63,18 @@ const undefinedDataTooltip = computed(() => {
                 </span>
     </div>
     <div v-if="topography !== null && topography.resolution_y === null">
-        <div class="badge bg-warning ms-1">{{ topography.datafile_format }}</div>
-        <div class="badge bg-info ms-2">{{ topography.resolution_x }} data points</div>
-        <span v-if="topography.has_undefined_data" class="badge bg-danger ms-2">
+        <div class="badge text-bg-warning ms-1">{{ topography.datafile_format }}</div>
+        <div class="badge text-bg-info ms-2">{{ topography.resolution_x }} data points</div>
+        <span v-if="topography.has_undefined_data" class="badge text-bg-danger ms-2">
             <template v-if="undefinedDataPercentage != null">{{ undefinedDataPercentage }} </template>undefined data
-            <HelpTooltip label="About undefined data"
+            <HelpTooltip important label="About undefined data"
                 :text="undefinedDataTooltip"/>
         </span>
-        <span v-if="isMetadataIncomplete" class="badge bg-danger ms-2">metadata incomplete
-            <HelpTooltip label="About incomplete metadata"
+        <span v-if="isMetadataIncomplete" class="badge text-bg-danger ms-2">metadata incomplete
+            <HelpTooltip important label="About incomplete metadata"
                 text="Required metadata (physical size, unit and height scale) is missing, so this measurement cannot be analyzed yet. Edit the metadata to complete it."/>
         </span>
-        <span v-if="topography.short_reliability_cutoff !== null" class="badge bg-dark ms-2">
+        <span v-if="topography.short_reliability_cutoff !== null" class="badge text-bg-dark ms-2">
                     reliability cutoff {{ shortReliabilityCutoff }}
             <HelpTooltip label="About the reliability cutoff"
                 text="Smallest length scale that can be trusted for this measurement. Below it, features are distorted by the tip radius or instrument resolution and are excluded from analyses."

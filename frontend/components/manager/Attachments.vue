@@ -21,6 +21,7 @@ import {
 } from "bootstrap-vue-next";
 
 import {useToast} from "@/composables/toast";
+import {useUnsavedChanges} from "@/composables/unsavedChanges";
 import {
     type Attachment,
     type AttachmentSortKey,
@@ -33,6 +34,7 @@ import {
     totalSize,
     uniqueFilename,
 } from "@/utils/attachments";
+import Toolbar from "@/components/ui/Toolbar.vue";
 import {triggerBlobDownload} from "@/utils/download";
 import {formatDateTime, prettyBytes} from "@/utils/formatting";
 import {createFileManifest, uploadFile} from "@/utils/upload";
@@ -106,6 +108,11 @@ const renameProblem = computed(() => renamingAttachment.value == null
     : filenameProblem(newName.value, takenNames.value, renamingAttachment.value.filename));
 const isUploading = computed(() => Object.keys(uploads.value).length > 0);
 const noteAttachment = computed(() => noteId.value == null ? null : byId(noteId.value));
+
+// A rename or a note is only saved with Save; leaving the page asks first
+useUnsavedChanges(() =>
+    (renamingAttachment.value != null && newName.value.trim() !== renamingAttachment.value.filename)
+    || (noteAttachment.value != null && noteText.value.trim() !== (noteAttachment.value.note ?? "").trim()));
 const deleteNames = computed(() =>
     deleteIds.value.map(id => byId(id)?.filename).filter(name => name != null));
 
@@ -383,6 +390,9 @@ async function download(attachment: Attachment) {
 //
 
 function startRename(attachment: Attachment) {
+    if (renaming.value != null) {
+        return;  // One rename at a time; the open one ends with Save or Discard
+    }
     renaming.value = attachment.id;
     newName.value = attachment.filename;
     nextTick(() => {
@@ -487,25 +497,26 @@ defineExpose({refreshAttachments});
          @drop.prevent="onDrop">
         <input ref="fileInput" class="d-none" type="file" multiple @change="onFilesChosen">
 
-        <!-- Toolbar -->
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <BInputGroup size="sm" class="attachments-search">
-                <BInputGroupText><i class="fa-solid fa-magnifying-glass"></i></BInputGroupText>
-                <BFormInput v-model="query" type="search" placeholder="Search names and notes"
-                            aria-label="Search attachments"/>
-            </BInputGroup>
-            <template v-if="isEditable && selected.size > 0">
-                <span class="small text-body-secondary ms-2">{{ selected.size }} selected</span>
-                <BButton size="sm" variant="outline-danger"
-                         @click="askDelete([...selected])">
-                    <i class="fa-solid fa-trash me-1"></i>Delete
-                </BButton>
+        <Toolbar>
+            <template #start>
+                <BInputGroup size="sm" class="toolbar-search">
+                    <BInputGroupText><i class="fa-solid fa-magnifying-glass"></i></BInputGroupText>
+                    <BFormInput v-model="query" type="search" placeholder="Search names and notes"
+                                aria-label="Search attachments"/>
+                </BInputGroup>
+                <span v-if="isEditable && selected.size > 0" class="small text-body-secondary">
+                    {{ selected.size }} selected
+                </span>
             </template>
-            <BButton v-if="isEditable" size="sm" variant="primary" class="ms-auto"
+            <BButton v-if="isEditable && selected.size > 0" size="sm" variant="outline-danger"
+                     @click="askDelete([...selected])">
+                <i class="fa-solid fa-trash me-1"></i>Delete
+            </BButton>
+            <BButton v-if="isEditable" size="sm" variant="primary"
                      :disabled="!canUpload" @click="chooseFiles">
                 <i class="fa-solid fa-upload me-1"></i>Upload files
             </BButton>
-        </div>
+        </Toolbar>
 
         <div class="position-relative">
             <!-- Shown while files are dragged over the manager -->
@@ -579,13 +590,25 @@ defineExpose({refreshAttachments});
                                 <i class="fa-regular fa-fw me-2 text-body-secondary"
                                    :class="fileIcon(attachment.filename)"></i>
                                 <template v-if="renaming === attachment.id">
+                                    <!-- Saved with Save (or Enter), discarded with
+                                         Discard (or Escape); leaving the field
+                                         does neither -->
                                     <div class="flex-grow-1">
-                                        <BFormInput ref="renameInput" v-model="newName" size="sm"
-                                                    :state="renameProblem == null ? null : false"
-                                                    aria-label="New name"
-                                                    @keydown.enter.prevent="finishRename"
-                                                    @keydown.esc.prevent="cancelRename"
-                                                    @blur="finishRename"/>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <BFormInput ref="renameInput" v-model="newName" size="sm"
+                                                        :state="renameProblem == null ? null : false"
+                                                        aria-label="New name"
+                                                        @keydown.enter.prevent="finishRename"
+                                                        @keydown.esc.prevent="cancelRename"/>
+                                            <BButton size="sm" variant="outline-danger" @click="cancelRename">
+                                                Discard
+                                            </BButton>
+                                            <BButton size="sm" variant="primary"
+                                                     :disabled="renameProblem != null"
+                                                     @click="finishRename">
+                                                Save
+                                            </BButton>
+                                        </div>
                                         <div v-if="renameProblem" class="small text-danger">{{ renameProblem }}</div>
                                     </div>
                                 </template>
@@ -626,6 +649,7 @@ defineExpose({refreshAttachments});
                             <template v-if="isEditable">
                                 <BButton size="sm" variant="link" title="Rename"
                                          :aria-label="`Rename ${attachment.filename}`"
+                                         :disabled="renaming != null"
                                          @click="startRename(attachment)">
                                     <i class="fa-solid fa-pen"></i>
                                 </BButton>
@@ -682,10 +706,6 @@ defineExpose({refreshAttachments});
 </template>
 
 <style scoped>
-.attachments-search {
-    max-width: 22rem;
-}
-
 .attachments-table {
     table-layout: fixed;
     /* The fixed columns take 18.5rem; leave the name at least 10rem */

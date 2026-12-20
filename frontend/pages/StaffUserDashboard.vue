@@ -4,13 +4,13 @@ import {onMounted} from "vue";
 
 import {
     BAlert,
-    BButtonToolbar,
     BFormInput,
-    BFormSelect,
     BInputGroup,
-    BOverlay,
-    BPagination
+    BOverlay
 } from "bootstrap-vue-next";
+
+import ShowMore from "@/components/ui/ShowMore.vue";
+import Toolbar from "@/components/ui/Toolbar.vue";
 
 import SortableTh from "@/components/staff/SortableTh.vue";
 import TermsBadge from "@/components/staff/TermsBadge.vue";
@@ -21,8 +21,8 @@ const props = defineProps({
 });
 
 const {
-    items, count, currentPage, pageSize, isLoading, errorMessage,
-    searchTerm, ordering, load, goToPage, sortBy
+    items, count, pageSize, isLoading, isLoadingMore, errorMessage,
+    searchTerm, ordering, load, loadMore, sortBy
 } = usePaginatedList(props.apiUrl, {pageSize: 25, ordering: "-date_joined"});
 
 onMounted(() => load());
@@ -34,24 +34,24 @@ onMounted(() => load());
         {{ errorMessage }}
     </BAlert>
 
-    <BButtonToolbar class="mb-3 gap-2 flex-wrap">
-        <BInputGroup class="flex-grow-1" style="max-width: 28rem;">
-            <template #prepend>
-                <span class="input-group-text"><i class="fa fa-search"></i></span>
-            </template>
-            <BFormInput v-model="searchTerm"
-                        placeholder="Search by name, username, email or ORCID iD"
-                        type="search">
-            </BFormInput>
-        </BInputGroup>
-        <BInputGroup prepend="Page size" style="max-width: 14rem;">
-            <BFormSelect v-model="pageSize" :disabled="isLoading"
-                         :options="[10, 25, 50, 100]">
-            </BFormSelect>
-        </BInputGroup>
-    </BButtonToolbar>
+    <Toolbar>
+        <template #start>
+            <BInputGroup size="sm" class="toolbar-search">
+                <template #prepend>
+                    <span class="input-group-text"><i class="fa fa-search"></i></span>
+                </template>
+                <BFormInput v-model="searchTerm"
+                            placeholder="Search by name, username, email or ORCID iD"
+                            type="search">
+                </BFormInput>
+            </BInputGroup>
+        </template>
+        <span class="small text-body-secondary">
+            {{ count }} user{{ count === 1 ? "" : "s" }}
+        </span>
+    </Toolbar>
 
-    <BOverlay :show="isLoading">
+    <BOverlay :show="isLoading && !isLoadingMore">
         <div class="table-responsive">
             <table class="table table-sm table-hover align-middle">
                 <thead>
@@ -132,9 +132,7 @@ onMounted(() => load());
             </table>
         </div>
 
-        <BPagination :disabled="isLoading" :limit="9" :model-value="currentPage"
-                     :per-page="pageSize" :total-rows="count"
-                     @update:model-value="goToPage">
-        </BPagination>
+        <ShowMore :shown="items.length" :total="count" :step="pageSize"
+                  :loading="isLoadingMore" @more="loadMore"/>
     </BOverlay>
 </template>

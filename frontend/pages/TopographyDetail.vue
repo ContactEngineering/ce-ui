@@ -14,6 +14,7 @@ import {
 import {useToast} from "@/composables/toast";
 
 import { useMeasurementEditor } from "@/composables/measurementEditor";
+import { useUnsavedChanges } from "@/composables/unsavedChanges";
 import { useActiveTab } from "@/stores/tabs";
 
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
@@ -74,6 +75,7 @@ const _editable = computed(() => _topography.value != null
 
 // The fields of the Data source, Instrument and Filters tabs, edited together
 const editor = useMeasurementEditor(_topography);
+useUnsavedChanges(() => editor.editing.value);
 
 // Reading the file again replaces the measurement with the server's response,
 // which would lose an open edit or race a save
@@ -191,14 +193,13 @@ const base64Subjects = computed(() => {
              class="row">
             <div class="col-12">
                 <BTabs v-model="activeTab"
-                       class="nav-pills-custom"
+                       class="side-tabs"
                        content-class="w-100"
                        fill
                        pills
                        vertical>
                     <BTab id="measurement-data-source" title="Data source">
-                        <MeasurementEditBar title="Data source"
-                                            :editing="editor.editing.value"
+                        <MeasurementEditBar :editing="editor.editing.value"
                                             :saving="editor.saving.value"
                                             :editable="_editable"
                                             :busy="_busy"
@@ -247,7 +248,7 @@ const base64Subjects = computed(() => {
                                 <p class="mb-2">
                                     <i class="fa-solid fa-triangle-exclamation me-2"></i>This measurement does not have a zoomable image.
                                 </p>
-                                <BButton variant="secondary"
+                                <BButton variant="outline-secondary" size="sm"
                                          @click="forceInspect">
                                     Retry creation of zoomable image
                                 </BButton>
@@ -264,8 +265,7 @@ const base64Subjects = computed(() => {
                         </template>
                     </BTab>
                     <BTab id="measurement-instrument" title="Instrument">
-                        <MeasurementEditBar title="Instrument"
-                                            :editing="editor.editing.value"
+                        <MeasurementEditBar :editing="editor.editing.value"
                                             :saving="editor.saving.value"
                                             :editable="_editable"
                                             :busy="_busy"
@@ -276,8 +276,7 @@ const base64Subjects = computed(() => {
                                                :editing="editor.editing.value"/>
                     </BTab>
                     <BTab id="measurement-filters" title="Filters">
-                        <MeasurementEditBar title="Filters"
-                                            :editing="editor.editing.value"
+                        <MeasurementEditBar :editing="editor.editing.value"
                                             :saving="editor.saving.value"
                                             :editable="_editable"
                                             :busy="_busy"
@@ -303,30 +302,26 @@ const base64Subjects = computed(() => {
                                      v-model:attachmentCount="attachmentCount">
                         </Attachments>
                     </BTab>
+                    <!-- What can be done with the measurement as a whole -->
                     <template #tabs-end>
-                        <hr />
-                        <a :href="`/ui/analysis-list/?subjects=${base64Subjects}`"
-                           class="btn btn-success mb-2 mt-2">
-                            Analyze
-                        </a>
-
-                        <a :href="_topography.datafile?.file"
-                           class="btn btn-light mb-2">
-                            Download
-                        </a>
-
-                        <a href="#"
-                           class="btn btn-danger mb-2"
-                           @click="_showDeleteModal = true">
-                            Delete
-                        </a>
-                        <hr />
-                        <div class="card mt-2">
-                            <div class="card-body">
-                                <topography-badges
-                                    :topography="_topography"></topography-badges>
+                        <li class="side-tabs-aside" role="presentation">
+                            <BButton variant="primary"
+                                     :href="`/ui/analysis-list/?subjects=${base64Subjects}`">
+                                Analyze
+                            </BButton>
+                            <BButton variant="outline-secondary"
+                                     :href="_topography.datafile?.file">
+                                Download
+                            </BButton>
+                            <BButton v-if="_editable"
+                                     variant="outline-danger"
+                                     @click="_showDeleteModal = true">
+                                Delete
+                            </BButton>
+                            <div class="mt-2">
+                                <topography-badges :topography="_topography"></topography-badges>
                             </div>
-                        </div>
+                        </li>
                     </template>
                 </BTabs>
             </div>
@@ -335,6 +330,8 @@ const base64Subjects = computed(() => {
     <BModal v-if="_topography !== null"
             v-model="_showDeleteModal"
             @ok="deleteTopography"
+            ok-title="Delete"
+            ok-variant="danger"
             title="Delete measurement">
         You are about to delete the measurement with name <b>{{ _topography.name }}</b>.
         Are you sure you want to proceed?

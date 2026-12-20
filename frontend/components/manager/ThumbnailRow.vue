@@ -37,9 +37,11 @@ const visibleDataSources = computed(() => {
                    :data-source="dataSource">
         </Thumbnail>
         <BButton v-if="dataSources.length > _nbVisible"
-                 variant="light" size="sm" class="me-1"
+                 variant="outline-secondary" size="sm" class="me-1 align-self-center"
+                 :title="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"
+                 :aria-label="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"
                  @click="_nbVisible += nbThumbnailsIncrement">
-            <i class="fa fa-ellipsis align-self-center"></i>
+            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
         </BButton>
     </div>
 </template>
