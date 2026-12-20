@@ -204,7 +204,10 @@ function onCellChange(index: number, column: MeasurementColumn, event: Event) {
     const key = cellKey(topography, column);
     currentRow.value = topography;
     const value = inputValue(column, event);
-    if (value === column.get(topography)) {
+    // Nothing to save if the server has the value already, unless a save of
+    // the measurement is queued, which may change it (e.g. one sent by an
+    // earlier table, before the user switched to the grid and back)
+    if (value === column.get(topography) && !isQueued(topography.id)) {
         delete _drafts[key];
         return;
     }
@@ -243,8 +246,10 @@ async function applyBatch(column: MeasurementColumn, value: any) {
     const selected = _selectedIndices.value;
     const {targets, skipped} = batchTargets(column, selected.map(i => props.topographies[i]), value);
     const targetIds = new Set(targets.map(t => t.id));
+    // A measurement that already has the value is left alone, unless a save
+    // of it is queued, which may change it after this batch
     const indices = selected.filter(i => targetIds.has(props.topographies[i].id)
-        && column.get(props.topographies[i]) !== value);
+        && (column.get(props.topographies[i]) !== value || isQueued(props.topographies[i].id)));
     _batchBusy[column.key] = true;
     const results = await Promise.all(indices.map(i => patchOne(i, column, value)));
     _batchBusy[column.key] = false;
