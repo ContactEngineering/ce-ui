@@ -5,7 +5,9 @@
    the measurement (its date, instrument name and parameters). Shown as a table
    of keys and values, nested as in the file, which can be searched. */
 
-import {computed, onMounted, ref} from "vue";
+import {computed, ref, watch} from "vue";
+
+import {slugifyFilename, triggerBrowserDownload} from "@/utils/download";
 
 import {
     countMetadataValues,
@@ -25,13 +27,42 @@ const _metadata = ref<FileMetadata | null>(null);
 const _error = ref<string | null>(null);
 const _search = ref("");
 
-onMounted(async () => {
+/* Fetched again whenever the task state of the measurement changes: opened
+   while the measurement is (re)processed, the tab would otherwise keep showing
+   the metadata from before. Only the latest request may set the result. */
+let _request = 0;
+
+async function load() {
+    const request = ++_request;
+    _metadata.value = null;
+    _error.value = null;
     try {
-        _metadata.value = await fetchFileMetadata(props.topography);
+        const metadata = await fetchFileMetadata(props.topography);
+        if (request === _request) {
+            _metadata.value = metadata;
+        }
     } catch (error) {
-        _error.value = String(error);
+        if (request === _request) {
+            _error.value = String(error);
+        }
     }
-});
+}
+
+watch(() => props.topography?.task_state, load, {immediate: true});
+
+/* Downloaded from memory rather than by linking to the file: the object store
+   is on another origin, where browsers ignore the `download` attribute and
+   would navigate to the JSON instead. */
+function downloadJson() {
+    if (_metadata.value?.state !== "available") {
+        return;
+    }
+    triggerBrowserDownload(
+        `${slugifyFilename(props.topography?.name ?? "")}-metadata.json`,
+        JSON.stringify(_metadata.value.metadata, null, 2),
+        "application/json"
+    );
+}
 
 const _rows = computed(() => _metadata.value?.state === "available" ? metadataRows(_metadata.value.metadata) : []);
 const _shownRows = computed(() => filterMetadataRows(_rows.value, _search.value));
@@ -74,11 +105,11 @@ function indent(depth: number) {
                 </template>
                 {{ _count }} {{ _count === 1 ? "entry" : "entries" }}, as the reader reports them
             </span>
-            <a class="btn btn-outline-secondary btn-sm ms-auto"
-               :href="_metadata.url"
-               download="metadata.json">
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm ms-auto"
+                    @click="downloadJson">
                 <i class="fa-solid fa-download me-1" aria-hidden="true"></i>JSON
-            </a>
+            </button>
         </div>
         <table class="table table-sm table-hover small mb-0">
             <thead>
