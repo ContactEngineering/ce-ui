@@ -80,3 +80,24 @@ describe("badge text colour", () => {
         expect(offenders).toEqual([]);
     });
 });
+
+describe("warning icon colour", () => {
+    /* Bootstrap's `--bs-warning-text-emphasis`: the warning colour shaded 60%
+       towards black. */
+    function shade(hex: string, weight: number): string {
+        return "#" + [1, 3, 5]
+            .map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - weight)))
+            .map(c => c.toString(16).padStart(2, "0"))
+            .join("");
+    }
+
+    /* A meaningful icon needs 3:1 against its background (WCAG 1.4.11); the
+       amber itself has about 2:1 on white, so the (!) uses the emphasis
+       colour. */
+    it("stands out on white", () => {
+        expect(contrast(variable("warning"), "#ffffff")).toBeLessThan(3);
+        expect(contrast(shade(variable("warning"), 0.6), "#ffffff")).toBeGreaterThanOrEqual(3);
+        const tooltip = readFileSync(resolve(ROOT, "frontend/components/ui/HelpTooltip.vue"), "utf8");
+        expect(tooltip).toMatch(/\.help-tooltip-important\s*\{[^}]*var\(--bs-warning-text-emphasis\)/);
+    });
+});

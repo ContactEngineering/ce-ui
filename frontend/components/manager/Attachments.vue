@@ -21,6 +21,7 @@ import {
 } from "bootstrap-vue-next";
 
 import {useToast} from "@/composables/toast";
+import {useUnsavedChanges} from "@/composables/unsavedChanges";
 import {
     type Attachment,
     type AttachmentSortKey,
@@ -102,6 +103,10 @@ const visible = computed(() =>
 const allVisibleSelected = computed(() =>
     visible.value.length > 0 && visible.value.every(a => selected.value.has(a.id)));
 const renamingAttachment = computed(() => renaming.value == null ? null : byId(renaming.value));
+
+// A rename is only saved with Save (or Enter); leaving the page asks first
+useUnsavedChanges(() => renamingAttachment.value != null
+    && newName.value.trim() !== renamingAttachment.value.filename);
 const renameProblem = computed(() => renamingAttachment.value == null
     ? null
     : filenameProblem(newName.value, takenNames.value, renamingAttachment.value.filename));

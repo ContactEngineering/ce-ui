@@ -70,7 +70,8 @@ defineProps({
 }
 
 .help-tooltip-important {
-    color: var(--bs-warning);
+    /* The amber itself is too light on white (about 2:1) for a meaningful icon */
+    color: var(--bs-warning-text-emphasis);
 }
 
 /* On a coloured badge the icon takes the badge's text colour */

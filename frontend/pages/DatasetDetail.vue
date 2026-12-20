@@ -338,27 +338,36 @@ function discardEdit() {
 }
 
 function setCell(index, column, value) {
+    if (_savingEdit.value) {
+        return;  // The draft is being written; changes wait until it is
+    }
     setDraftValue(_draft.value, _topographies.value[index], column, value);
 }
 
 /* Write the draft: one request per changed measurement, then the order. What
    fails stays in the draft, and the edit stays open, so it can be tried again
-   or discarded. */
+   or discarded. Rows can be deleted while the requests are under way, so a
+   response is applied to its measurement by id, not by position. */
 async function saveEdit() {
     _savingEdit.value = true;
     const failures = [];
     await Promise.all(Object.entries(_draft.value).map(async ([id, changes]) => {
-        const index = _topographies.value.findIndex(t => String(t?.id) === id);
-        if (index < 0) {
+        const topography = _topographies.value.find(t => String(t?.id) === id);
+        if (topography == null) {
             delete _draft.value[id];  // deleted meanwhile
             return;
         }
+        const name = topography.name;
         try {
-            const response = await axios.patch(_topographies.value[index].url, draftPatch(changes, columnByKey));
-            _topographies.value[index] = response.data;
-            delete _draft.value[id];
+            const response = await axios.patch(topography.url, draftPatch(changes, columnByKey));
+            replaceTopography(response.data);
+            // Only the changes that were sent; the draft replaces a
+            // measurement's entry whenever it changes
+            if (_draft.value[id] === changes) {
+                delete _draft.value[id];
+            }
         } catch (error) {
-            failures.push(`${_topographies.value[index].name}: ${describeRequestError(error)}`);
+            failures.push(`${name}: ${describeRequestError(error)}`);
         }
     }));
     if (orderChanged(_orderBeforeEdit, _topographies.value)) {

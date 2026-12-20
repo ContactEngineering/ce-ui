@@ -142,9 +142,39 @@ function inputValue(column: MeasurementColumn, event: Event, topography: any): a
     }
 }
 
-function onCellChange(index: number, column: MeasurementColumn, event: Event) {
-    emit("set", index, column, inputValue(column, event, props.topographies[index]));
+/* What is being typed into a text or number cell, as typed. Each keystroke
+   goes into the draft, so that it counts as a change, but the field shows the
+   text itself until it is left: the table is drawn again whenever a
+   measurement changes, e.g. by a poll, and the draft's value (a number for a
+   number field) would replace an unfinished entry such as "1.". */
+const _typed = reactive<Record<string, string>>({});
+
+function typedKey(topography: any, column: MeasurementColumn): string {
+    return `${topography.id}:${column.key}`;
 }
+
+function typedValue(topography: any, column: MeasurementColumn): any {
+    return _typed[typedKey(topography, column)] ?? draftValue(props.draft, topography, column);
+}
+
+function onCellInput(index: number, column: MeasurementColumn, event: Event) {
+    const topography = props.topographies[index];
+    _typed[typedKey(topography, column)] = (event.target as HTMLInputElement).value;
+    emit("set", index, column, inputValue(column, event, topography));
+}
+
+function onCellChange(index: number, column: MeasurementColumn, event: Event) {
+    const topography = props.topographies[index];
+    emit("set", index, column, inputValue(column, event, topography));
+    delete _typed[typedKey(topography, column)];
+}
+
+// A new edit starts from the measurements, not from what was typed before
+watch(() => props.editing, () => {
+    for (const key of Object.keys(_typed)) {
+        delete _typed[key];
+    }
+});
 
 //
 // Setting a column for all selected measurements
@@ -158,11 +188,17 @@ function batchValue(column: MeasurementColumn) {
 }
 
 function applyBatch(column: MeasurementColumn, value: any) {
-    const selected = _selectedIndices.value
-        .filter(i => cellEditable(column, props.topographies[i]));
-    const {targets, skipped} = batchTargets(column, selected.map(i => props.topographies[i]), value);
+    if (props.saving) {
+        return;  // Enter in the input while the edit is being saved
+    }
+    const selected = _selectedIndices.value;
+    // Measurements being processed cannot be edited; they are skipped like
+    // those that cannot take the value, and counted with them
+    const eligible = selected.filter(i => cellEditable(column, props.topographies[i]));
+    const {targets} = batchTargets(column, eligible.map(i => props.topographies[i]), value);
     const targetIds = new Set(targets.map(t => t.id));
-    const indices = selected.filter(i => targetIds.has(props.topographies[i].id));
+    const indices = eligible.filter(i => targetIds.has(props.topographies[i].id));
+    const skipped = selected.length - indices.length;
     for (const index of indices) {
         emit("set", index, column, value);
     }
@@ -170,7 +206,7 @@ function applyBatch(column: MeasurementColumn, value: any) {
     if (skipped > 0) {
         toast.create({
             title: `${column.label} not set for ${skipped} measurement${skipped === 1 ? "" : "s"}`,
-            body: "They cannot have this value and keep theirs.",
+            body: "Their value comes from their file, they are being processed, or they cannot have this value.",
             variant: "warning"
         })?.show();
     }
@@ -320,6 +356,7 @@ function onDragEnd() {
                             <span v-if="column.type === 'checkbox'" class="input-group-text">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        :checked="batchValue(column)"
+                                       :disabled="saving"
                                        :aria-label="`${column.label} for the selected measurements`"
                                        @change="event => onBatchInput(column, event)">
                             </span>
@@ -327,6 +364,7 @@ function onDragEnd() {
                                    :type="column.type"
                                    step="any"
                                    :value="batchValue(column)"
+                                   :disabled="saving"
                                    :placeholder="`${_selectedIndices.length} selected`"
                                    :aria-label="`${column.label} for the selected measurements`"
                                    @input="event => onBatchInput(column, event)"
@@ -441,8 +479,9 @@ function onDragEnd() {
                                    :type="column.type"
                                    step="any"
                                    :disabled="saving"
-                                   :value="draftValue(draft, topographies[index], column)"
+                                   :value="typedValue(topographies[index], column)"
                                    :aria-label="`${column.label} of ${topographies[index].name}`"
+                                   @input="event => onCellInput(index, column, event)"
                                    @change="event => onCellChange(index, column, event)">
                         </template>
                         <span v-else class="text-body-secondary text-nowrap"
