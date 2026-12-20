@@ -5,10 +5,13 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import { BButton, BButtonGroup } from 'bootstrap-vue-next'
 
-// Props: modelValue for v-model, disabled for read-only
+// Props: modelValue for v-model, disabled for read-only, framed for a border
+// around the buttons and the text (without it, the editor lines up with the
+// other fields of a form)
 const props = defineProps({
   modelValue: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+  framed: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -49,7 +52,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="editor" class="container">
+  <div v-if="editor" :class="{ container: framed }">
     <!-- Toolbar -->
     <b-button-group class="toolbar mb-2" role="group">
       <b-button

@@ -132,7 +132,8 @@ export default {
                             description="Arbitrary descriptive text, ideally including information on specimen preparation, measurement conditions, etc.">
                     <TipTapEditor id="input-description"
                                   v-model="_description"
-                                  :disabled="!_editing" />
+                                  :disabled="!_editing"
+                                  :framed="false" />
                 </BFormGroup>
                 <BFormGroup id="input-group-category"
                             label="Category"
