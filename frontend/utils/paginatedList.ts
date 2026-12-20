@@ -62,8 +62,11 @@ export function usePaginatedList(apiUrl: string, options: {
     }
 
     /* Issue the requests, given as `[offset, limit]`, and put their rows, in
-       order, in place of the list or at its end. */
-    function fetch(requests: [number, number][], append: boolean) {
+       order, in place of the list or at its end. If the first rows of a new
+       query (`restart`) cannot be fetched, the list is emptied: the rows shown
+       belong to the previous query, and more of the new one must not be
+       appended to them. */
+    function fetch(requests: [number, number][], append: boolean, restart: boolean = false) {
         const requestId = ++requestSequence;
         if (abortController != null) {
             abortController.abort();
@@ -90,6 +93,10 @@ export function usePaginatedList(apiUrl: string, options: {
                     return;
                 }
                 errorMessage.value = error.response?.data?.detail ?? String(error);
+                if (restart) {
+                    items.value = [];
+                    count.value = 0;
+                }
                 isLoading.value = false;
                 isLoadingMore.value = false;
             });
@@ -97,7 +104,7 @@ export function usePaginatedList(apiUrl: string, options: {
 
     /** Start the list over, with its first rows. */
     function load() {
-        fetch([[0, pageSize]], false);
+        fetch([[0, pageSize]], false, true);
     }
 
     /** Append the next rows. Does nothing while a request is under way. */

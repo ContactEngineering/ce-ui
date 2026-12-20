@@ -304,6 +304,43 @@ describe("usePaginatedList", () => {
         expect(list.errorMessage.value).toBeNull();
     });
 
+    it("empties the list when the first rows of a new query fail", async () => {
+        const first = deferred();
+        const second = deferred();
+        mockGet.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const list = usePaginatedList("/api/things", {pageSize: 2});
+        list.load();
+        first.resolve({data: {results: [{id: 1}, {id: 2}], count: 5}});
+        await settled(first.promise);
+
+        list.sortBy("name");
+        second.reject({response: {data: {detail: "boom"}}});
+        await settled(second.promise);
+
+        // Nothing of the previous query is left to append the new one to
+        expect(list.items.value).toEqual([]);
+        expect(list.count.value).toBe(0);
+        list.loadMore();
+        expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the rows shown when refreshing them fails", async () => {
+        const first = deferred();
+        const second = deferred();
+        mockGet.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const list = usePaginatedList("/api/things", {pageSize: 2});
+        list.load();
+        first.resolve({data: {results: [{id: 1}, {id: 2}], count: 5}});
+        await settled(first.promise);
+
+        list.refresh();
+        second.reject({response: {data: {detail: "boom"}}});
+        await settled(second.promise);
+
+        expect(list.items.value).toEqual([{id: 1}, {id: 2}]);
+        expect(list.count.value).toBe(5);
+    });
+
     it("clears a previous error once a request succeeds", async () => {
         const failing = deferred();
         const succeeding = deferred();

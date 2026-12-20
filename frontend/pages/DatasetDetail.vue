@@ -395,7 +395,8 @@ async function saveEdit() {
 const _changeCount = computed(() => changeCount(_draft.value)
     + (_editing.value && orderChanged(_orderBeforeEdit, _topographies.value) ? 1 : 0));
 
-useUnsavedChanges(() => _editing.value && _changeCount.value > 0);
+// Also asks while a measurement card (in the grid view) has its edit open
+useUnsavedChanges(() => (_editing.value && _changeCount.value > 0) || _editingIds.size > 0);
 
 /* Keep the keyboard focus on the moved measurement's buttons, or on the
    other one if it reached the end of the list. The buttons are disabled

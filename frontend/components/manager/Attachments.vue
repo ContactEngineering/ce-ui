@@ -103,15 +103,16 @@ const visible = computed(() =>
 const allVisibleSelected = computed(() =>
     visible.value.length > 0 && visible.value.every(a => selected.value.has(a.id)));
 const renamingAttachment = computed(() => renaming.value == null ? null : byId(renaming.value));
-
-// A rename is only saved with Save (or Enter); leaving the page asks first
-useUnsavedChanges(() => renamingAttachment.value != null
-    && newName.value.trim() !== renamingAttachment.value.filename);
 const renameProblem = computed(() => renamingAttachment.value == null
     ? null
     : filenameProblem(newName.value, takenNames.value, renamingAttachment.value.filename));
 const isUploading = computed(() => Object.keys(uploads.value).length > 0);
 const noteAttachment = computed(() => noteId.value == null ? null : byId(noteId.value));
+
+// A rename or a note is only saved with Save; leaving the page asks first
+useUnsavedChanges(() =>
+    (renamingAttachment.value != null && newName.value.trim() !== renamingAttachment.value.filename)
+    || (noteAttachment.value != null && noteText.value.trim() !== (noteAttachment.value.note ?? "").trim()));
 const deleteNames = computed(() =>
     deleteIds.value.map(id => byId(id)?.filename).filter(name => name != null));
 
@@ -389,6 +390,9 @@ async function download(attachment: Attachment) {
 //
 
 function startRename(attachment: Attachment) {
+    if (renaming.value != null) {
+        return;  // One rename at a time; the open one ends with Save or Discard
+    }
     renaming.value = attachment.id;
     newName.value = attachment.filename;
     nextTick(() => {
@@ -645,6 +649,7 @@ defineExpose({refreshAttachments});
                             <template v-if="isEditable">
                                 <BButton size="sm" variant="link" title="Rename"
                                          :aria-label="`Rename ${attachment.filename}`"
+                                         :disabled="renaming != null"
                                          @click="startRename(attachment)">
                                     <i class="fa-solid fa-pen"></i>
                                 </BButton>

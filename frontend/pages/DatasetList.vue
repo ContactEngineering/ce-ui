@@ -134,6 +134,12 @@ function getDatasets(append: boolean = false) {
         if (axios.isCancel(error)) {
             return;
         }
+        if (!append) {
+            // The datasets shown belong to the previous search; "Show more"
+            // must not append the new one's to them
+            _datasets.value = [];
+            _nbDatasets.value = 0;
+        }
         toast.create({
             title: "Error fetching datasets",
             body: error,
