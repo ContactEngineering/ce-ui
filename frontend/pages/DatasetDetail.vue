@@ -93,10 +93,11 @@ const _selected = ref([]);  // Selected topographies (for batch editing)
 const batchActiveTab = ref('home'); // shared active tab for batch mode
 const activeTab = useActiveTab("dataset-detail");  // survives a page reload
 const _savingOrder = ref(false);  // Storing a new order of the measurements
-// Measurements being created or deleted. The server only accepts an order
-// that lists exactly the measurements it has, so the order is fixed until
-// these requests have completed.
+// Measurements being created, and those being deleted (by URL). The server
+// only accepts an order that lists exactly the measurements it has, so the
+// order is fixed until these requests have completed.
 const _pendingRequests = ref(0);
+const _deletingUrls = reactive(new Set());
 const _orderAnnouncement = ref("");  // Read out by screen readers after a move
 const _dragIndex = ref(null);  // Measurement being dragged
 const _dropIndex = ref(null);  // Where it would be dropped
@@ -230,19 +231,35 @@ function uploadNewTopography(file) {
     });
 }
 
-/* A card started deleting a measurement; `request` settles once the server
-   has answered. Some cards remove their row before that, others after. */
-function trackDeletion(request) {
-    _pendingRequests.value++;
-    const done = () => {
-        _pendingRequests.value--;
-    };
-    request.then(done, done);
+/* Delete a measurement. The request is sent here rather than from its card,
+   which can go before the request completes: in the grid view a processed
+   measurement is a tile. The measurement stays on the page unless the
+   server deleted it (or it was gone already). */
+function deleteTopography(url) {
+    if (url == null || _deletingUrls.has(url)) {
+        return;
+    }
+    _deletingUrls.add(url);
+    axios.delete(url).then(() => {
+        removeTopography(url);
+    }).catch(error => {
+        if (error.response?.status === 404) {
+            removeTopography(url);
+        } else {
+            toast.create({
+                title: "Failed to delete measurement",
+                body: describeRequestError(error),
+                variant: 'danger'
+            })?.show();
+        }
+    }).finally(() => {
+        _deletingUrls.delete(url);
+    });
 }
 
 /* Remove a deleted measurement. It is looked up by its URL, since other
    deletions may have shifted it since the request was sent. */
-function deleteTopography(url) {
+function removeTopography(url) {
     const index = _topographies.value.findIndex(t => t?.url === url);
     if (index >= 0) {
         _topographies.value.splice(index, 1);
@@ -495,7 +512,7 @@ const isReorderable = computed(() => {
 // Moves wait until the previous order is stored and no measurement is being
 // created or deleted
 const isOrderLocked = computed(() => {
-    return _savingOrder.value || _pendingRequests.value > 0;
+    return _savingOrder.value || _pendingRequests.value > 0 || _deletingUrls.size > 0;
 });
 
 const measurementCount = computed(() => {
@@ -622,8 +639,7 @@ const measurementCount = computed(() => {
                                                 :topography-url="_topographies[index].url"
                                                 :syncTab="anySelected"
                                                 @update:editing="editing => setEditing(_topographies[index].id, editing)"
-                                                @deleting:topography="trackDeletion"
-                                                @delete:topography="deleteTopography">
+                                                @request:delete="deleteTopography">
                                 </TopographyCard>
                             </div>
                         </div>

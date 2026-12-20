@@ -190,7 +190,8 @@ const base64Subjects = computed(() => {
                         <TopographyCard :topography-url="_topography.url"
                                         v-model:topography="_topography"
                                         :enlarged="true"
-                                        :disabled="_disabled">
+                                        :disabled="_disabled"
+                                        @request:delete="deleteTopography">
                         </TopographyCard>
                     </BTab>
                     <!-- Lazy: the metadata is fetched when the tab is opened -->
