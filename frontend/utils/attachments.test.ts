@@ -10,6 +10,7 @@ import {
     sortAttachments,
     stemSelection,
     totalSize,
+    MAX_FILENAME_LENGTH,
     uniqueFilename,
 } from "./attachments";
 
@@ -116,6 +117,29 @@ describe("uniqueFilename", () => {
     it("numbers a taken name before its extension", () => {
         expect(uniqueFilename("a.txt", new Set(["a.txt", "a (2).txt"]))).toBe("a (3).txt");
         expect(uniqueFilename("README", new Set(["README"]))).toBe("README (2)");
+    });
+
+    it("shortens the name to make room for the counter", () => {
+        const long = "a".repeat(251) + ".txt";
+        const unique = uniqueFilename(long, new Set([long]));
+        expect(unique).toBe("a".repeat(247) + " (2).txt");
+        expect(unique.length).toBe(MAX_FILENAME_LENGTH);
+        expect(filenameProblem(unique, new Set([long]))).toBeNull();
+    });
+
+    it("shortens an extension too long to leave room", () => {
+        const long = "a." + "b".repeat(253);
+        const unique = uniqueFilename(long, new Set([long]));
+        expect(unique).toBe(long.slice(0, 251) + " (2)");
+        expect(unique.length).toBe(MAX_FILENAME_LENGTH);
+    });
+
+    it("does not split a character outside the basic plane", () => {
+        const long = "\u{1F600}".repeat(125) + "a.txt";  // 255 code units; 247 cuts a pair
+        const unique = uniqueFilename(long, new Set([long]));
+        expect(unique.endsWith(" (2).txt")).toBe(true);
+        expect(unique).toBe("\u{1F600}".repeat(123) + " (2).txt");
+        expect(/[\uD800-\uDBFF] \(/.test(unique)).toBe(false);
     });
 });
 
