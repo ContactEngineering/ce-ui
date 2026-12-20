@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {computed, inject, onMounted, ref, shallowRef} from "vue";
+import {computed, inject, onMounted, reactive, ref, shallowRef} from "vue";
 
 import {
     BAlert,
@@ -87,6 +87,17 @@ const activeTab = useActiveTab("dataset-detail");  // survives a page reload
 // The measurements as a list of cards or a grid of thumbnails; the choice
 // holds for every dataset and survives a reload
 const _viewMode = useViewMode("dataset-measurements");
+// Measurements (by id) whose card has unsaved edits or is saving them; they
+// stay cards in the grid view, since unmounting the card would lose the edit
+const _editingIds = reactive(new Set());
+
+function setEditing(id, editing) {
+    if (editing) {
+        _editingIds.add(id);
+    } else {
+        _editingIds.delete(id);
+    }
+}
 
 // Batch edit data
 const _batchEditTopography = ref(emptyTopography());
@@ -338,14 +349,19 @@ const allSelected = computed({
 /* The measurements shown as cards, by index: all of them in the list view. In
    the grid view, those that are uploading, being processed or have failed keep
    their card (which uploads them, follows their processing or offers what to
-   do about the failure) above the grid of the processed ones. */
+   do about the failure) above the grid of the processed ones, and so does one
+   whose metadata is being edited, until it is saved or discarded. */
+function isTile(topography) {
+    return showsAsTile(topography) && !_editingIds.has(topography.id);
+}
+
 const _cardIndices = computed(() => _topographies.value
     .map((topography, index) => index)
-    .filter(index => _viewMode.value === 'list' || !showsAsTile(_topographies.value[index])));
+    .filter(index => _viewMode.value === 'list' || !isTile(_topographies.value[index])));
 
 const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topographies.value
     .map((topography, index) => index)
-    .filter(index => showsAsTile(_topographies.value[index])));
+    .filter(index => isTile(_topographies.value[index])));
 
 const measurementCount = computed(() => {
     return _topographies.value.filter(t => t != null).length;
@@ -424,6 +440,7 @@ const measurementCount = computed(() => {
                                             :selectable="isEditable"
                                             :topography-url="_topographies[index].url"
                                             :syncTab="anySelected"
+                                            @update:editing="editing => setEditing(_topographies[index].id, editing)"
                                             @delete:topography="() => deleteTopography(index)">
                             </TopographyCard>
                         </div>
