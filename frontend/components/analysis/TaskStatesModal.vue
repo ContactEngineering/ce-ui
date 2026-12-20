@@ -282,6 +282,12 @@ async function renew(analysis: any): Promise<any> {
         // A PUT request triggers renewal of the analysis
         const response = await axios.put(analysis.url);
         if (_renewAttempts.get(id) === attempt) {
+            // A poll may have brought the old failure back while the request
+            // was out, and with it a lookup of its message: drop both, so
+            // that a failure of the renewed task gets its own message
+            _errors.delete(id);
+            _requested.delete(`error:${id}`);
+            nextErrorLookup(id);
             replaceAnalysis(id, () => response.data);
         }
         return null;
