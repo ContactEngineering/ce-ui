@@ -3,13 +3,16 @@ import {defineStore} from "pinia";
 
 /**
  * How a page lays out a list it can show in more than one way, e.g. the
- * measurements of a dataset as a list of cards or as a grid of thumbnails.
+ * measurements of a dataset as a list, as a grid of thumbnails or as a
+ * compact grid of small thumbnails.
  *
  * Persisted to local storage like the open tabs (see `stores/tabs.ts`), so the
  * choice survives a reload and holds for every dataset, and keyed by the kind
  * of page, not the object shown on it.
  */
-export type ViewMode = "list" | "grid";
+export type ViewMode = "list" | "grid" | "compact";
+
+const VIEW_MODES: ViewMode[] = ["list", "grid", "compact"];
 
 export const useViewStore = defineStore("views", {
     state: () => ({
@@ -34,7 +37,7 @@ export function useViewMode(pageKey: string, defaultMode: ViewMode = "list"): Wr
     return computed({
         get(): ViewMode {
             const mode = views.viewModes[pageKey];
-            return mode === "list" || mode === "grid" ? mode : defaultMode;
+            return VIEW_MODES.includes(mode) ? mode : defaultMode;
         },
         set(mode: ViewMode) {
             if (mode === defaultMode) {

@@ -3,7 +3,10 @@
 /* A processed measurement in the grid view of a dataset: its thumbnail, name,
    size and number of points, and what is amiss with it. The tile links to the
    page of the measurement, where it is edited; on a dataset the user may edit,
-   it can be selected for batch editing like the card of the list view. */
+   it can be selected for batch editing like the card of the list view.
+
+   A compact tile, for the compact grid, shows only the thumbnail and the name;
+   what is amiss shows as an icon on the thumbnail, explained on hover. */
 
 import {computed, ref} from "vue";
 
@@ -12,7 +15,8 @@ import {describeMeasurementResolution, describeMeasurementSize} from "@/utils/to
 
 const props = defineProps<{
     topography: any,
-    selectable?: boolean
+    selectable?: boolean,
+    compact?: boolean
 }>();
 
 const selected = defineModel<boolean>("selected", {default: false});
@@ -30,6 +34,12 @@ const _size = computed(() => describeMeasurementSize(props.topography));
 const _resolution = computed(() => describeMeasurementResolution(props.topography));
 
 const _metadataIncomplete = computed(() => props.topography.is_metadata_complete === false);
+
+// What is amiss, in one sentence, for the icon of a compact tile
+const _problems = computed(() => [
+    _metadataIncomplete.value ? "Metadata incomplete" : null,
+    _undefinedData.value
+].filter(problem => problem != null).join("; "));
 
 const _undefinedData = computed(() => {
     if (!props.topography.has_undefined_data) {
@@ -60,7 +70,18 @@ const _undefinedData = computed(() => {
                class="form-check-input tile-check position-absolute top-0 start-0 m-2"
                type="checkbox"
                :aria-label="`Select ${topography.name}`">
-        <div class="card-body p-2 small">
+        <span v-if="compact && _problems !== ''"
+              class="tile-problem position-absolute top-0 end-0 m-1 badge rounded-pill text-bg-danger"
+              :title="_problems">
+            <i class="fa-solid fa-exclamation" aria-hidden="true"></i>
+            <span class="visually-hidden">{{ _problems }}</span>
+        </span>
+        <div v-if="compact" class="card-body px-1 py-1 small">
+            <a :href="_url" class="d-block text-truncate tile-name-compact" :title="topography.name">
+                {{ topography.name }}
+            </a>
+        </div>
+        <div v-else class="card-body p-2 small">
             <a :href="_url" class="d-block fw-semibold text-truncate" :title="topography.name">
                 {{ topography.name }}
             </a>
@@ -87,6 +108,10 @@ const _undefinedData = computed(() => {
 <style scoped>
 .measurement-tile {
     position: relative;
+}
+
+.tile-name-compact {
+    font-size: 0.75rem;
 }
 
 .tile-thumbnail {
