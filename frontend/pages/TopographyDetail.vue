@@ -75,6 +75,10 @@ const _editable = computed(() => _topography.value != null
 // The fields of the Data source, Instrument and Filters tabs, edited together
 const editor = useMeasurementEditor(_topography);
 
+// Reading the file again replaces the measurement with the server's response,
+// which would lose an open edit or race a save
+const _changing = computed(() => editor.editing.value || editor.saving.value);
+
 /* While the measurement is being processed, it is fetched again every few
    seconds, so the page follows the processing to its end. Its fields cannot be
    edited meanwhile: processing may change them. */
@@ -134,6 +138,9 @@ function deleteTopography() {
 }
 
 async function forceInspect() {
+    if (_changing.value) {
+        return;
+    }
     try {
         const response = await axios.post(_topography.value.api.force_inspect);
         await updateCard(response.data);
@@ -180,6 +187,7 @@ const base64Subjects = computed(() => {
                                             @discard="editor.discard"/>
                         <MeasurementDataSource :topography="_topography"
                                                :editing="editor.editing.value"
+                                               :saving="editor.saving.value"
                                                :editable="_editable && !_busy"
                                                @reprocess="forceInspect"/>
                     </BTab>
@@ -263,6 +271,7 @@ const base64Subjects = computed(() => {
                     <BTab id="measurement-file-metadata" title="File metadata" lazy>
                         <FileMetadata :topography="_topography"
                                       :reprocessable="_editable && !_busy"
+                                      :changing="_changing"
                                       @reprocess="forceInspect"/>
                     </BTab>
                     <BTab id="measurement-attachments">

@@ -18,6 +18,8 @@ import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 const props = defineProps<{
     topography: any,
     editing: boolean,
+    // The edit is being saved
+    saving?: boolean,
     // The user may re-process the measurement
     editable: boolean
 }>();
@@ -88,7 +90,7 @@ function missing(field: string) {
                 <BButton v-if="editable"
                          size="sm"
                          variant="outline-secondary"
-                         :disabled="editing"
+                         :disabled="editing || saving"
                          title="Read the file again: its metadata, channels and previews"
                          @click="emit('reprocess')">
                     <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read again
