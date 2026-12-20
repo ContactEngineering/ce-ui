@@ -97,9 +97,21 @@ export function totalSize(attachments: Attachment[]): number {
     return attachments.reduce((sum, a) => sum + (a.size ?? 0), 0);
 }
 
+/** The longest name an attachment may have. */
+export const MAX_FILENAME_LENGTH = 255;
+
+// The first `length` characters of `text`, without splitting a surrogate pair
+function truncate(text: string, length: number): string {
+    const cut = text.slice(0, length);
+    return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 /**
  * `filename`, or the first of "name (2).ext", "name (3).ext", ... that is not
- * in `taken`; how a second upload of a file with the same name is stored.
+ * in `taken`; how a second upload of a file with the same name is stored. The
+ * name is shortened to make room for the counter, so that a name of the
+ * longest length allowed stays within it; an extension too long to leave any
+ * room is shortened with the rest.
  */
 export function uniqueFilename(filename: string, taken: Set<string>): string {
     if (!taken.has(filename)) {
@@ -109,7 +121,11 @@ export function uniqueFilename(filename: string, taken: Set<string>): string {
     const stem = dot > 0 ? filename.slice(0, dot) : filename;
     const suffix = dot > 0 ? filename.slice(dot) : "";
     for (let n = 2; ; n++) {
-        const candidate = `${stem} (${n})${suffix}`;
+        const counter = ` (${n})`;
+        const room = MAX_FILENAME_LENGTH - counter.length - suffix.length;
+        const candidate = room > 0
+            ? `${truncate(stem, room)}${counter}${suffix}`
+            : `${truncate(filename, MAX_FILENAME_LENGTH - counter.length)}${counter}`;
         if (!taken.has(candidate)) {
             return candidate;
         }
@@ -132,8 +148,8 @@ export function filenameProblem(filename: string, taken: Set<string>,
     if (name === "." || name === "..") {
         return "This name is reserved.";
     }
-    if (name.length > 255) {
-        return "The name is longer than 255 characters.";
+    if (name.length > MAX_FILENAME_LENGTH) {
+        return `The name is longer than ${MAX_FILENAME_LENGTH} characters.`;
     }
     if (name !== current && taken.has(name)) {
         return "Another attachment has this name.";

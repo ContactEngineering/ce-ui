@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {
+    channelChoices,
     DATA_HISTORY_CHOICES,
     DATA_HISTORY_NOT_SPECIFIED,
     dataHistoryDiffersFromDetected,
@@ -279,6 +280,20 @@ describe("describeRequestError", () => {
         expect(describeRequestError(new Error("Network Error"))).toBe("Error: Network Error");
         expect(describeRequestError({response: {data: "<html>"}, toString: () => "AxiosError"}))
             .toBe("AxiosError");
+    });
+});
+
+describe("channelChoices", () => {
+    it("offers each channel of the file by its index", () => {
+        expect(channelChoices({channel_names: [["Height", "nm"], ["Phase", null]]})).toEqual([
+            {value: 0, text: "Height", description: "Unit: nm"},
+            {value: 1, text: "Phase", description: "No unit given"}
+        ]);
+    });
+
+    it("offers nothing for a measurement whose file has not been read", () => {
+        expect(channelChoices({channel_names: null})).toEqual([]);
+        expect(channelChoices(null)).toEqual([]);
     });
 });
 

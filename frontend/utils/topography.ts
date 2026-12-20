@@ -299,6 +299,67 @@ function formatQuantity(value: number): string {
     return Math.abs(value) >= 1e-3 ? formatSignificant(value, 3) : formatExponential(value, 2);
 }
 
+/** An option of a `ChoiceList`: a value, its label and an optional explanation. */
+export interface Choice {
+    value: any;
+    text: string;
+    description?: string;
+}
+
+/** The lateral units a measurement can be given in. */
+export const LENGTH_UNITS: Choice[] = ['km', 'm', 'mm', 'µm', 'nm', 'Å', 'pm'].map(unit => ({value: unit, text: unit}));
+
+/** The kinds of instrument (`instrument_type`), and what each means for reliability. */
+export const INSTRUMENT_TYPE_CHOICES: Choice[] = [
+    {
+        value: 'undefined',
+        text: 'Unknown type',
+        description: 'All length scales of the data are considered reliable.'
+    },
+    {
+        value: 'microscope-based',
+        text: 'Microscope',
+        description: 'Features smaller than the lateral resolution of the instrument are unreliable.'
+    },
+    {
+        value: 'contact-based',
+        text: 'Contact-based (stylus or AFM)',
+        description: 'Features sharper than the tip of the probe are unreliable.'
+    }
+];
+
+/** How undefined data points are treated (`fill_undefined_data_mode`). */
+export const UNDEFINED_DATA_CHOICES: Choice[] = [
+    {
+        value: 'do-not-fill',
+        text: 'Leave undefined',
+        description: 'Data points without a measured value stay undefined.'
+    },
+    {
+        value: 'harmonic',
+        text: 'Interpolate',
+        description: 'Gaps are filled with a smooth (harmonic) interpolation of the data around them.'
+    }
+];
+
+/**
+ * The data channels of a measurement's file (`channel_names`, a list of
+ * `[name, unit]`), as choices for its `data_source`, which is the index of the
+ * channel. A channel without a unit holds data whose unit the file does not
+ * give.
+ */
+export function channelChoices(topography: any): Choice[] {
+    const channels = topography?.channel_names;
+    if (!Array.isArray(channels)) {
+        return [];
+    }
+    return channels.map(([name, unit]: [string, string | null], index: number) => ({
+        value: index,
+        text: name,
+        description: unit == null ? 'No unit given' : `Unit: ${unit}`
+    }));
+}
+
 /**
  * The physical size of a measurement for a tile of the grid view, e.g.
  * "10 × 5 µm" for a map or "100 µm" for a line scan.

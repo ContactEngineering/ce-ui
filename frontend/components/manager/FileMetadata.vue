@@ -17,11 +17,23 @@ import {
     metadataRows
 } from "@/utils/metadata";
 
+import {needsStateCheck} from "@/utils/topographyState";
+
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 
-const props = defineProps<{
-    topography: any
-}>();
+const props = withDefaults(defineProps<{
+    topography: any,
+    // The user may have the file read again, which extracts its metadata
+    reprocessable?: boolean,
+    // The fields of the measurement are being edited or saved, which reading
+    // the file again would interfere with
+    changing?: boolean
+}>(), {
+    reprocessable: false,
+    changing: false
+});
+
+const emit = defineEmits(["reprocess"]);
 
 const _metadata = ref<FileMetadata | null>(null);
 const _error = ref<string | null>(null);
@@ -49,6 +61,9 @@ async function load() {
 }
 
 watch(() => props.topography?.task_state, load, {immediate: true});
+
+// The file is being read; its metadata is shown once that has finished
+const _processing = computed(() => needsStateCheck(props.topography));
 
 /* Downloaded from memory rather than by linking to the file: the object store
    is on another origin, where browsers ignore the `download` attribute and
@@ -80,13 +95,27 @@ function indent(depth: number) {
     <div v-else-if="_error != null" class="alert alert-danger">
         <i class="fa-solid fa-circle-exclamation me-2"></i>Could not load the metadata of the file: {{ _error }}
     </div>
+    <div v-else-if="_processing" class="alert alert-secondary">
+        <i class="fa-solid fa-spinner fa-spin me-2"></i>The file is being read. Its metadata is shown here once that
+        has finished.
+    </div>
     <div v-else-if="_metadata?.state === 'none'" class="alert alert-secondary">
-        <i class="fa-solid fa-circle-info me-2"></i>The file of this measurement holds no metadata beyond what
-        <i>Details</i> shows, or its reader does not report any.
+        <i class="fa-solid fa-circle-info me-2"></i>The reader for this file format reports no metadata beyond what the
+        <i>Data source</i> and <i>Instrument</i> tabs show.
     </div>
     <div v-else-if="_metadata?.state === 'not-processed'" class="alert alert-secondary">
-        <i class="fa-solid fa-circle-info me-2"></i>The metadata of the file is extracted when the measurement is
-        processed, which has not happened for this measurement since it became available.
+        <p class="mb-0">
+            <i class="fa-solid fa-circle-info me-2"></i>This file was last read before contact.engineering began to extract the
+            metadata of files, so its metadata has not been extracted yet.
+            <template v-if="reprocessable">Reading the file again extracts it.</template>
+        </p>
+        <button v-if="reprocessable"
+                type="button"
+                class="btn btn-outline-secondary btn-sm mt-2"
+                :disabled="changing"
+                @click="emit('reprocess')">
+            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read the file again
+        </button>
     </div>
     <div v-else-if="_metadata?.state === 'failed'" class="alert alert-warning">
         <i class="fa-solid fa-triangle-exclamation me-2"></i>The metadata of the file could not be extracted:
