@@ -23,6 +23,17 @@ export function canReorder(topographies: any[]): boolean {
         && topographies.every(t => t != null && t.id != null && !hasFileToUpload(t));
 }
 
+/* The positions in `items` that put them back into the order of `ids`, the
+   measurement ids as they were listed before. Measurements that `ids` does
+   not list, i.e. those created since, follow in their current order, which
+   is where the server puts a new measurement. */
+export function restoreOrder(items: any[], ids: number[]): number[] {
+    const rank = new Map(ids.map((id, position) => [id, position]));
+    const rankOf = (index: number) => rank.get(items[index]?.id) ?? ids.length;
+    return items.map((_, index) => index)
+        .sort((a, b) => rankOf(a) - rankOf(b) || a - b);
+}
+
 /* The request body that stores the order of `topographies`. */
 export function measurementOrderRequest(topographies: any[]): { measurements: number[] } {
     return {measurements: topographies.map(t => t.id)};

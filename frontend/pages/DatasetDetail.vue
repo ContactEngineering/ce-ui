@@ -29,7 +29,8 @@ import {
     measurementOrderRequest,
     measurementOrderUrl,
     moveAnnouncement,
-    moveItem
+    moveItem,
+    restoreOrder
 } from "@/utils/measurementOrder";
 import {hasFileToUpload, showsAsTile} from "@/utils/topographyState";
 
@@ -90,6 +91,10 @@ const _showDeleteModal = ref(false);  // Triggers delete modal
 const _selected = ref([]);
 const activeTab = useActiveTab("dataset-detail");  // survives a page reload
 const _savingOrder = ref(false);  // Storing a new order of the measurements
+// Measurements being created or deleted. The server only accepts an order
+// that lists exactly the measurements it has, so the order is fixed until
+// these requests have completed.
+const _pendingRequests = ref(0);
 const _orderAnnouncement = ref("");  // Read out by screen readers after a move
 // Optional columns of the list view, the same for every dataset
 const _shownColumns = useShownColumns("dataset-measurements");
@@ -224,6 +229,7 @@ function filesDropped(files) {
 }
 
 function uploadNewTopography(file) {
+    _pendingRequests.value++;
     axios.post(props.newTopographyUrl, {
         // The v1 create endpoint validates `surface` against the v1 route, so
         // the URL is constructed here rather than taken from the v2 object
@@ -234,37 +240,58 @@ function uploadNewTopography(file) {
         upload.file = file;  // need to know which file to upload
         _topographies.value.push(upload);  // this will trigger showing a topography-upload-card
         _selected.value.push(false);  // initially unselected
+    }).finally(() => {
+        _pendingRequests.value--;
     });
 }
 
-function deleteTopography(index) {
-    _topographies.value.splice(index, 1);
-    _selected.value.splice(index, 1);
+/* A card started deleting a measurement; `request` settles once the server
+   has answered. Some cards remove their row before that, others after. */
+function trackDeletion(request) {
+    _pendingRequests.value++;
+    const done = () => {
+        _pendingRequests.value--;
+    };
+    request.then(done, done);
+}
+
+/* Remove a deleted measurement. It is looked up by its URL, since other
+   deletions may have shifted it since the request was sent. */
+function deleteTopography(url) {
+    const index = _topographies.value.findIndex(t => t?.url === url);
+    if (index >= 0) {
+        _topographies.value.splice(index, 1);
+        _selected.value.splice(index, 1);
+    }
 }
 
 /* Move the measurement at `from` to `to` and store the new order. The page
-   shows it right away and goes back to the old one if storing it fails. */
+   shows it right away and goes back to the old order if storing it fails. */
 async function moveTopography(from, to) {
     const count = _topographies.value.length;
-    if (_savingOrder.value || from === to || to < 0 || to >= count) {
+    if (isOrderLocked.value || !isReorderable.value || from === to || to < 0 || to >= count) {
         return;
     }
-    const previousTopographies = _topographies.value;
-    const previousSelected = _selected.value;
-    _topographies.value = moveItem(previousTopographies, from, to);
-    _selected.value = moveItem(previousSelected, from, to);
+    const previousIds = _topographies.value.map(t => t.id);
+    _topographies.value = moveItem(_topographies.value, from, to);
+    _selected.value = moveItem(_selected.value, from, to);
     _orderAnnouncement.value = moveAnnouncement(_topographies.value[to].name, to, count);
     _savingOrder.value = true;
     try {
         await axios.post(measurementOrderUrl(_surface.value.url),
             measurementOrderRequest(_topographies.value));
     } catch (error) {
-        _topographies.value = previousTopographies;
-        _selected.value = previousSelected;
+        // Only the order goes back: edits, deletions, new measurements and
+        // selections made while the request was pending stay
+        const topographies = _topographies.value;
+        const selected = _selected.value;
+        const positions = restoreOrder(topographies, previousIds);
+        _topographies.value = positions.map(i => topographies[i]);
+        _selected.value = positions.map(i => selected[i] ?? false);
         _orderAnnouncement.value = "The order could not be saved.";
         toast.create({
             title: "Failed to save the order of the measurements",
-            body: error,
+            body: describeRequestError(error),
             variant: 'danger'
         })?.show();
     } finally {
@@ -273,14 +300,19 @@ async function moveTopography(from, to) {
 }
 
 /* Keep the keyboard focus on the moved measurement's buttons, or on the
-   other one if it reached the end of the list. */
+   other one if it reached the end of the list. The buttons are disabled
+   while the order is stored, which drops their focus; it is only put back
+   if the user has not focused something else in the meantime. */
 async function moveTopographyByKeyboard(index, step) {
     const id = _topographies.value[index].id;
     await moveTopography(index, index + step);
     await nextTick();
     const preferred = document.getElementById(`move-${step < 0 ? 'up' : 'down'}-${id}`);
     const other = document.getElementById(`move-${step < 0 ? 'down' : 'up'}-${id}`);
-    (preferred?.disabled ? other : preferred)?.focus();
+    const active = document.activeElement;
+    if (active == null || active === document.body || active === preferred || active === other) {
+        (preferred?.disabled ? other : preferred)?.focus();
+    }
 }
 
 //
@@ -329,27 +361,31 @@ function onFileDrop(event) {
     filesDropped([...event.dataTransfer.files]);
 }
 
+/* Delete the measurement whose confirmation was accepted. The order is fixed
+   while the request is pending (see `_pendingRequests`), and the measurement
+   is removed by its URL, since the list may have changed meanwhile. */
 async function deleteTopographyConfirmed() {
     const index = _deleteIndex.value;
     _deleteIndex.value = null;
     const topography = _topographies.value[index];
+    _pendingRequests.value++;
+    let deleted = true;
     try {
         await axios.delete(topography.url);
     } catch (error) {
         if (error.response?.status !== 404) {
+            deleted = false;
             toast.create({
                 title: `Failed to delete ${topography.name}`,
                 body: describeRequestError(error),
                 variant: 'danger'
             })?.show();
-            return;
         }
     }
-    // The list may have changed meanwhile
-    const current = _topographies.value.findIndex(t => t?.id === topography.id);
-    if (current >= 0) {
-        deleteTopography(current);
+    if (deleted) {
+        deleteTopography(topography.url);
     }
+    _pendingRequests.value--;
 }
 
 function surfaceHrefForVersion(version) {
@@ -475,6 +511,12 @@ const _tileIndices = computed(() => _viewMode.value === 'list' ? [] : _topograph
     .map((topography, index) => index)
     .filter(index => isTile(_topographies.value[index])));
 
+// Moves wait until the previous order is stored and no measurement is being
+// created or deleted
+const isOrderLocked = computed(() => {
+    return _savingOrder.value || _pendingRequests.value > 0;
+});
+
 const measurementCount = computed(() => {
     return _topographies.value.filter(t => t != null).length;
 });
@@ -583,7 +625,8 @@ const measurementCount = computed(() => {
                                             :disabled="!isEditable"
                                             :topography-url="_topographies[index].url"
                                             @update:editing="editing => setEditing(_topographies[index].id, editing)"
-                                            @delete:topography="() => deleteTopography(index)">
+                                            @deleting:topography="trackDeletion"
+                                            @delete:topography="deleteTopography">
                             </TopographyCard>
                         </div>
                         <MeasurementTable v-if="_tableIndices.length > 0"
@@ -593,7 +636,7 @@ const measurementCount = computed(() => {
                                           :columns="_shownColumns"
                                           :editable="isEditable"
                                           :reorderable="isReorderable"
-                                          :saving-order="_savingOrder"
+                                          :saving-order="isOrderLocked"
                                           @update:topography="(index, topography) => _topographies[index] = topography"
                                           @update:selected="(index, value) => _selected[index] = value"
                                           @move="moveTopography"

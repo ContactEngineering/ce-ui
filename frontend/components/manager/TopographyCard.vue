@@ -7,7 +7,11 @@ import TopographyErrorCard from "@/components/manager/TopographyErrorCard.vue";
 import TopographyPendingCard from "@/components/manager/TopographyPendingCard.vue";
 import TopographyUpdateCard from "@/components/manager/TopographyUpdateCard.vue";
 import TopographyUploadCard from "@/components/manager/TopographyUploadCard.vue";
+import {useToast} from "@/composables/toast";
+import {describeRequestError} from "@/utils/topography";
 import {hasFileToUpload, needsStateCheck} from "@/utils/topographyState";
+
+const toast = useToast();
 
 const props = defineProps({
     disabled: {
@@ -49,6 +53,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'delete:topography',
+    'deleting:topography',
     'update:topography',
     'update:selected',
     'update:editing'
@@ -95,8 +100,30 @@ watch(() => props.topography, (newTopography) => {
     scheduleStateCheck(newTopography);
 }, { immediate: true });
 
-function topographyDeleted(url) {
-    emit('delete:topography', url);
+/* Delete the measurement. The card shown inside this one changes with the
+   measurement's state, and a poll can replace it while the request is
+   pending, so the request is sent and answered here, which stays mounted
+   until the page removes the measurement. `deleting:topography` passes the
+   request on, so the page knows when it has completed; `delete:topography`
+   follows once the measurement is gone (or was gone already). After any
+   other failure the measurement is still there. */
+function deleteTopography() {
+    const url = props.topographyUrl ?? props.topography?.url;
+    const request = axios.delete(url);
+    emit('deleting:topography', request);
+    request.then(() => {
+        emit('delete:topography', url);
+    }).catch(error => {
+        if (error.response?.status === 404) {
+            emit('delete:topography', url);
+        } else {
+            toast.create({
+                title: "Failed to delete measurement",
+                body: describeRequestError(error),
+                variant: 'danger'
+            })?.show();
+        }
+    });
 }
 
 const topographyModel = computed({
@@ -128,7 +155,7 @@ const activeTab = defineModel('activeTab', {
 <template>
     <TopographyUploadCard
         v-if="topography !== null && isUploading"
-        @delete:topography="topographyDeleted"
+        @request:delete="deleteTopography"
         v-model:topography="topographyModel">
     </TopographyUploadCard>
     <TopographyPendingCard
@@ -136,14 +163,14 @@ const activeTab = defineModel('activeTab', {
         :url="topographyUrl"
         :name="topography.name"
         :task-state="topography.task_state"
-        @delete:topography="topographyDeleted"
+        @request:delete="deleteTopography"
         v-model:topography="topographyModel">
     </TopographyPendingCard>
     <TopographyErrorCard
         v-if="topography !== null && !isUploading && topography.task_state === 'fa'"
         :topography-url="topographyUrl"
         :topography="topography"
-        @delete:topography="topographyDeleted"
+        @request:delete="deleteTopography"
         v-model:topography="topographyModel">
     </TopographyErrorCard>
     <TopographyUpdateCard
@@ -154,7 +181,7 @@ const activeTab = defineModel('activeTab', {
         :enlarged="enlarged"
         :selectable="selectable"
         :syncTab="syncTab"
-        @delete:topography="topographyDeleted"
+        @request:delete="deleteTopography"
         @update:editing="value => emit('update:editing', value)"
         v-model:active-tab="activeTab"
         v-model:topography="topographyModel"
