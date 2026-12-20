@@ -5,6 +5,7 @@ import axios from "axios";
 import { computed, inject, onMounted, ref } from "vue";
 import {
     BAlert,
+    BBadge,
     BButton,
     BModal,
     BTab,
@@ -39,6 +40,7 @@ const emit = defineEmits(["topography-deleted"]);
 const appProps = inject("appProps");
 
 const _disabled = ref(false);
+const attachmentCount = ref(0);
 const _showDeleteModal = ref(false);
 const _topography = ref(null);
 const activeTab = useActiveTab("measurement-detail");  // survives a page reload
@@ -192,9 +194,13 @@ const base64Subjects = computed(() => {
                                         :disabled="_disabled">
                         </TopographyCard>
                     </BTab>
-                    <BTab id="measurement-attachments" title="Attachments">
+                    <BTab id="measurement-attachments">
+                        <template #title>
+                            Attachments <BBadge v-if="attachmentCount > 0">{{ attachmentCount }}</BBadge>
+                        </template>
                         <Attachments :attachments-url="_topography.attachments"
-                                     :permission="_topography.permissions.current_user.permission">
+                                     :permission="_topography.permissions.current_user.permission"
+                                     v-model:attachmentCount="attachmentCount">
                         </Attachments>
                     </BTab>
                     <template #tabs-end>
