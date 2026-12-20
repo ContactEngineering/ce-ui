@@ -12,6 +12,7 @@ import {
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
+import {describeRequestError} from "@/utils/topography";
 import {uploadFile} from "@/utils/upload";
 
 const toast = useToast();
@@ -65,10 +66,24 @@ onMounted(() => {
 });
 
 function deleteTopography() {
-    const request = axios.delete(props.topography.url);
-    request.catch(() => {});
+    // The row goes once the server has deleted the measurement (or it was
+    // gone already); after any other failure it is still there
+    const url = props.topography.url;
+    const request = axios.delete(url);
     emit('deleting:topography', request);
-    emit('delete:topography', props.topography.url);
+    request.then(() => {
+        emit('delete:topography', url);
+    }).catch(error => {
+        if (error.response?.status === 404) {
+            emit('delete:topography', url);
+        } else {
+            toast.create({
+                title: "Failed to delete measurement",
+                body: describeRequestError(error),
+                variant: 'danger'
+            })?.show();
+        }
+    });
 }
 
 </script>

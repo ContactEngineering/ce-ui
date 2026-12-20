@@ -262,14 +262,19 @@ async function moveTopography(from, to) {
 }
 
 /* Keep the keyboard focus on the moved measurement's buttons, or on the
-   other one if it reached the end of the list. */
+   other one if it reached the end of the list. The buttons are disabled
+   while the order is stored, which drops their focus; it is only put back
+   if the user has not focused something else in the meantime. */
 async function moveTopographyByKeyboard(index, step) {
     const id = _topographies.value[index].id;
     await moveTopography(index, index + step);
     await nextTick();
     const preferred = document.getElementById(`move-${step < 0 ? 'up' : 'down'}-${id}`);
     const other = document.getElementById(`move-${step < 0 ? 'down' : 'up'}-${id}`);
-    (preferred?.disabled ? other : preferred)?.focus();
+    const active = document.activeElement;
+    if (active == null || active === document.body || active === preferred || active === other) {
+        (preferred?.disabled ? other : preferred)?.focus();
+    }
 }
 
 function onDragStart(index, event) {
