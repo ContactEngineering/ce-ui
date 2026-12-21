@@ -127,7 +127,9 @@ BOKEH_OUTPUT_BACKEND = "svg"
 # ------------------------------------------------------------------------------
 USE_S3_STORAGE = True
 STORAGES = {
-    "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage"},
+    # As in production, so that the browser caches files between page loads
+    # here too (see ce_ui.storage)
+    "default": {"BACKEND": "ce_ui.storage.CachedPresignedUrlStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 

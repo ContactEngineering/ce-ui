@@ -13,9 +13,11 @@ class CachedPresignedUrlStorage(S3Boto3Storage):
     on every visit. Handing out the same signed URL for half its lifetime lets
     repeat requests hit the browser cache instead of the object store.
 
-    Files in the data lake are immutable — replacing a file means creating a
-    new manifest under a new storage path — so a memoized URL can never point
-    at stale content. Note that a signed URL stays valid for its full lifetime
+    TopoBank never stores other bytes under a key it has used: replacing a
+    file stores the new one under a key of its own (ContactEngineering/
+    topobank#1502), so a memoized URL cannot point at stale content. The
+    exception is a direct upload, whose presigned POST can replace the object
+    at its key until the POST expires. Note that a signed URL stays valid for its full lifetime
     regardless of later permission changes; memoization does not change that,
     it only means the window is used rather than wasted.
     """
