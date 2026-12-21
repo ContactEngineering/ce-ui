@@ -227,8 +227,10 @@ function updatePublication() {
 }
 
 function updateVersions() {
-    axios.get(`/go/publication/?original_surface=${getOriginalSurfaceId()}`).then(response => {
-        _versions.value = response.data;
+    // A dataset rarely has more versions than one page holds, but ask for the
+    // largest page; the list may or may not be paginated
+    axios.get(`/go/publication/?original_surface=${getOriginalSurfaceId()}&limit=100`).then(response => {
+        _versions.value = response.data.results ?? response.data;
     }).catch(error => {
         toast.create({
             title: "Failed to fetch published versions",
