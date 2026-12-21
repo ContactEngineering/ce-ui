@@ -67,7 +67,7 @@ function toggleVersions() {
         return;
     }
     _versionsLoading.value = true;
-    axios.get(`/go/publication/?original_surface=${getIdFromUrl(originalSurface)}`)
+    axios.get(`/go/publication/?original_surface=${getIdFromUrl(originalSurface)}&limit=100`)
         .then(response => {
             _versions.value = response.data.results ?? response.data;
         })
