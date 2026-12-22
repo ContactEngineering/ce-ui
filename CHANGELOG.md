@@ -21,7 +21,7 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
-v1.39.0 (2026-12-22)
+v1.35.0 (2026-12-22)
 --------------------
 
 - ENH: Account emails (confirmation, password reset) are written and styled for
@@ -126,59 +126,27 @@ v1.39.0 (2026-12-22)
 - BUG: A dataset with more than one page of published versions lists all of them
 - BUG: The web interface no longer fails to load after the frontend build tool
   update
+- BUG: Tag badges in the dataset detail sidebar were empty
+- BUG: The "Created by you" and "shared with you" badges on dataset rows work
+  again
+- BUG: Thumbnails and plot data on a page left open no longer break after an
+  hour; storage links now last a day
+- BUG: Fixed unreliable task-finished updates and over-fetching when loading
+  more thumbnails
 - PERF: Plot and download the data series that come with a series card, without
   a request per series to the object store
-- MAINT: The user, permission and organization apps were folded into this
-  package; existing databases need no migration and custom models still work
-- MAINT: Thumbnails and deep zoom images are listed as processing steps of
-  contact.engineering, so they are still made once topobank stops by default
-- MAINT: Line scan plots and zoomable images read their files from the folder of
-  files derived from the measurement, where the API provides it
-- MAINT: The development settings memoize presigned URLs as production does, so
-  the browser caches stored files between page loads there too
-- MAINT: Replaced Bokeh, which was loaded from a CDN, by D3 modules that are
-  part of the bundle
-- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.5
-- DOC: New guide to how users sign in and how to obtain credentials for each
-  identity provider, including the Google consent screen setup
-- BUILD: Frontend dependencies updated to their latest releases, among them Vue
-  3.5, bootstrap-vue-next 1.4, Tiptap 3.35 and datatables.net-vue3 4
-- BUILD: Requires Python 3.11 or newer, as topobank does
-- BUILD: The frontend builds again: it uses Sass 1, since Bootstrap 5 does not
-  compile with Sass 2
-
-v1.38.0 (04Aug26)
------------------
-
 - PERF: Analysis cards poll all pending analyses in one request instead of one
   per analysis, so large datasets no longer flood the server with traffic
 - PERF: Opening a card's task list fetches the workflow description once
   instead of once per row
-
-v1.37.0 (04Aug26)
------------------
-
 - PERF: The dataset detail page needs a handful of database queries instead of
   about ten per measurement and paints at once; measurement cards load later
 - PERF: Publication details of a published dataset arrive with the dataset
   instead of needing a separate request before anything renders
-- MAINT: The permissions tab grants and revokes individual permissions instead
-  of rewriting the whole list
-- BUG: Tag badges in the dataset detail sidebar were empty
-
-v1.36.0 (04Aug26)
------------------
-
 - PERF: Each page of the dataset list loads in one request, with creators,
   publication details and thumbnails included, instead of two or three per row
 - PERF: Links to thumbnails, plot data and zoomable images stay the same
   between page loads, so browsers serve them from their cache
-- BUG: The "Created by you" and "shared with you" badges on dataset rows work
-  again
-
-v1.35.0 (04Aug26)
------------------
-
 - PERF: Analysis cards refresh at most every ten seconds while tasks run, plus
   once at the end, instead of rebuilding fully after every finished task
 - PERF: The dataset list draws thumbnails from data it already has, and
@@ -191,11 +159,27 @@ v1.35.0 (04Aug26)
   measurement cards poll every 3 seconds instead of every second
 - PERF: Database connections are reused across requests in production instead
   of reconnecting each time
-- BUG: Thumbnails and plot data on a page left open no longer break after an
-  hour; storage links now last a day
+- MAINT: The user, permission and organization apps were folded into this
+  package; existing databases need no migration and custom models still work
+- MAINT: Thumbnails and deep zoom images are listed as processing steps of
+  contact.engineering, so they are still made once topobank stops by default
+- MAINT: Line scan plots and zoomable images read their files from the folder of
+  files derived from the measurement, where the API provides it
+- MAINT: The development settings memoize presigned URLs as production does, so
+  the browser caches stored files between page loads there too
+- MAINT: Replaced Bokeh, which was loaded from a CDN, by D3 modules that are
+  part of the bundle
+- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.2
+- MAINT: The permissions tab grants and revokes individual permissions instead
+  of rewriting the whole list
 - MAINT: The request profiler no longer records the notification check
-- BUG: Fixed unreliable task-finished updates and over-fetching when loading
-  more thumbnails
+- DOC: New guide to how users sign in and how to obtain credentials for each
+  identity provider, including the Google consent screen setup
+- BUILD: Frontend dependencies updated to their latest releases, among them Vue
+  3.5, bootstrap-vue-next 1.4, Tiptap 3.35 and datatables.net-vue3 4
+- BUILD: Requires Python 3.11 or newer, as topobank does
+- BUILD: The frontend builds again: it uses Sass 1, since Bootstrap 5 does not
+  compile with Sass 2
 
 v1.34.0 (03Aug26)
 -----------------
