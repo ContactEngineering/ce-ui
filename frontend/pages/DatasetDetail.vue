@@ -19,7 +19,7 @@ import {useActiveTab} from "@/stores/tabs";
 import {useShownColumns} from "@/stores/columns";
 import {useViewMode} from "@/stores/views";
 
-import {getIdFromUrl, subjectsToBase64} from "@/utils/api";
+import {fetchAll, getIdFromUrl, subjectsToBase64} from "@/utils/api";
 import {describeRequestError} from "@/utils/topography";
 import {
     canReorder,
@@ -227,10 +227,9 @@ function updatePublication() {
 }
 
 function updateVersions() {
-    // A dataset rarely has more versions than one page holds, but ask for the
-    // largest page; the list may or may not be paginated
-    axios.get(`/go/publication/?original_surface=${getOriginalSurfaceId()}&limit=100`).then(response => {
-        _versions.value = response.data.results ?? response.data;
+    // The list is paginated; the largest page keeps the number of requests low
+    fetchAll(axios, `/go/publication/?original_surface=${getOriginalSurfaceId()}&limit=100`).then(versions => {
+        _versions.value = versions;
     }).catch(error => {
         toast.create({
             title: "Failed to fetch published versions",

@@ -3,7 +3,7 @@
 import { computed, ref } from "vue";
 
 import axios from "axios";
-import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
+import { fetchAll, getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { describeVersions } from "@/utils/versions";
 import { describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
 
@@ -67,9 +67,10 @@ function toggleVersions() {
         return;
     }
     _versionsLoading.value = true;
-    axios.get(`/go/publication/?original_surface=${getIdFromUrl(originalSurface)}&limit=100`)
-        .then(response => {
-            _versions.value = response.data.results ?? response.data;
+    // The list is paginated; the largest page keeps the number of requests low
+    fetchAll(axios, `/go/publication/?original_surface=${getIdFromUrl(originalSurface)}&limit=100`)
+        .then(versions => {
+            _versions.value = versions;
         })
         .catch(() => {
             // Leave the list empty; the row itself stays usable

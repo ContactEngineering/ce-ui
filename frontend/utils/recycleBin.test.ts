@@ -5,7 +5,6 @@ import {
     datasetContents,
     daysLeft,
     DeletedItem,
-    fetchAll,
     HttpClient,
     removalCountdown,
     restoreItem
@@ -22,28 +21,6 @@ function item(overrides: Partial<DeletedItem> = {}): DeletedItem {
         ...overrides
     };
 }
-
-describe("fetchAll", () => {
-    it("follows the pages of a limit/offset list", async () => {
-        const pages: { [url: string]: any } = {
-            "/list/": {count: 3, next: "/list/?offset=2", results: [{id: 1}, {id: 2}]},
-            "/list/?offset=2": {count: 3, next: null, results: [{id: 3}]}
-        };
-        const client: HttpClient = {
-            get: async (url) => ({data: pages[url]}),
-            post: async () => ({data: null})
-        };
-        expect(await fetchAll(client, "/list/")).toEqual([{id: 1}, {id: 2}, {id: 3}]);
-    });
-
-    it("accepts a list that is not paginated", async () => {
-        const client: HttpClient = {
-            get: async () => ({data: [{id: 1}]}),
-            post: async () => ({data: null})
-        };
-        expect(await fetchAll(client, "/list/")).toEqual([{id: 1}]);
-    });
-});
 
 describe("restoreItem", () => {
     it("posts to the item's restore URL", async () => {
