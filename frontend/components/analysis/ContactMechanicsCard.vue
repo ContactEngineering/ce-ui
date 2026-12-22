@@ -4,7 +4,7 @@ import axios from "axios";
 import throttle from "lodash/throttle";
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 
-import {BDropdownDivider, BDropdownItem, BTab, BTabs} from "bootstrap-vue-next";
+import {BDropdownDivider, BDropdownItem, BDropdownText, BTab, BTabs} from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
 import { useActiveTab } from "@/stores/tabs";
@@ -372,6 +372,11 @@ function downloadZip() {
                            @click="_parametersVisible = true">
                 Parameters...
             </BDropdownItem>
+            <!-- A disabled item cannot be focused, so its title alone would
+                 hide the reason from keyboard and touch users -->
+            <BDropdownText v-if="_isAnonymous" class="small text-body-secondary">
+                {{ SIGN_IN_TO_CHANGE_PARAMETERS }}
+            </BDropdownText>
             <template v-if="hasData">
                 <BDropdownDivider></BDropdownDivider>
                 <BDropdownItem @click="downloadCsv()">
