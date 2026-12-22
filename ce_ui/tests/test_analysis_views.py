@@ -15,6 +15,7 @@ from topobank.analysis.models import Workflow
 from topobank.manager.utils import subjects_to_base64
 from topobank.testing.factories import SurfaceFactory, Topography1DFactory
 
+from ce_ui import breadcrumb
 from ce_ui.views import (_safe_subjects_from_request,
                          extra_tabs_if_single_item_selected)
 
@@ -64,6 +65,29 @@ def test_a_single_measurement_opens_its_dataset_and_itself():
     ]
     # Neither is the current page; the analysis tab added afterwards is
     assert not any(tab["active"] for tab in context["extra_tabs"])
+
+
+@pytest.mark.django_db
+def test_tabs_have_the_same_icons_as_on_the_detail_pages():
+    surface = SurfaceFactory()
+    topography = Topography1DFactory(surface=surface)
+    detail, measurement, dataset = {}, {}, {}
+
+    breadcrumb.add_surface(detail, surface)
+    breadcrumb.add_topography(detail, topography)
+    extra_tabs_if_single_item_selected(measurement, [topography])
+    extra_tabs_if_single_item_selected(dataset, [surface])
+
+    def icons(context):
+        return [
+            (tab["icon"], tab["icon_style_prefix"]) for tab in context["extra_tabs"]
+        ]
+
+    # Spelled out, since all tabs share one definition: these are the icons that
+    # the frontend uses for datasets and measurements
+    assert icons(detail) == [("layer-group", "fa"), ("microscope", "fa")]
+    assert icons(measurement) == icons(detail)
+    assert icons(dataset) == icons(detail)[:1]
 
 
 @pytest.mark.django_db
