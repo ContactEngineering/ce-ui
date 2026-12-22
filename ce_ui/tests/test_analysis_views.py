@@ -83,6 +83,9 @@ def test_tabs_have_the_same_icons_as_on_the_detail_pages():
             (tab["icon"], tab["icon_style_prefix"]) for tab in context["extra_tabs"]
         ]
 
+    # Spelled out, since all tabs share one definition: these are the icons that
+    # the frontend uses for datasets and measurements
+    assert icons(detail) == [("layer-group", "fa"), ("microscope", "fa")]
     assert icons(measurement) == icons(detail)
     assert icons(dataset) == icons(detail)[:1]
 
