@@ -68,6 +68,7 @@ def make_storage(
     querystring_auth=True,
     endpoint_url="http://localhost:9000",
     bucket_name="topobank",
+    access_key="key-1",
 ):
     """A storage instance configured without touching S3 or the settings.
 
@@ -77,6 +78,7 @@ def make_storage(
     storage = CachedPresignedUrlStorage.__new__(CachedPresignedUrlStorage)
     storage.endpoint_url = endpoint_url
     storage.bucket_name = bucket_name
+    storage.access_key = access_key
     storage.custom_domain = None
     storage.location = location
     storage.querystring_expire = querystring_expire
@@ -205,17 +207,23 @@ def test_two_prefixes_do_not_share_a_url(signatures, cache):
 
 @pytest.mark.parametrize(
     "other",
-    [{"bucket_name": "other-bucket"}, {"endpoint_url": "http://other:9000"}],
-    ids=["bucket", "endpoint"],
+    [
+        {"bucket_name": "other-bucket"},
+        {"endpoint_url": "http://other:9000"},
+        {"access_key": "key-2"},
+        {"querystring_expire": 2},
+    ],
+    ids=["bucket", "endpoint", "access_key", "querystring_expire"],
 )
-def test_two_stores_do_not_share_a_url(signatures, cache, other):
+def test_changed_settings_do_not_reuse_a_url(signatures, cache, other):
     first = make_storage()
     second = make_storage(**other)
 
     from_first = first.url("thumbnails/1.png")
     from_second = second.url("thumbnails/1.png")
 
-    # Pointing the settings at another store while keeping the cache must not
-    # hand out a URL signed for the previous one.
+    # Pointing the settings at another store, rotating the key or changing the
+    # lifetime while keeping the cache must not hand out a URL signed under the
+    # previous settings.
     assert from_first != from_second
     assert len(signatures) == 2

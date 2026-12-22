@@ -50,17 +50,22 @@ class CachedPresignedUrlStorage(S3Boto3Storage):
     def _url_cache_key(self, name):
         """The cache key of the URL of `name` in this store.
 
-        The store (endpoint, bucket, custom domain) is part of the key, so that
-        pointing the settings at another store while keeping the cache cannot
-        hand out a URL of the previous one. Hashed, because names can be longer
-        than, or contain characters not allowed in, a cache key.
+        Everything that goes into the URL is part of the key: the store
+        (endpoint, bucket, custom domain), the access key ID that signs it (not
+        the secret) and the signature lifetime. Changing any of these in the
+        settings while keeping the cache then cannot hand out a URL signed under
+        the old ones, e.g. by a key that has since been disabled. Hashed,
+        because names can be longer than, or contain characters not allowed in,
+        a cache key, and so that the access key ID is not stored in the cache.
         """
-        store = (
+        signer = (
             getattr(self, "endpoint_url", None),
             getattr(self, "bucket_name", None),
             getattr(self, "custom_domain", None),
+            getattr(self, "access_key", None),
+            self.querystring_expire,
             self.location,
             name,
         )
-        digest = hashlib.sha256(repr(store).encode()).hexdigest()
+        digest = hashlib.sha256(repr(signer).encode()).hexdigest()
         return f"presigned-url:{digest}"
