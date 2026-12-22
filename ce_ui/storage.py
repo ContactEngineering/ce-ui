@@ -1,5 +1,7 @@
 """Storage backends."""
 
+import hashlib
+
 from django.core.cache import cache
 from storages.backends.s3boto3 import S3Boto3Storage
 
@@ -31,12 +33,34 @@ class CachedPresignedUrlStorage(S3Boto3Storage):
         if not self.querystring_auth:
             # Unsigned URLs are stable already
             return super().url(name)
-        cache_key = f"presigned-url:{self.location}:{name}"
+        # Serve the same URL for half its lifetime, so that a URL handed out at
+        # the end of the memoization window is still valid for at least the
+        # other half. A URL that lives for less than two seconds is not worth
+        # memoizing.
+        timeout = self.querystring_expire // 2
+        if timeout < 1:
+            return super().url(name)
+        cache_key = self._url_cache_key(name)
         url = cache.get(cache_key)
         if url is None:
             url = super().url(name)
-            # Serve the same URL for half its lifetime, so that a URL handed
-            # out at the end of the memoization window is still valid for at
-            # least the other half.
-            cache.set(cache_key, url, timeout=max(self.querystring_expire // 2, 60))
+            cache.set(cache_key, url, timeout=timeout)
         return url
+
+    def _url_cache_key(self, name):
+        """The cache key of the URL of `name` in this store.
+
+        The store (endpoint, bucket, custom domain) is part of the key, so that
+        pointing the settings at another store while keeping the cache cannot
+        hand out a URL of the previous one. Hashed, because names can be longer
+        than, or contain characters not allowed in, a cache key.
+        """
+        store = (
+            getattr(self, "endpoint_url", None),
+            getattr(self, "bucket_name", None),
+            getattr(self, "custom_domain", None),
+            self.location,
+            name,
+        )
+        digest = hashlib.sha256(repr(store).encode()).hexdigest()
+        return f"presigned-url:{digest}"
