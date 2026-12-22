@@ -303,8 +303,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
             context,
             {
                 "title": f"{topo.surface.label}",
-                "icon": "gem",
-                "icon_style_prefix": "far",
+                **breadcrumb.SURFACE_ICON,
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=topo.surface.pk))}",
                 "active": False,
                 "login_required": False,
@@ -315,8 +314,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
             context,
             {
                 "title": f"{topo.name}",
-                "icon": "file",
-                "icon_style_prefix": "far",
+                **breadcrumb.TOPOGRAPHY_ICON,
                 "href": f"{reverse('ce_ui:topography-detail', kwargs=dict(pk=topo.pk))}",
                 "active": False,
                 "login_required": False,
@@ -330,8 +328,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
             context,
             {
                 "title": f"{surface.label}",
-                "icon": "gem",
-                "icon_style_prefix": "far",
+                **breadcrumb.SURFACE_ICON,
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",
                 "active": False,
                 "login_required": False,

@@ -3,6 +3,11 @@ from django.db.models import Max
 from django.urls import reverse
 from topobank.manager.models import Topography
 
+#: The icons of datasets and measurements, the same in every breadcrumb and as
+#: in the rest of the interface. Spread into the description of a tab.
+SURFACE_ICON = {"icon": "layer-group", "icon_style_prefix": "fa"}
+TOPOGRAPHY_ICON = {"icon": "microscope", "icon_style_prefix": "fa"}
+
 
 def prepare_context(context):
     if "extra_tabs" not in context:
@@ -61,8 +66,7 @@ def add_surface(context, surface):
             # The version is shown by the switch next to the name
             "title": f"{surface.name}",
             **(surface_version(surface) or {}),
-            "icon": "layer-group",
-            "icon_style_prefix": "fa",
+            **SURFACE_ICON,
             "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",
             "active": True,
             "login_required": False,
@@ -84,8 +88,7 @@ def add_topography(context, topography):
     )
     topography_tab = {
         "title": f"{topography.name}",
-        "icon": "microscope",
-        "icon_style_prefix": "fa",
+        **TOPOGRAPHY_ICON,
         "href": reverse("ce_ui:topography-detail", kwargs=dict(pk=topography.pk)),
         "active": True,
         "login_required": False,
