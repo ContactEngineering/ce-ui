@@ -21,38 +21,132 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
-v1.38.0 (04Aug26)
------------------
+v1.35.0 (2026-12-22)
+--------------------
 
+- ENH: Account emails (confirmation, password reset) are written and styled for
+  contact.engineering, with a branded HTML part alongside the plain text
+- ENH: Attachments are listed like in a file manager: sort, search, rename, add
+  notes, and upload or delete several files at once
+- ENH: Power spectral density and RMS height cards can overlay reference data
+  from the Surface-Topography Challenge study, behind an optional toggle
+- ENH: The task list of an analysis shows one line per task, failed first, and
+  can be filtered, searched and sorted; one button reruns all failed tasks
+- ENH: New connected identities page, linked from the user menu and profile, to
+  list, connect and disconnect the ways of signing in
+- ENH: The dataset list says how many measurements a dataset contains in the
+  sentence that names who published or created it
+- ENH: The dataset description is edited without a frame around the editor
+- ENH: Changes to datasets and measurements are made with Edit and Save
+  everywhere; leaving with unsaved changes asks first
+- ENH: Measurements have a "File metadata" tab with the instrument metadata that
+  the reader extracted from the data file, searchable and downloadable as JSON
+- ENH: Google sign-in connects to an existing account with the same address only
+  if it was confirmed, so an unconfirmed claim cannot capture a sign-in
+- ENH: The measurements of a dataset can be shown as a grid of thumbnails, next
+  to the list; the page remembers the choice
+- ENH: The measurements of a dataset are listed as a compact table with fields
+  to edit as columns, singly or for all selected; the grid has a compact variant
+- ENH: The measurement page shows its details as tabs, with tiles instead of
+  dropdowns for the data channel, the kind of instrument and the filters
+- ENH: Individual plot lines can have a fixed color and dash style and can hide
+  their point markers, independently of the rest of the plot
+- ENH: Connecting an identity provider adds the addresses it has verified, so a
+  Google account brings its address and no confirmation email is needed
+- ENH: Publishing a dataset or collection requires a connected ORCID iD,
+  enforced for API clients too and explained up front on the publish pages
+- ENH: Users are emailed when a password, email address or connected identity
+  changes, saying where it came from and what to do if it was not them
+- ENH: Sign in with Google or with an email address and password, in addition to
+  ORCID; the sign-in page offers every provider the deployment configured
+- ENH: Accounts can only be created with an ORCID iD, which cannot be
+  disconnected later; other sign-up attempts land on a page explaining this
+- ENH: Tabs, toolbars, buttons and long lists look and behave the same on every
+  page; long lists grow with "Show more"
+- ENH: Explanations show when hovering over an (i), warnings over a (!)
+- ENH: Warn when an account has no confirmed email address, which leaves it
+  without Google or password sign-in and no way to recover access
+- ENH: The version of a dataset is chosen in the breadcrumb, which warns when an
+  older one is shown
+- ENH: A line scan whose plot data is missing shows "no plot data" with a Retry
+  button instead of an empty plot
+- ENH: The data series in the controls below a plot show a sample of their line
+  dash, so they can be told apart in the plot
+- ENH: The instrument tab of a measurement lets users state whether its data is
+  a raw measurement or post-processed by the instrument or by hand
+- ENH: Contact mechanics results are in SI units when the contact modulus E* is
+  given, with a switch back to the nondimensional view
+- ENH: Publishing a new version of a dataset prefills the authors from the
+  previous version and offers an optional description of what changed
+- ENH: The measurement card shows the data history detected from the data file
+  next to the user's choice, and the processing steps the file lists
+- ENH: Maps get a height pyramid (`pyramid.ozx`, a zipped OME-Zarr) for zoomable
+  viewers, written when they are processed
+- ENH: A recycle bin in the user menu lists deleted digital surface twins and
+  measurements and restores them until they are removed for good
+- ENH: A searchable dialog replaces the chips for choosing the measurements and
+  data series a plot shows; one toolbar below the plot holds all its controls
+- ENH: Detrending offers scan line alignment along x or y for maps, and failed
+  saves show the server's reasons
+- ENH: Downloads of a series card hold the quartiles and the number of
+  measurements of a dataset's median curve, as labelled columns
+- ENH: Plots are drawn as vector graphics and download as SVG or PNG; the print
+  layouts have the width of a journal column
+- ENH: Reorder the measurements of a dataset with arrow buttons or drag and
+  drop; analysis plots follow the order
+- ENH: The page of a published dataset sends its signposting typed links in the
+  HTTP Link header, not only the short link that redirects to it
+- ENH: The page of a published dataset shows its title, authors, description,
+  DOI and license before the app loads, so harvesters need no JavaScript
+- ENH: The parameters of a contact mechanics analysis can only be changed after
+  signing in
+- BUG: Account email subjects no longer start with a placeholder site name
+  ("example.com") on deployments that never edited it
+- BUG: The format badges on the page of supported file formats line up
+- BUG: Fixed a landing page test that failed for two hours a day because of a
+  timezone mismatch in the citation date
+- BUG: A measurement no longer falls back to the upload bar after its upload has
+  finished, while the server has not yet confirmed the upload
+- BUG: Users picked in the user search appear in the permissions panel without
+  errors, and the search accepts ORCID iDs
+- BUG: The notification list no longer fails for users who still had
+  notifications from old analysis collections, which are removed on upgrade
+- BUG: Visitors who are not signed in see the dataset list filtered to published
+  datasets, with the filter locked, and cannot start creating a dataset
+- BUG: The buttons in the selection, notification and user menus react to clicks
+  anywhere on them, and look disabled when they are
+- BUG: Downloading analysis data as TXT or CSV no longer fails silently in
+  Safari
+- BUG: Renewing an analysis is offered only to signed-in users; a failed renewal
+  says why and no longer leaves the task shown as waiting
+- BUG: Background workers notice a lost connection to the task queue and
+  reconnect, instead of silently ceasing to process uploads and analyses
+- BUG: Buttons at the top of a page are no longer hidden behind the navigation
+  bar when it is taller than usual, e.g. when the breadcrumbs wrap
+- BUG: A dataset with more than one page of published versions lists all of them
+- BUG: The web interface no longer fails to load after the frontend build tool
+  update
+- BUG: Tag badges in the dataset detail sidebar were empty
+- BUG: The "Created by you" and "shared with you" badges on dataset rows work
+  again
+- BUG: Thumbnails and plot data on a page left open no longer break after an
+  hour; storage links now last a day
+- BUG: Fixed unreliable task-finished updates and over-fetching when loading
+  more thumbnails
+- PERF: Plot and download the data series that come with a series card, without
+  a request per series to the object store
 - PERF: Analysis cards poll all pending analyses in one request instead of one
   per analysis, so large datasets no longer flood the server with traffic
 - PERF: Opening a card's task list fetches the workflow description once
   instead of once per row
-
-v1.37.0 (04Aug26)
------------------
-
 - PERF: The dataset detail page needs a handful of database queries instead of
   about ten per measurement and paints at once; measurement cards load later
 - PERF: Publication details of a published dataset arrive with the dataset
   instead of needing a separate request before anything renders
-- MAINT: The permissions tab grants and revokes individual permissions instead
-  of rewriting the whole list
-- BUG: Tag badges in the dataset detail sidebar were empty
-
-v1.36.0 (04Aug26)
------------------
-
 - PERF: Each page of the dataset list loads in one request, with creators,
   publication details and thumbnails included, instead of two or three per row
 - PERF: Links to thumbnails, plot data and zoomable images stay the same
   between page loads, so browsers serve them from their cache
-- BUG: The "Created by you" and "shared with you" badges on dataset rows work
-  again
-
-v1.35.0 (04Aug26)
------------------
-
 - PERF: Analysis cards refresh at most every ten seconds while tasks run, plus
   once at the end, instead of rebuilding fully after every finished task
 - PERF: The dataset list draws thumbnails from data it already has, and
@@ -65,11 +159,27 @@ v1.35.0 (04Aug26)
   measurement cards poll every 3 seconds instead of every second
 - PERF: Database connections are reused across requests in production instead
   of reconnecting each time
-- BUG: Thumbnails and plot data on a page left open no longer break after an
-  hour; storage links now last a day
+- MAINT: The user, permission and organization apps were folded into this
+  package; existing databases need no migration and custom models still work
+- MAINT: Thumbnails and deep zoom images are listed as processing steps of
+  contact.engineering, so they are still made once topobank stops by default
+- MAINT: Line scan plots and zoomable images read their files from the folder of
+  files derived from the measurement, where the API provides it
+- MAINT: The development settings memoize presigned URLs as production does, so
+  the browser caches stored files between page loads there too
+- MAINT: Replaced Bokeh, which was loaded from a CDN, by D3 modules that are
+  part of the bundle
+- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.2
+- MAINT: The permissions tab grants and revokes individual permissions instead
+  of rewriting the whole list
 - MAINT: The request profiler no longer records the notification check
-- BUG: Fixed unreliable task-finished updates and over-fetching when loading
-  more thumbnails
+- DOC: New guide to how users sign in and how to obtain credentials for each
+  identity provider, including the Google consent screen setup
+- BUILD: Frontend dependencies updated to their latest releases, among them Vue
+  3.5, bootstrap-vue-next 1.4, Tiptap 3.35 and datatables.net-vue3 4
+- BUILD: Requires Python 3.11 or newer, as topobank does
+- BUILD: The frontend builds again: it uses Sass 1, since Bootstrap 5 does not
+  compile with Sass 2
 
 v1.34.0 (03Aug26)
 -----------------
