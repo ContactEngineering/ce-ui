@@ -2,7 +2,7 @@
 
 import {BModal} from "bootstrap-vue-next";
 
-import {citationParts, Reference} from "@/utils/citation";
+import {Reference} from "@/utils/citation";
 
 const visible = defineModel('visible', {required: true});
 
@@ -22,13 +22,16 @@ const props = defineProps<{
             This analysis used methods and algorithms described in the following publications:
             <ul>
                 <li v-for="reference in references" :key="reference.doi">
-                    <template v-if="citationParts(reference) != null">
-                        {{ citationParts(reference).authors }},
-                        <em>{{ citationParts(reference).journal }}</em>
-                        <strong>{{ citationParts(reference).volume }}</strong>,
-                        {{ citationParts(reference).page }} ({{ citationParts(reference).year }}),
+                    <template v-if="reference.citation != null">
+                        <template v-for="(segment, index) in reference.citation" :key="index">
+                            <em v-if="segment.style === 'italic'">{{ segment.text }}</em>
+                            <strong v-else-if="segment.style === 'bold'">{{ segment.text }}</strong>
+                            <template v-else>{{ segment.text }}</template>
+                        </template>
+                        <template v-if="reference.url != null">, </template>
                     </template>
-                    <a :href="reference.url" target="_blank">doi:{{ reference.doi }}</a>
+                    <a v-if="reference.url != null" :href="reference.url" target="_blank">doi:{{ reference.doi }}</a>
+                    <template v-else-if="reference.citation == null">{{ reference.doi }}</template>
                 </li>
             </ul>
         </div>

@@ -165,11 +165,13 @@ describe("buildSeriesTxt", () => {
                 {
                     doi: "10.1088/2051-672X/aa51f8",
                     url: "https://doi.org/10.1088/2051-672X/aa51f8",
-                    authors: ["T. D. B. Jacobs", "T. Junge", "L. Pastewka"],
-                    journal: "Surf. Topogr.: Metrol. Prop.",
-                    volume: "5",
-                    page: "013001",
-                    year: 2017,
+                    citation: [
+                        {text: "T. D. B. Jacobs, T. Junge, L. Pastewka, ", style: null},
+                        {text: "Surf. Topogr.: Metrol. Prop.", style: "italic"},
+                        {text: " ", style: null},
+                        {text: "5", style: "bold"},
+                        {text: ", 013001 (2017)", style: null},
+                    ],
                 },
                 ...referencesFromDois(["10.1000/xyz"]),
             ]
