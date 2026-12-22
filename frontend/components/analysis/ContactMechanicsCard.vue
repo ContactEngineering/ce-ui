@@ -35,6 +35,7 @@ import DeepZoomImagePanel from "@/components/ui/DeepZoomImagePanel.vue";
 import DownloadModal from "@/components/ui/DownloadModal.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 import Plot from "@/components/ui/Plot.vue";
+import {Reference, referencesOf} from "@/utils/citation";
 
 const props = defineProps({
     apiUrl: {
@@ -72,7 +73,7 @@ const toast = useToast();
 const _analyses = ref(null);
 let _analysesById = {};
 const _api = ref({});
-const _dois = ref([]);
+const _references = ref<Reference[]>([]);
 const _dataSources = ref([]);
 const _functionKwargs = ref(null);
 const _limitsToFunctionKwargs = ref(null);
@@ -123,7 +124,7 @@ function updateCard() {
             for (const analysis of response.data.analyses) {
                 _analysesById[analysis.id] = analysis;
             }
-            _dois.value = response.data.dois;
+            _references.value = referencesOf(response.data);
             if (_functionKwargs.value === null) {
                 _functionKwargs.value = response.data.unique_kwargs;
             } else {
@@ -355,7 +356,7 @@ function downloadZip() {
     <AnalysisCard v-model:analyses="_analyses"
                   :description="description"
                   :detailUrl="detailUrl"
-                  :dois="_dois"
+                  :references="_references"
                   :enlarged="enlarged"
                   :functionName="functionName"
                   :referenceUrl="referenceUrl"

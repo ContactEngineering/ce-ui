@@ -18,6 +18,7 @@ import { buildTableCsvRows, slugifyFilename, toCsvText, triggerBrowserDownload }
 import { escapeHtml } from "@/utils/html";
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
+import {Reference, referencesOf} from "@/utils/citation";
 
 const toast = useToast();
 
@@ -81,7 +82,7 @@ const _columns = ref([
     },
     { data: "unit", title: "Unit" }
 ]);
-const _dois = ref([]);
+const _references = ref<Reference[]>([]);
 const _data = ref([]);
 const _messages = ref([]);
 
@@ -134,7 +135,7 @@ function updateCard() {
                 }
                 return x;
             });
-            _dois.value = response.data.dois;
+            _references.value = referencesOf(response.data);
             _messages.value = response.data.messages;
         })
         .catch(error => {
@@ -155,7 +156,7 @@ function updateCard() {
     <AnalysisCard v-model:analyses="_analyses"
                   :description="description"
                   :detailUrl="detailUrl"
-                  :dois="_dois"
+                  :references="_references"
                   :enlarged="enlarged"
                   :functionName="functionName"
                   :messages="_messages"

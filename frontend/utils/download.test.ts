@@ -1,5 +1,7 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 
+import {referencesFromDois} from "@/utils/citation";
+
 import {
     buildColumnsCsvRows,
     buildSeriesCsvRows,
@@ -154,15 +156,28 @@ describe("buildSeriesTxt", () => {
         expect(lines).toContain("3 30");
     });
 
-    it("includes DOIs to cite when given", () => {
+    it("includes the papers to cite when given", () => {
         const txt = buildSeriesTxt(seriesWithoutError, {
             title: "Power spectrum",
             xLabel: "x",
             yLabel: "y",
-            dois: ["10.1000/xyz"]
+            references: [
+                {
+                    doi: "10.1088/2051-672X/aa51f8",
+                    url: "https://doi.org/10.1088/2051-672X/aa51f8",
+                    authors: ["T. D. B. Jacobs", "T. Junge", "L. Pastewka"],
+                    journal: "Surf. Topogr.: Metrol. Prop.",
+                    volume: "5",
+                    page: "013001",
+                    year: 2017,
+                },
+                ...referencesFromDois(["10.1000/xyz"]),
+            ]
         });
         expect(txt).toContain("PLEASE CITE THE FOLLOWING PAPERS");
-        expect(txt).toContain("# - 10.1000/xyz");
+        expect(txt).toContain("# - T. D. B. Jacobs, T. Junge, L. Pastewka, Surf. Topogr.: Metrol. Prop. 5, "
+            + "013001 (2017), https://doi.org/10.1088/2051-672X/aa51f8");
+        expect(txt).toContain("# - https://doi.org/10.1000/xyz");
     });
 
     it("documents and writes the standard error where present", () => {

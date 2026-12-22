@@ -26,7 +26,8 @@ const props = defineProps({
         type: String,
         default: null
     },
-    dois: {
+    // The papers the analyses ask to be cited (see utils/citation)
+    references: {
         type: Array,
         default: null
     },
@@ -87,7 +88,7 @@ const nbUnfinished = computed(() => {
                         <i class="fa-solid fa-bars" aria-hidden="true"></i>
                         <span class="visually-hidden">Bibliography and downloads</span>
                     </template>
-                    <BDropdownItem v-if="dois != null" @click="_bibliographyVisible = true">
+                    <BDropdownItem v-if="references != null" @click="_bibliographyVisible = true">
                         Bibliography...
                     </BDropdownItem>
                     <slot name="dropdowns"></slot>
@@ -155,5 +156,5 @@ const nbUnfinished = computed(() => {
             <slot></slot>
         </div>
     </div>
-    <BibliographyModal v-if="dois != null" v-model:visible="_bibliographyVisible" :dois="dois"></BibliographyModal>
+    <BibliographyModal v-if="references != null" v-model:visible="_bibliographyVisible" :references="references"></BibliographyModal>
 </template>

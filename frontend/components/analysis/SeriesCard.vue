@@ -22,6 +22,7 @@ import { buildReferenceDataSources, REFERENCE_DATASETS } from "@/utils/reference
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
 import Plot from "@/components/ui/Plot.vue";
+import {Reference, referencesOf} from "@/utils/citation";
 
 const toast = useToast();
 
@@ -71,7 +72,7 @@ const _nbPendingAjaxRequests = ref(0);
 const _plot = ref(null);
 
 // Auxiliary information
-const _dois = ref([]);
+const _references = ref<Reference[]>([]);
 const _messages = ref([]);
 
 // Reference data (fixed comparison curves from the Surface-Topography
@@ -143,7 +144,7 @@ function updateCard() {
             _dataSources.value = response.data.plotConfiguration.dataSources;
             _categories.value = response.data.plotConfiguration.categories;
             _showSymbols.value = response.data.plotConfiguration.showSymbols;
-            _dois.value = response.data.dois;
+            _references.value = referencesOf(response.data);
             _messages.value = response.data.messages;
         })
         .catch(error => {
@@ -191,7 +192,7 @@ async function downloadData(fileFormat) {
                     title: _title.value,
                     xLabel: plot.xAxisLabel,
                     yLabel: plot.yAxisLabel,
-                    dois: _dois.value
+                    references: _references.value
                 }),
                 "text/plain;charset=utf-8");
         }
@@ -212,7 +213,7 @@ async function downloadData(fileFormat) {
     <AnalysisCard v-model:analyses="_analyses"
                   :description="description"
                   :detailUrl="detailUrl"
-                  :dois="_dois"
+                  :references="_references"
                   :enlarged="enlarged"
                   :functionName="functionName"
                   :messages="_messages"

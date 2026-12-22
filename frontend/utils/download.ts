@@ -8,6 +8,8 @@
  * large-artifact case, which stays on the server but runs asynchronously.
  */
 
+import {cite, Reference} from "@/utils/citation";
+
 /**
  * A single data series as fetched from the object store.
  *
@@ -158,24 +160,24 @@ export function buildSeriesCsvRows(series: Series[], xLabel: string, yLabel: str
  * @param options.title Title of the analysis workflow.
  * @param options.xLabel Label of the x column, including its unit.
  * @param options.yLabel Label of the y column, including its unit.
- * @param options.dois DOIs that should be cited when the data is used.
+ * @param options.references Papers that should be cited when the data is used.
  */
 export function buildSeriesTxt(series: Series[],
                                options: {
                                    title: string,
                                    xLabel: string,
                                    yLabel: string,
-                                   dois?: string[]
+                                   references?: Reference[]
                                }): string {
     const lines: string[] = [];
 
     lines.push(`# ${options.title}`);
     lines.push(`# ${"=".repeat(options.title.length)}`);
-    if (options.dois != null && options.dois.length > 0) {
+    if (options.references != null && options.references.length > 0) {
         lines.push("#");
         lines.push("# IF YOU USE THIS DATA IN A PUBLICATION, PLEASE CITE THE FOLLOWING PAPERS:");
-        for (const doi of options.dois) {
-            lines.push(`# - ${doi}`);
+        for (const reference of options.references) {
+            lines.push(`# - ${cite(reference)}`);
         }
     }
 
