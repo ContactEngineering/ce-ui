@@ -2,9 +2,9 @@
 
 import axios from "axios";
 import throttle from "lodash/throttle";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 
-import {BDropdownDivider, BDropdownItem, BTab, BTabs} from "bootstrap-vue-next";
+import {BDropdownDivider, BDropdownItem, BDropdownText, BTab, BTabs} from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
 import { useActiveTab } from "@/stores/tabs";
@@ -85,6 +85,12 @@ const _requestedUnitMode = ref(null);
 // GUI logic
 const _nbPendingAjaxRequests = ref(0);
 const _parametersVisible = ref(false);
+
+// Only signed-in users choose the parameters of an analysis: the API starts
+// analyses for everyone else with the defaults only
+const appProps = inject("appProps", {}) as { userIsAnonymous?: boolean };
+const _isAnonymous = computed<boolean>(() => appProps?.userIsAnonymous === true);
+const SIGN_IN_TO_CHANGE_PARAMETERS = "Sign in to run this analysis with other parameters";
 const _plot = ref(null);
 const _downloadModal = ref(null);
 // Which result of the selected step is shown; survives a page reload and
@@ -361,9 +367,16 @@ function downloadZip() {
                   @someTasksFinished="updateCardThrottled">
         <template #dropdowns>
             <BDropdownDivider></BDropdownDivider>
-            <BDropdownItem @click="_parametersVisible = true">
+            <BDropdownItem :disabled="_isAnonymous"
+                           :title="_isAnonymous ? SIGN_IN_TO_CHANGE_PARAMETERS : undefined"
+                           @click="_parametersVisible = true">
                 Parameters...
             </BDropdownItem>
+            <!-- A disabled item cannot be focused, so its title alone would
+                 hide the reason from keyboard and touch users -->
+            <BDropdownText v-if="_isAnonymous" class="small text-body-secondary">
+                {{ SIGN_IN_TO_CHANGE_PARAMETERS }}
+            </BDropdownText>
             <template v-if="hasData">
                 <BDropdownDivider></BDropdownDivider>
                 <BDropdownItem @click="downloadCsv()">

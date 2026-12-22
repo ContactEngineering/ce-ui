@@ -17,3 +17,25 @@ export function getIdFromUrl(url: string): number {
     const s = url.split('/');
     return Number(s[s.length - 2]);
 }
+
+/** The subset of axios `fetchAll` uses, so that tests can pass a fake. */
+export interface GetClient {
+    get(url: string): Promise<{ data: any }>;
+}
+
+/** Every item of a paginated (limit/offset) list, following `next`. */
+export async function fetchAll<T>(client: GetClient, url: string): Promise<T[]> {
+    const items: T[] = [];
+    let next: string | null = url;
+    while (next != null) {
+        const response = await client.get(next);
+        const data = response.data;
+        if (Array.isArray(data)) {
+            // Not paginated
+            return data;
+        }
+        items.push(...data.results);
+        next = data.next ?? null;
+    }
+    return items;
+}

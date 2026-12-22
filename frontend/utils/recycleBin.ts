@@ -3,6 +3,8 @@
  * until they are removed for good (topobank#1024).
  */
 
+import {GetClient} from "@/utils/api";
+
 export const DELETED_DATASETS_URL = "/manager/v2/deleted-surface/";
 export const DELETED_MEASUREMENTS_URL = "/manager/v2/deleted-topography/";
 
@@ -31,26 +33,8 @@ export interface DeletedMeasurement extends DeletedItem {
 }
 
 /** The subset of axios used here, so that tests can pass a fake. */
-export interface HttpClient {
-    get(url: string): Promise<{ data: any }>;
+export interface HttpClient extends GetClient {
     post(url: string): Promise<{ data: any }>;
-}
-
-/** Every item of a paginated (limit/offset) list, following `next`. */
-export async function fetchAll<T>(client: HttpClient, url: string): Promise<T[]> {
-    const items: T[] = [];
-    let next: string | null = url;
-    while (next != null) {
-        const response = await client.get(next);
-        const data = response.data;
-        if (Array.isArray(data)) {
-            // Not paginated
-            return data;
-        }
-        items.push(...data.results);
-        next = data.next ?? null;
-    }
-    return items;
 }
 
 export interface RestoreOutcome {

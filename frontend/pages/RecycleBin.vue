@@ -16,10 +16,10 @@ import {
     DeletedDataset,
     DeletedItem,
     DeletedMeasurement,
-    fetchAll,
     removalCountdown,
     restoreItem
 } from "@/utils/recycleBin";
+import {fetchAll} from "@/utils/api";
 
 const datasets = ref<DeletedDataset[]>([]);
 const measurements = ref<DeletedMeasurement[]>([]);
