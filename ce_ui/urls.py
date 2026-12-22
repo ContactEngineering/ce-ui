@@ -273,6 +273,7 @@ ui_urlpatterns = [
         view=views.AnalysisDetailView.as_view(),
         name="results-detail",
     ),
+    path("citations/", view=views.citations, name="citations"),
     path(
         "recycle-bin/",
         view=login_required(views.RecycleBinView.as_view()),

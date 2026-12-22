@@ -822,6 +822,12 @@ TOPOBANK_CELERY_BEAT_SCHEDULE_EXTRA = {
         "schedule": crontab(hour=3, minute=30),
         "options": {"queue": TOPOBANK_MANAGER_QUEUE},
     },
+    # Citations of the DOIs that analyses report (see ce_ui.citations)
+    "fetch-citations": {
+        "task": "ce_ui.tasks.fetch_citations",
+        "schedule": crontab(hour=4, minute=0),
+        "options": {"queue": TOPOBANK_MANAGER_QUEUE},
+    },
 }
 
 # Upload method
