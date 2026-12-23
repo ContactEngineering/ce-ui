@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 
 import axios from "axios";
 import { fetchAll, getIdFromUrl, subjectsToBase64 } from "@/utils/api";
+import { descriptionText } from "@/utils/html";
 import { describeVersions } from "@/utils/versions";
 import { describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
 
@@ -99,6 +100,9 @@ const creationDatePretty = computed(() => {
     return new Date(props.dataset.created_at).toISOString().substring(0, 10);
 });
 
+/* The description as a single line of text; it is stored as HTML */
+const description = computed(() => descriptionText(props.dataset?.description));
+
 /* Who published or created the dataset, and how many measurements it contains */
 const publishedSummary = computed(() => {
     return describePublishedDataset(publicationDatePretty.value, props.dataset?.topographies?.length);
@@ -163,9 +167,9 @@ const unpublishedSummary = computed(() => {
                 <p v-if="_publication == null" class="dataset-authors">
                     {{ unpublishedSummary }}
                 </p>
-                <p v-if="dataset.description != null && dataset.description !== ''"
+                <p v-if="description !== ''"
                    class="dataset-description">
-                    {{ dataset.description }}</p>
+                    {{ description }}</p>
                 <!-- The list shows only the latest version of a dataset, so say
                      which one this is and offer the others. -->
                 <div v-if="dataset.version != null" class="dataset-info">

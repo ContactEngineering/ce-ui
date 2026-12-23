@@ -3,6 +3,7 @@
 import { BButton, BCard, BSpinner } from 'bootstrap-vue-next';
 import { inject, ref } from 'vue';
 import axios from "axios";
+import { descriptionText } from "@/utils/html";
 
 const props = defineProps({
     stage: Number,
@@ -83,9 +84,9 @@ Promise.all([
                         <strong class="text-muted d-block small">Category</strong>
                         <span>{{ surface.category }}</span>
                     </div>
-                    <div class="col-12" v-if="surface.description">
+                    <div class="col-12" v-if="descriptionText(surface.description)">
                         <strong class="text-muted d-block small">Description</strong>
-                        <span>{{ surface.description }}</span>
+                        <span>{{ descriptionText(surface.description) }}</span>
                     </div>
                     <div class="col-md-6" v-if="surface.tags && surface.tags.length">
                         <strong class="text-muted d-block small mb-1">Tags</strong>
