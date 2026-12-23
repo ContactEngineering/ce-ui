@@ -139,7 +139,7 @@
     </ul>
 
     {% comment %}
-    Whatever the last action had to say, as a toast in the top-right corner --
+    Whatever the last action had to say, as a toast in the bottom-right corner --
     the same corner, markup, colours, countdown and timing the app uses, so a
     notice does not change character depending on which half of the site raised
     it. The app raises these through bootstrap-vue-next (see
@@ -151,7 +151,7 @@
     colour of its own and reads as ordinary information.
     {% endcomment %}
     {% if messages %}
-        <div class="top-0 end-0 toast-container position-fixed p-3"
+        <div class="bottom-0 end-0 toast-container position-fixed p-3"
              style="width: calc(var(--bs-toast-max-width, 350px) + var(--bs-toast-padding-x, 1rem) * 2);">
             {% for message in messages %}
                 <div class="toast text-bg-{% if message.level_tag == 'error' %}danger{% elif message.level_tag == 'debug' %}info{% else %}{{ message.level_tag|default:'info' }}{% endif %}"
