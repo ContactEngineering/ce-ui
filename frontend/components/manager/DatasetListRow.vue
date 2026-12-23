@@ -26,7 +26,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits<{
-    // The name of an author was clicked: search for their datasets
+    // The name of an author or creator was clicked: search for their datasets
     searchAuthor: [name: string]
 }>();
 
@@ -110,7 +110,7 @@ const publishedSummary = computed(() => {
 
 const unpublishedSummary = computed(() => {
     return describeUnpublishedDataset(
-        _creator.value,
+        _creator.value != null,
         props.dataset?.created_at != null ? creationDatePretty.value : null,
         props.dataset?.topographies?.length);
 });
@@ -165,7 +165,12 @@ const unpublishedSummary = computed(() => {
                               :data-sources="dataset.topographies">
                 </ThumbnailRow>
                 <p v-if="_publication == null" class="dataset-authors">
-                    {{ unpublishedSummary }}
+                    {{ unpublishedSummary.before }}<button
+                        v-if="_creator != null"
+                        type="button"
+                        class="btn btn-link author-link"
+                        :title="`Search for datasets of ${_creator}`"
+                        @click="emit('searchAuthor', _creator)">{{ _creator }}</button>{{ unpublishedSummary.after }}
                 </p>
                 <p v-if="description !== ''"
                    class="dataset-description">

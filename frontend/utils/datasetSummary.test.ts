@@ -46,28 +46,34 @@ describe("describePublishedDataset", () => {
 });
 
 describe("describeUnpublishedDataset", () => {
+    /** The sentence as it reads with the name in place. */
+    function sentence(creator: string | null, date: string | null | undefined, count: number | undefined) {
+        const {before, after} = describeUnpublishedDataset(creator != null, date, count);
+        return before + (creator ?? "") + after;
+    }
+
     it("names the creator, the date and the count", () => {
-        expect(describeUnpublishedDataset("Ada Lovelace", "2026-01-02", 3)).toBe(
+        expect(sentence("Ada Lovelace", "2026-01-02", 3)).toBe(
             "This digital surface twin is unpublished. It was created by Ada Lovelace " +
             "on 2026-01-02 and contains 3 measurements.");
     });
 
     it("leaves out the creator if it is unknown", () => {
-        expect(describeUnpublishedDataset(null, "2026-01-02", 1)).toBe(
+        expect(sentence(null, "2026-01-02", 1)).toBe(
             "This digital surface twin is unpublished. It was created on 2026-01-02 " +
             "and contains 1 measurement.");
     });
 
     it("leaves out the date if it is unknown", () => {
-        expect(describeUnpublishedDataset("Ada Lovelace", null, 0)).toBe(
+        expect(sentence("Ada Lovelace", null, 0)).toBe(
             "This digital surface twin is unpublished. It was created by Ada Lovelace " +
             "and contains no measurements.");
     });
 
     it("says only that it is unpublished if neither creator nor date is known", () => {
-        expect(describeUnpublishedDataset(null, null, 2)).toBe(
+        expect(sentence(null, null, 2)).toBe(
             "This digital surface twin is unpublished and contains 2 measurements.");
-        expect(describeUnpublishedDataset(undefined, undefined, undefined)).toBe(
+        expect(sentence(null, undefined, undefined)).toBe(
             "This digital surface twin is unpublished.");
     });
 });

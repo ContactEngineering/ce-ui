@@ -30,21 +30,19 @@ export function describePublishedDataset(date: string,
 /**
  * The sentence for an unpublished dataset:
  * "This digital surface twin is unpublished. It was created by C on 2026-01-02 and contains 3 measurements."
- * Leaves out "by …" or "on …" if the creator or the date is unknown.
+ * Returns what goes before and after the creator, whose name is a link. Without
+ * a creator there is no "by", and the two parts join to the whole sentence.
+ * Leaves out "on …" if the date is unknown.
  */
-export function describeUnpublishedDataset(creator: string | null | undefined,
+export function describeUnpublishedDataset(hasCreator: boolean,
                                            date: string | null | undefined,
-                                           count: number | null | undefined): string {
+                                           count: number | null | undefined): {before: string, after: string} {
     const unpublished = "This digital surface twin is unpublished";
-    if (creator == null && date == null) {
-        return withCount(unpublished, count);
+    if (!hasCreator && date == null) {
+        return {before: withCount(unpublished, count), after: ""};
     }
-    let created = "It was created";
-    if (creator != null) {
-        created += ` by ${creator}`;
-    }
-    if (date != null) {
-        created += ` on ${date}`;
-    }
-    return `${unpublished}. ${withCount(created, count)}`;
+    return {
+        before: `${unpublished}. It was created${hasCreator ? " by " : ""}`,
+        after: withCount(date != null ? ` on ${date}` : "", count)
+    };
 }
