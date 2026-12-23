@@ -305,6 +305,35 @@
       </div>
     </div>
 
+    {# The forms above send mails before the next page arrives, which can take  #}
+    {# a few seconds. Show that something is happening, and do not submit twice: #}
+    {# a second "Add address" would be refused, as the first one stored it.     #}
+    <script>
+      document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (form.dataset.submitting) {
+          event.preventDefault();
+          return;
+        }
+        form.dataset.submitting = 'true';
+        const button = event.submitter;
+        if (button) {
+          // Not the `disabled` attribute, which would drop the name of the
+          // button, and with it the action, from what is submitted
+          button.classList.add('disabled');
+          button.setAttribute('aria-disabled', 'true');
+          button.insertAdjacentHTML('afterbegin',
+            '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>');
+        }
+      });
+      // The back button can restore the page as it was left, still submitting
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+          window.location.reload();
+        }
+      });
+    </script>
+
     {% endblock inner %}
   </div>
 </div>

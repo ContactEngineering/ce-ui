@@ -1,5 +1,7 @@
 """Views for the addresses and the password on an account."""
 
+import logging
+
 from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.views import EmailView as AllauthEmailView
 from django.contrib import messages
@@ -10,6 +12,8 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
 from .identity import can_remove_password
+
+_log = logging.getLogger(__name__)
 
 
 class EmailView(AllauthEmailView):
@@ -37,6 +41,35 @@ class EmailView(AllauthEmailView):
 
     def get_success_url(self):
         return str(self.success_url)
+
+    def post(self, request, *args, **kwargs):
+        """
+        Say so when the confirmation mail could not be sent.
+
+        django-allauth stores a new address and then sends the mail within the
+        same request. If the mail server is down, the address is there but the
+        request would end in an error page.
+        """
+        try:
+            return super().post(request, *args, **kwargs)
+        except OSError:  # Includes `smtplib.SMTPException` and timeouts
+            if "action_add" not in request.POST and "action_send" not in request.POST:
+                raise
+            # A warning, because errors are mailed to the admins, over the same
+            # server
+            _log.warning(
+                "Could not send the confirmation mail for an address of user %s.",
+                request.user.pk, exc_info=True,
+            )
+            messages.error(
+                request,
+                _(
+                    "The confirmation mail could not be sent. The address is on "
+                    "your account, but not confirmed yet. Please use \"Resend "
+                    "confirmation\" in a few minutes."
+                ),
+            )
+            return HttpResponseRedirect(self.get_success_url())
 
     def form_invalid(self, form):
         """
