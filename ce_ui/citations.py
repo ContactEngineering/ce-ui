@@ -67,9 +67,10 @@ def _text(value):
 
 
 def _initials(given):
-    """'Martin H.' -> 'M. H.', 'Jean-Pierre' -> 'J.-P.'"""
+    """'Martin H.' -> 'M. H.', 'M.H.' -> 'M. H.', 'Jean-Pierre' -> 'J.-P.'"""
     words = []
-    for word in given.split():
+    # Initials may follow each other without a space; a hyphen keeps them together
+    for word in filter(None, re.split(r"\s+|(?<=\.)(?!-)", given)):
         parts = [part for part in word.split("-") if part]
         words.append("-".join(f"{part[0]}." for part in parts))
     return " ".join(words)
@@ -81,6 +82,11 @@ def _author(author):
     family = _text(author.get("family"))
     if family is None:
         return _text(author.get("literal") or author.get("name"))
+    # Particles such as "van der" can be separate from the family name
+    particles = (
+        _text(author.get(key)) for key in ("dropping-particle", "non-dropping-particle")
+    )
+    family = " ".join([*filter(None, particles), family])
     given = _text(author.get("given"))
     return f"{_initials(given)} {family}" if given else family
 

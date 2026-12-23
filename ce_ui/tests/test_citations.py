@@ -7,7 +7,7 @@ from django.utils import timezone
 from topobank.testing.factories import (Topography1DFactory,
                                         TopographyAnalysisFactory)
 
-from ce_ui.citations import format_citation, normalize_doi
+from ce_ui.citations import _initials, format_citation, normalize_doi
 from ce_ui.models import Citation
 from ce_ui.tasks import fetch_citations
 
@@ -85,6 +85,41 @@ def test_format_citation_prefers_abbreviated_journal_and_abridges_authors():
     assert citation["volume"] is None
     assert citation["page"] is None
     assert citation["year"] is None
+
+
+@pytest.mark.parametrize(
+    "given, initials",
+    [
+        ("Martin H.", "M. H."),
+        ("M. H.", "M. H."),
+        ("M.H.", "M. H."),
+        ("M.H.J.", "M. H. J."),
+        ("M", "M."),
+        ("Jean-Pierre", "J.-P."),
+        ("J.-P.", "J.-P."),
+        ("J.-P.M.", "J.-P. M."),
+    ],
+)
+def test_initials(given, initials):
+    assert _initials(given) == initials
+
+
+@pytest.mark.parametrize(
+    "author, name",
+    [
+        (
+            {"given": "J.D.", "non-dropping-particle": "van der", "family": "Waals"},
+            "J. D. van der Waals",
+        ),
+        (
+            {"given": "Alexander", "dropping-particle": "von", "family": "Humboldt"},
+            "A. von Humboldt",
+        ),
+        ({"non-dropping-particle": "de", "family": "Gennes"}, "de Gennes"),
+    ],
+)
+def test_particles_belong_to_the_surname(author, name):
+    assert format_citation({"author": [author]})["authors"] == name
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {citationSegments, citationsUrl} from "@/utils/citations";
+import {citationLoader, citationSegments, citationsUrl} from "@/utils/citations";
 
 const full = {
     authors: "L. Pastewka and M. O. Robbins",
@@ -37,6 +37,55 @@ describe("citationSegments", () => {
         expect(citationSegments({
             authors: null, title: null, journal: null, volume: null, page: null, year: 2016,
         })).toEqual([]);
+    });
+});
+
+describe("citationLoader", () => {
+    /** A loader whose requests are answered by hand, in any order. */
+    function setup() {
+        const requests: {dois: string[], resolve: (c: any) => void, reject: (e: Error) => void}[] = [];
+        const shown: any[] = [];
+        const load = citationLoader(
+            dois => new Promise((resolve, reject) => requests.push({dois, resolve, reject})),
+            citations => shown.push(citations));
+        return {requests, shown, load};
+    }
+
+    it("requests the same list once", async () => {
+        const {requests, shown, load} = setup();
+        const pending = load(["a"]);
+        await load(["a"]);
+        requests[0].resolve({a: null});
+        await pending;
+        await load(["a"]);
+        await load([]);
+        expect(requests.length).toBe(1);
+        expect(shown).toEqual([{a: null}]);
+    });
+
+    it("ignores a response that a newer list has superseded", async () => {
+        const {requests, shown, load} = setup();
+        const pending = [load(["a"]), load(["b"])];
+        requests[1].resolve({b: null});
+        requests[0].resolve({a: null});
+        await Promise.all(pending);
+        expect(shown).toEqual([{b: null}]);
+    });
+
+    it("retries after a failure, but not after that of a superseded request", async () => {
+        const {requests, load} = setup();
+        const pending = [load(["a"]), load(["b"])];
+        requests[0].reject(new Error("late"));
+        requests[1].resolve({b: null});
+        await Promise.all(pending);
+        await load(["b"]);
+        expect(requests.length).toBe(2);
+
+        const failing = load(["c"]);
+        requests[2].reject(new Error("failed"));
+        await failing;
+        load(["c"]);
+        expect(requests.length).toBe(4);
     });
 });
 

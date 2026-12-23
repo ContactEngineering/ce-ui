@@ -3,7 +3,7 @@ import axios from "axios";
 import {BModal} from "bootstrap-vue-next";
 import {ref, watch} from "vue";
 
-import {citationSegments, citationsUrl} from "@/utils/citations";
+import {citationLoader, citationSegments, citationsUrl} from "@/utils/citations";
 
 const visible = defineModel('visible', {required: true});
 
@@ -18,32 +18,19 @@ const props = defineProps({
 // a citation is shown bare, as is everything while the request is pending or
 // if it fails.
 const _citations = ref({});
-let _requested = null;
+const loadCitations = citationLoader(
+    async (dois) => (await axios.get(citationsUrl(dois))).data,
+    citations => {
+        _citations.value = citations;
+    });
 
 function isDoi(doi) {
     return /^10\.\d{4,9}\/\S+$/.test(doi.trim());
 }
 
-function fetchCitations() {
-    const dois = props.dois.filter(isDoi);
-    const key = JSON.stringify(dois);
-    if (dois.length === 0 || key === _requested) {
-        return;
-    }
-    _requested = key;
-    axios.get(citationsUrl(dois))
-        .then(response => {
-            _citations.value = response.data;
-        })
-        .catch(() => {
-            // Bare DOIs are a complete bibliography, just a less readable one
-            _requested = null;
-        });
-}
-
 watch([visible, () => props.dois], ([value]) => {
     if (value) {
-        fetchCitations();
+        loadCitations(props.dois.filter(isDoi));
     }
 }, {immediate: true});
 </script>

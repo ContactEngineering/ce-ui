@@ -33,6 +33,39 @@ export function citationsUrl(dois: string[]): string {
     return `${CITATIONS_URL}?${query.toString()}`;
 }
 
+export type Citations = Record<string, CitationParts | null>;
+
+/**
+ * Returns a function that loads the citations of a list of DOIs and passes them
+ * to `show`. The same list is requested once, unless the request failed. If the
+ * list changes while a request is pending, its late outcome is ignored.
+ */
+export function citationLoader(
+    get: (dois: string[]) => Promise<Citations>,
+    show: (citations: Citations) => void
+): (dois: string[]) => Promise<void> {
+    let latest: {key: string} | null = null;
+
+    return async (dois) => {
+        const key = JSON.stringify(dois);
+        if (dois.length === 0 || key === latest?.key) {
+            return;
+        }
+        const request = latest = {key};
+        try {
+            const citations = await get(dois);
+            if (request === latest) {
+                show(citations);
+            }
+        } catch {
+            // Bare DOIs are a complete bibliography, just a less readable one
+            if (request === latest) {
+                latest = null;
+            }
+        }
+    };
+}
+
 /**
  * Split a citation into segments,
  *
