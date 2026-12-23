@@ -68,6 +68,14 @@ That writes the `v1.39.0 (DDMonYY)` section at the top of `CHANGELOG.md` and
 `git rm`s the fragments. Commit, open the release pull request, and tag the merge
 commit `1.39.0`: the package takes its version from the tag.
 
+Pushing the tag creates the [release page](../../../releases) on GitHub, titled
+`v1.39.0`, with that section as its notes (the `Release` workflow,
+`.github/workflows/release.yml`, and `.github/release_notes.py`) and starts the
+upload to PyPI.
+The workflow fails if `CHANGELOG.md` at the tag has no section for the version,
+so tag only after the release pull request is merged. Check that the page is
+there.
+
 ## Checks
 
 The `Changelog fragment` check fails a pull request into `main` that adds no
