@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import {describe, expect, it} from "vitest";
 
 import {descriptionText, escapeHtml} from "@/utils/html";
@@ -32,8 +33,22 @@ describe("descriptionText", () => {
             .toBe("a <b> &amp; c d µm µm &unknown;");
     });
 
+    it("decodes every named entity", () => {
+        expect(descriptionText("<p>10 &micro;m at 20 &deg;C, &alpha; &le; 1</p>")).toBe("10 µm at 20 °C, α ≤ 1");
+    });
+
+    it("finds the end of a tag with an angle bracket in an attribute", () => {
+        expect(descriptionText('<p><a title="a > b" href="x">dataset</a></p><p title=\'>\'>end</p>'))
+            .toBe("dataset end");
+    });
+
+    it("keeps an angle bracket in the text of a paragraph", () => {
+        expect(descriptionText("<p>1 < 2 > 0</p>")).toBe("1 < 2 > 0");
+    });
+
     it("leaves out scripts, styles and comments", () => {
         expect(descriptionText("<p>a</p><script>alert(1)</script><style>p {}</style><!-- c -->b")).toBe("a b");
+        expect(descriptionText("<style>p {}</style><p>first</p>")).toBe("first");
     });
 
     it("does not parse plain text", () => {
