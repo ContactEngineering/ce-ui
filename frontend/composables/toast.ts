@@ -1,7 +1,7 @@
 import {useToast as useBootstrapToast} from "bootstrap-vue-next";
 
 /**
- * `useToast`, with a lifetime.
+ * `useToast`, with a lifetime and a place.
  *
  * bootstrap-vue-next leaves a toast on screen until something dismisses it, and
  * no call site in this app passed a duration, so notices piled up in the corner
@@ -15,9 +15,12 @@ import {useToast as useBootstrapToast} from "bootstrap-vue-next";
  * Pass `modelValue` explicitly to override it -- `true` keeps a toast up until
  * it is dismissed, for the rare notice that has to be read.
  *
+ * Toasts are at the bottom right. The default of bootstrap-vue-next is the top
+ * right, where they cover the buttons of the toolbars.
+ *
  * The Django-rendered pages do not load this bundle and raise their own toasts
- * from the same markup; the durations there are in `noapp.html` and are meant to
- * match these.
+ * from the same markup; the durations and the corner there are in `noapp.html`
+ * and are meant to match these.
  */
 
 /** How long a toast stays, by variant, in milliseconds. */
@@ -31,6 +34,9 @@ const DURATIONS: Record<string, number> = {
 /** Everything else: long enough to notice, short enough not to be in the way. */
 const DEFAULT_DURATION = 6000;
 
+/** The corner in which toasts are shown. */
+const POSITION = "bottom-end";
+
 export function useToast() {
     const toast = useBootstrapToast();
 
@@ -42,7 +48,7 @@ export function useToast() {
             if (obj !== undefined && (typeof obj !== "object" || "value" in obj)) {
                 return toast.create(obj);
             }
-            const props = {...(obj ?? {})} as Record<string, unknown>;
+            const props = {position: POSITION, ...(obj ?? {})} as Record<string, unknown>;
             if (props.modelValue === undefined) {
                 props.modelValue =
                     DURATIONS[props.variant as string] ?? DEFAULT_DURATION;

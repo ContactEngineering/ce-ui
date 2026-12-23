@@ -78,6 +78,9 @@ about the content is one of four kinds, and each has one form.
   uses `HelpTooltip important`, the amber ! instead of the ⓘ. The text is
   still hidden; the mark tells it matters.
 - What must be read to avoid a mistake is never hidden behind an icon.
+- The outcome of an action is a toast at the bottom right, away from the
+  toolbars. `useToast` of `composables/toast.ts` sets the corner and the
+  duration.
 - A value is content, even when small: "Detected from data file: raw" and
   "Removed: tilt" stay visible, with an ⓘ for what they mean.
 
