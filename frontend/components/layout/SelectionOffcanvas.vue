@@ -12,6 +12,8 @@ import {useToast} from "@/composables/toast";
 
 import DownloadModal from "@/components/ui/DownloadModal.vue";
 import { useDatasetSelectionStore } from "@/stores/datasetSelection";
+import { describeMissing, loadSelection } from "@/utils/selection";
+import { subjectsToBase64 } from "@/utils/api";
 import { onMounted, ref, computed } from "vue";
 
 const toast = useToast();
@@ -27,17 +29,20 @@ const props = defineProps({
     }
 });
 
+// The selected datasets that the user has access to; all actions are for these
 const datasets = ref([]);
+// Says why there are fewer than selected
+const _missing = ref<string | null>(null);
 const _downloadModal = ref(null);
 
 /* Download the selected datasets as a single ZIP archive. The archive is built by a Celery worker; the modal reports its
    progress and starts the download once it is ready. */
 function download() {
-    if (selection.nbSelected === 0) {
+    if (datasets.value.length === 0) {
         return;
     }
     _downloadModal.value.download(
-        `/manager/v2/download-surface/${selection.selectedAsString}/`,
+        `/manager/v2/download-surface/${datasets.value.map(dataset => dataset.id).join(",")}/`,
         {title: "Download selected datasets"});
 }
 
@@ -48,12 +53,18 @@ onMounted(async () => {
     });
 });
 
+// Sequence token to discard responses that a later change of the selection overtook
+let _refreshSequence = 0;
+
 async function refreshDatasets() {
-    datasets.value = (await Promise.all(selection.datasetIds.map(async (id) => {
-        return axios.get("/manager/v2/surface/" + id + "/");
-    }))).map(response => {
-        return response.data;
+    const refreshId = ++_refreshSequence;
+    const loaded = await loadSelection(selection.datasetIds, async (id) => {
+        return (await axios.get("/manager/v2/surface/" + id + "/")).data;
     });
+    if (refreshId === _refreshSequence) {
+        datasets.value = loaded.datasets;
+        _missing.value = describeMissing(loaded);
+    }
 }
 
 function showCollectionInfo() {
@@ -61,7 +72,7 @@ function showCollectionInfo() {
     if (!selectionIsPublished.value) {
         issue = "Your selection contains unpublished datasets."
     }
-    else if (selection.nbSelected < 2) {
+    else if (datasets.value.length < 2) {
         issue = "You selected less than 2 datasets."
     }
     toast.create({
@@ -89,16 +100,16 @@ const selectionIsPublished = computed(() => {
                  like, and still looks enabled when disabled (topobank#1407) -->
             <div class="d-grid gap-2 p-3 flex-grow-1 align-content-end">
                 <BButton variant="primary"
-                    :href="`${analysisListUrl}?subjects=${selection.selectedAsBase64}`"
-                    :disabled="selection.nbSelected === 0">
+                    :href="`${analysisListUrl}?subjects=${subjectsToBase64({surface: datasets.map(dataset => dataset.id)})}`"
+                    :disabled="datasets.length === 0">
                     Analyze
                 </BButton>
                 <BButton variant="outline-secondary"
-                    :disabled="selection.nbSelected === 0"
+                    :disabled="datasets.length === 0"
                     @click="download()">
                     Download
                 </BButton>
-                <BButton v-if="selection.nbSelected > 1 && selectionIsPublished" variant="outline-secondary"
+                <BButton v-if="datasets.length > 1 && selectionIsPublished" variant="outline-secondary"
                     :href="`/ui/dataset-collection-publish/?${datasets.map((surface) => `dataset=${surface.id}`).join('&')}`">
                     Create collection
                 </BButton>
@@ -122,6 +133,9 @@ const selectionIsPublished = computed(() => {
                 {{ dataset.name }}
             </BListGroupItem>
         </BListGroup>
+        <p v-if="_missing != null" class="text-body-secondary px-3 mt-3">
+            {{ _missing }}
+        </p>
     </BOffcanvas>
     <DownloadModal ref="_downloadModal"></DownloadModal>
 </template>
