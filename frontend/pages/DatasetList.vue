@@ -6,7 +6,6 @@ import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     BButton,
-    BFormGroup,
     BFormSelect,
     BInputGroup,
     BListGroup,
@@ -15,6 +14,13 @@ import {
 import {useToast} from "@/composables/toast";
 
 import {useDatasetSelectionStore} from "@/stores/datasetSelection";
+import {
+    defaultDescending,
+    describeDirection,
+    ORDER_FIELD_CHOICES,
+    type OrderField,
+    orderParameter
+} from "@/utils/datasetOrder";
 import {initialSharingStatus, sharingStatusChoicesFor} from "@/utils/sharingStatus";
 
 import SelectionOffcanvas from "@/components/layout/SelectionOffcanvas.vue";
@@ -48,12 +54,6 @@ const props = defineProps({
     }
 });
 
-// Constants; the values are v2 `order` parameters
-const orderByFilterChoices = [
-    {text: 'Date', value: '-created_at'},
-    {text: 'Name', value: 'name'},
-];
-
 // Whether the visitor is signed in. The page is mounted without props, so the
 // flag comes from the app; the prop is kept for embedding the page elsewhere.
 const appProps = inject("appProps", {}) as { userIsAnonymous?: boolean };
@@ -68,7 +68,9 @@ const _isLoading = ref<boolean>(false);
 // The request under way adds datasets to the list rather than replacing it
 const _isLoadingMore = ref<boolean>(false);
 const _nbDatasets = ref<number>(0);
-const _orderBy = ref(orderByFilterChoices[0].value);
+// What the list is sorted by, and in which direction: the newest first
+const _orderField = ref<OrderField>(ORDER_FIELD_CHOICES[0].value);
+const _descending = ref<boolean>(defaultDescending(_orderField.value));
 const _searchTerm = ref<string>(props.searchTerm);
 // Structured search filters (chips), e.g. [{type: 'author', value: 'Lars'}]
 const _searchTokens = ref<any[]>([]);
@@ -104,7 +106,7 @@ function getDatasets(append: boolean = false) {
     _isLoading.value = true;
     _isLoadingMore.value = append;
     let queryUrl = `${props.apiUrl}?offset=${offset}&limit=${props.pageSize}`;
-    queryUrl += `&order=${_orderBy.value}`;
+    queryUrl += `&order=${orderParameter(_orderField.value, _descending.value)}`;
     queryUrl += `&sharing_status=${_sharingStatus.value}`;
     // Collapse published versions of a dataset to the latest one
     queryUrl += `&latest_versions=true`;
@@ -168,15 +170,27 @@ onBeforeUnmount(() => {
     }
 });
 
-const orderBy = computed({
+const orderField = computed({
     get() {
-        return _orderBy.value;
+        return _orderField.value;
     },
     set(value) {
-        _orderBy.value = value;
+        _orderField.value = value;
+        // Each field starts in its usual direction: dates with the newest,
+        // names with A
+        _descending.value = defaultDescending(value);
         getDatasets();
     }
 });
+
+const _direction = computed(() => describeDirection(_orderField.value, _descending.value));
+// What a click on the direction button switches to
+const _otherDirection = computed(() => describeDirection(_orderField.value, !_descending.value));
+
+function switchDirection() {
+    _descending.value = !_descending.value;
+    getDatasets();
+}
 
 // Re-query (debounced) whenever the free text or the filter chips change
 watch([_searchTerm, _searchTokens], () => {
@@ -213,53 +227,50 @@ function searchAuthor(name: string) {
 </script>
 
 <template>
-    <div class="row">
-        <div class="col-8">
-            <BFormGroup class="mb-2">
-                <div class="d-flex align-items-center gap-2">
-                    <SearchTokenInput ref="_searchInput" v-model:tokens="_searchTokens"
-                                      v-model:text="_searchTerm"/>
-                    <HelpTooltip label="Tips for searching"
-                                 placement="bottom">
-                        <p class="mb-1">
-                            Searches names, descriptions, tags and authors of
-                            datasets and their measurements.
-                        </p>
-                        <p class="mb-1">
-                            <b>Filters:</b> type <code>author:</code>,
-                            <code>tag:</code> or <code>name:</code> — the prefix
-                            becomes a chip and suggestions appear while you type.
-                            Confirm with Enter, remove with &times; or Backspace.
-                        </p>
-                        <p class="mb-0">
-                            <b>Expressions:</b> words combine with AND;
-                            <code>OR</code> for alternatives,
-                            <code>-word</code> to exclude,
-                            <code>"exact phrase"</code> to quote. Example:
-                            <code>"AFM surface" imported -material</code>
-                        </p>
-                    </HelpTooltip>
-                </div>
-            </BFormGroup>
-        </div>
-        <div class="col-4">
-            <BFormGroup class="mb-2">
-                <BFormSelect v-model="_sharingStatus"
-                             aria-label="Filter by sharing status" :disabled="_isLoading || _isAnonymous"
-                             :title="_isAnonymous ? 'Sign in to see unpublished datasets' : undefined"
-                             :options="sharingStatusFilterChoices" class="form-control"
-                             name="sharing_status"
-                             @change="sharingStatusChanged">
-                </BFormSelect>
-            </BFormGroup>
-        </div>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <SearchTokenInput ref="_searchInput" v-model:tokens="_searchTokens"
+                          v-model:text="_searchTerm"/>
+        <HelpTooltip label="Tips for searching"
+                     placement="bottom">
+            <p class="mb-1">
+                Searches names, descriptions, tags and authors of
+                datasets and their measurements.
+            </p>
+            <p class="mb-1">
+                <b>Filters:</b> type <code>author:</code>,
+                <code>tag:</code> or <code>name:</code> — the prefix
+                becomes a chip and suggestions appear while you type.
+                Confirm with Enter, remove with &times; or Backspace.
+            </p>
+            <p class="mb-0">
+                <b>Expressions:</b> words combine with AND;
+                <code>OR</code> for alternatives,
+                <code>-word</code> to exclude,
+                <code>"exact phrase"</code> to quote. Example:
+                <code>"AFM surface" imported -material</code>
+            </p>
+        </HelpTooltip>
     </div>
     <Toolbar>
         <template #start>
-            <BInputGroup size="sm" class="w-auto" prepend="Sort by">
-                <BFormSelect v-model="orderBy" :disabled="_isLoading"
-                             :options="orderByFilterChoices">
+            <BInputGroup size="sm" class="w-auto" prepend="Show">
+                <BFormSelect v-model="_sharingStatus"
+                             aria-label="Filter by sharing status" :disabled="_isLoading || _isAnonymous"
+                             :title="_isAnonymous ? 'Sign in to see unpublished datasets' : undefined"
+                             :options="sharingStatusFilterChoices"
+                             name="sharing_status"
+                             @change="sharingStatusChanged">
                 </BFormSelect>
+            </BInputGroup>
+            <BInputGroup size="sm" class="w-auto" prepend="Sort by">
+                <BFormSelect v-model="orderField" aria-label="Sort by" :disabled="_isLoading"
+                             :options="ORDER_FIELD_CHOICES">
+                </BFormSelect>
+                <BButton variant="outline-secondary" :disabled="_isLoading"
+                         :title="`Switch to ${_otherDirection.label.toLowerCase()}`"
+                         @click="switchDirection">
+                    <i class="fa-solid me-1" :class="_direction.icon" aria-hidden="true"></i>{{ _direction.label }}
+                </BButton>
             </BInputGroup>
             <!-- Amber marks the selection, here as on the rows -->
             <BButton v-if="selection.nbSelected > 0" size="sm" variant="warning"

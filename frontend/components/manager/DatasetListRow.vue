@@ -6,7 +6,7 @@ import axios from "axios";
 import { fetchAll, getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { descriptionText } from "@/utils/html";
 import { describeVersions } from "@/utils/versions";
-import { describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
+import { datasetDates, describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
 
 import {
     BBadge,
@@ -92,26 +92,22 @@ const publicationAuthors = computed<string[]>(() => {
         author => `${author.first_name} ${author.last_name}`.trim());
 });
 
-const publicationDatePretty = computed(() => {
-    return new Date(_publication.value?.datetime).toISOString().substring(0, 10);
-});
-
-const creationDatePretty = computed(() => {
-    return new Date(props.dataset.created_at).toISOString().substring(0, 10);
-});
+/* When the dataset was created, last modified or published; the sentences
+   below leave the dates out, which have a line of their own */
+const dates = computed(() => datasetDates(props.dataset));
 
 /* The description as a single line of text; it is stored as HTML */
 const description = computed(() => descriptionText(props.dataset?.description));
 
 /* Who published or created the dataset, and how many measurements it contains */
 const publishedSummary = computed(() => {
-    return describePublishedDataset(publicationDatePretty.value, props.dataset?.topographies?.length);
+    return describePublishedDataset(null, props.dataset?.topographies?.length);
 });
 
 const unpublishedSummary = computed(() => {
     return describeUnpublishedDataset(
         _creator.value != null,
-        props.dataset?.created_at != null ? creationDatePretty.value : null,
+        null,
         props.dataset?.topographies?.length);
 });
 
@@ -151,6 +147,11 @@ const unpublishedSummary = computed(() => {
                 </p>
                 <p class="dataset-title">
                     <i class="fa fa-layer-group"></i> {{ dataset.name }}
+                </p>
+                <p v-if="dates.length > 0" class="dataset-dates small text-body-secondary">
+                    <i class="fa-regular fa-calendar me-1" aria-hidden="true"></i><template
+                        v-for="(entry, index) in dates" :key="entry.label"
+                    >{{ index > 0 ? " · " : "" }}{{ entry.label }} {{ entry.date }}</template>
                 </p>
                 <p v-if="_publication != null" class="dataset-authors">
                     {{ publishedSummary.before }}<template
@@ -228,6 +229,10 @@ const unpublishedSummary = computed(() => {
 .dataset-title {
     font-size: medium;
     font-weight: bold;
+}
+
+.dataset-title, .dataset-dates {
+    margin-bottom: 0.25rem;
 }
 
 .dataset-authors {
