@@ -72,6 +72,7 @@ const _orderBy = ref(orderByFilterChoices[0].value);
 const _searchTerm = ref<string>(props.searchTerm);
 // Structured search filters (chips), e.g. [{type: 'author', value: 'Lars'}]
 const _searchTokens = ref<any[]>([]);
+const _searchInput = ref<InstanceType<typeof SearchTokenInput> | null>(null);
 const _selectionOffcanvasVisible = ref<boolean>(false);
 const _sharingStatus = ref<string>(initialSharingStatus(_isAnonymous.value));
 
@@ -201,6 +202,13 @@ function sharingStatusChanged() {
     getDatasets();
 }
 
+/* Search for the datasets of an author, in place of the current search */
+function searchAuthor(name: string) {
+    _searchInput.value?.replaceSearch([{type: "author", value: name}]);
+    // The search field is at the top, the name that was clicked maybe far below
+    window.scrollTo({top: 0});
+}
+
 
 </script>
 
@@ -209,7 +217,7 @@ function sharingStatusChanged() {
         <div class="col-8">
             <BFormGroup class="mb-2">
                 <div class="d-flex align-items-center gap-2">
-                    <SearchTokenInput v-model:tokens="_searchTokens"
+                    <SearchTokenInput ref="_searchInput" v-model:tokens="_searchTokens"
                                       v-model:text="_searchTerm"/>
                     <HelpTooltip label="Tips for searching"
                                  placement="bottom">
@@ -271,7 +279,8 @@ function sharingStatusChanged() {
         <BListGroup>
             <DatasetListRow v-for="dataset in _datasets" :key="dataset.id"
                             :dataset="dataset"
-                            v-model:selected="selection.datasetIds">
+                            v-model:selected="selection.datasetIds"
+                            @search-author="searchAuthor">
             </DatasetListRow>
         </BListGroup>
         <p v-if="!_isLoading && _datasets.length === 0" class="text-body-secondary mt-3">

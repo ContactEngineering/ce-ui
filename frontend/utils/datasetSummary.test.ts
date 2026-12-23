@@ -21,20 +21,26 @@ describe("measurementCountClause", () => {
 });
 
 describe("describePublishedDataset", () => {
+    /** The sentence as it reads with the names in place. */
+    function sentence(authors: string, date: string, count: number | undefined) {
+        const {before, after} = describePublishedDataset(date, count);
+        return before + authors + after;
+    }
+
     it("names the authors, the date and the count", () => {
-        expect(describePublishedDataset("Ada Lovelace, Alan Turing", "2026-01-02", 3)).toBe(
+        expect(sentence("Ada Lovelace, Alan Turing", "2026-01-02", 3)).toBe(
             "This digital surface twin was published by Ada Lovelace, Alan Turing on 2026-01-02 " +
             "and contains 3 measurements.");
     });
 
     it("uses the singular for one measurement", () => {
-        expect(describePublishedDataset("Ada Lovelace", "2026-01-02", 1)).toBe(
+        expect(sentence("Ada Lovelace", "2026-01-02", 1)).toBe(
             "This digital surface twin was published by Ada Lovelace on 2026-01-02 " +
             "and contains 1 measurement.");
     });
 
     it("leaves out the count if it is unknown", () => {
-        expect(describePublishedDataset("Ada Lovelace", "2026-01-02", undefined)).toBe(
+        expect(sentence("Ada Lovelace", "2026-01-02", undefined)).toBe(
             "This digital surface twin was published by Ada Lovelace on 2026-01-02.");
     });
 });
