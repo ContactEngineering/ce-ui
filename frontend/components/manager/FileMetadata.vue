@@ -104,6 +104,11 @@ function indent(depth: number) {
         The reader for this file format reports no metadata beyond what the
         <i>Data source</i> and <i>Instrument</i> tabs show.
     </p>
+    <Notice v-else-if="_metadata?.state === 'incomplete'">
+        The metadata of this file is shown once the measurement has a physical size, a unit and a height scale.
+        <template v-if="reprocessable">Set the missing values, highlighted in red, in the <i>Data source</i>
+            tab.</template>
+    </Notice>
     <Notice v-else-if="_metadata?.state === 'not-processed'">
         <p class="mb-0">
             The metadata of this file has not been extracted yet: it was last read before
