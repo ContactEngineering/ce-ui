@@ -21,6 +21,32 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.36.0 (23Dec26)
+-----------------
+
+- ENH: The bibliography of an analysis shows full citations instead of only
+  DOIs; a DOI that has not been looked up yet is still shown bare
+- ENH: The home page counts only your own datasets, measurements and analyses,
+  and says how many datasets and measurements are shared with you
+- ENH: Clicking the name of an author in the dataset list searches for the
+  datasets of that author
+- ENH: The entries of the list of selected datasets link to the datasets
+- ENH: Notices appear at the bottom right of the page, where they do not cover
+  the buttons of the toolbars
+- BUG: The dataset list and the publication wizard show the description of a
+  dataset as plain text instead of its HTML code
+- BUG: A long measurement name no longer runs out of the box shown when hovering
+  over the bandwidth plot; it is cut off with an ellipsis
+- BUG: The list of selected datasets shows those you have access to, e.g. after
+  signing out, instead of staying empty when one of them is not accessible
+- BUG: Linking an identity such as Google no longer hangs and ends in a blank
+  page when the mail server does not respond
+- BUG: Adding an email address shows that it is in progress and cannot be
+  submitted twice, and a confirmation mail that cannot be sent is reported
+- CI: A release tag creates its page on GitHub from the changelog and uploads
+  the package to PyPI
+- CI: New commits are checked for passwords, keys and tokens
+
 v1.35.1 (23Dec26)
 -----------------
 
