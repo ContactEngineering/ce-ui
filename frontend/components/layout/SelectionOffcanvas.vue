@@ -115,7 +115,9 @@ const selectionIsPublished = computed(() => {
             You have not selected any datasets.
         </p>
         <BListGroup>
-            <BListGroupItem v-for="dataset in datasets">
+            <BListGroupItem v-for="dataset in datasets"
+                            :key="dataset.id"
+                            :href="`/ui/dataset-detail/${dataset.id}/`">
                 <i class="fa fa-layer-group"></i>
                 {{ dataset.name }}
             </BListGroupItem>
