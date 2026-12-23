@@ -82,7 +82,8 @@ function onTap(hit) {
                 <img v-if="_data.thumbnail[measurementIndex(hovered.barIndex)] != null"
                      :src="_data.thumbnail[measurementIndex(hovered.barIndex)]"
                      width="100%" alt="Thumbnail is missing">
-                <span>{{ _data.name[measurementIndex(hovered.barIndex)] }}</span>
+                <!-- A file name can be long and has no spaces to wrap at -->
+                <div class="text-truncate">{{ _data.name[measurementIndex(hovered.barIndex)] }}</div>
             </div>
         </template>
     </PlotFigure>
