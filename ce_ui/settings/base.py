@@ -291,6 +291,10 @@ FIXTURE_DIRS = ()
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
 )
+# https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
+# Seconds. Mails are sent within the request, and without a timeout a mail server
+# that does not respond holds the request until the operating system gives up.
+EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=10)
 
 # ADMIN
 # ------------------------------------------------------------------------------
