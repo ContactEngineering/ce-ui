@@ -21,6 +21,12 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.36.1 (23Dec26)
+-----------------
+
+- BUG: The creator of an unpublished dataset in the dataset list can be clicked
+  to search for their datasets, like the authors of a published one
+
 v1.36.0 (23Dec26)
 -----------------
 
