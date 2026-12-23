@@ -21,6 +21,14 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.35.1 (23Dec26)
+-----------------
+
+- BUG: Datasets and measurements have the same breadcrumb icons on the analysis
+  pages as everywhere else
+- BUG: The dataset list no longer shows a broken DOI link for a published
+  dataset without a DOI
+
 v1.35.0 (2026-12-22)
 --------------------
 
