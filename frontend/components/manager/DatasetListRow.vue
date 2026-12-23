@@ -122,7 +122,8 @@ const summary = computed(() => {
                      variant="dark"
                      :src="`/static/images/cc/${_publication.license}.svg`"
                      title="Dataset can be reused under the terms of a Creative Commons license.">
-                <BBadge v-if="_publication != null"
+                <!-- A publication can be without a DOI, e.g. if registering it failed -->
+                <BBadge v-if="_publication?.doi_name"
                         class="float-end me-2"
                         :href="`https://doi.org/${_publication.doi_name}`">
                     https://doi.org/{{ _publication.doi_name }}
