@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {
+    datasetDates,
     describePublishedDataset,
     describeUnpublishedDataset,
     measurementCountClause
@@ -42,6 +43,40 @@ describe("describePublishedDataset", () => {
     it("leaves out the count if it is unknown", () => {
         expect(sentence("Ada Lovelace", "2026-01-02", undefined)).toBe(
             "This digital surface twin was published by Ada Lovelace on 2026-01-02.");
+    });
+});
+
+describe("datasetDates", () => {
+    it("gives an unpublished dataset the date it was created", () => {
+        expect(datasetDates({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-01-02T12:00:00Z"}))
+            .toEqual([{label: "Created", date: "2026-01-02"}]);
+    });
+
+    it("adds the date of the last change if that is another day", () => {
+        expect(datasetDates({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-03-04T12:00:00Z"}))
+            .toEqual([{label: "Created", date: "2026-01-02"}, {label: "Last modified", date: "2026-03-04"}]);
+    });
+
+    it("gives a published dataset the date of its publication only", () => {
+        expect(datasetDates({
+            created_at: "2026-01-02T10:00:00Z",
+            updated_at: "2026-03-04T12:00:00Z",
+            publication: {datetime: "2026-01-02T10:00:01Z"}
+        })).toEqual([{label: "Published", date: "2026-01-02"}]);
+    });
+
+    it("leaves out dates that are missing or cannot be read", () => {
+        expect(datasetDates({})).toEqual([]);
+        expect(datasetDates(null)).toEqual([]);
+        expect(datasetDates({created_at: "not a date", publication: null})).toEqual([]);
+    });
+});
+
+describe("describePublishedDataset without a date", () => {
+    it("leaves out the date", () => {
+        const {before, after} = describePublishedDataset(null, 2);
+        expect(before + "Ada Lovelace" + after).toBe(
+            "This digital surface twin was published by Ada Lovelace and contains 2 measurements.");
     });
 });
 
