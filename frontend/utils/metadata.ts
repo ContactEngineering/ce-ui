@@ -12,6 +12,9 @@ export type FileMetadata =
     | {state: "available", metadata: any, url: string}
     // The reader reports no metadata for the format of the file
     | {state: "none"}
+    // The size, unit or height scale of the measurement is missing; until they
+    // are set, processing ends before the step that writes the metadata
+    | {state: "incomplete"}
     // The measurement has not been processed since the step was added
     | {state: "not-processed"}
     // The step failed for this measurement
@@ -58,6 +61,10 @@ export async function fetchFileMetadata(topography: any): Promise<FileMetadata> 
     const source = metadataSource(inventory,
         fileUrl(inventory, METADATA_FILENAME) == null && indexUrl != null ? await fetchJson(indexUrl) : null);
     if (!("url" in source)) {
+        // Processing it again would end at the same point
+        if (source.state === "not-processed" && topography.is_metadata_complete === false) {
+            return {state: "incomplete"};
+        }
         return source;
     }
     return {state: "available", metadata: await fetchJson(source.url), url: source.url};

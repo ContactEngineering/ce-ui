@@ -82,6 +82,22 @@ describe("fetchFileMetadata", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("tells that values are missing without which the file is not processed", async () => {
+        expect(await fetchFileMetadata({derived: null, is_metadata_complete: false})).toEqual({state: "incomplete"});
+        // Processed before the metadata step was added, and incomplete since
+        mockGet.mockResolvedValue({data: withoutMetadata});
+        fetchMock.mockResolvedValue(respond({steps: {squeezed: {}}}));
+        expect(await fetchFileMetadata({derived: FOLDER, is_metadata_complete: false})).toEqual({state: "incomplete"});
+        // Complete, so processing it again does extract the metadata
+        expect(await fetchFileMetadata({derived: null, is_metadata_complete: true})).toEqual({state: "not-processed"});
+    });
+
+    it("shows the metadata there is, even if values are missing", async () => {
+        mockGet.mockResolvedValue({data: withMetadata});
+        fetchMock.mockResolvedValue(respond({Scanner: 1}));
+        expect((await fetchFileMetadata({derived: FOLDER, is_metadata_complete: false})).state).toBe("available");
+    });
+
     it("reports a failed request", async () => {
         mockGet.mockResolvedValue({data: withMetadata});
         fetchMock.mockResolvedValue({ok: false, status: 403});
