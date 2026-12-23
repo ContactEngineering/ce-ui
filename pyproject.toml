@@ -41,6 +41,7 @@ dependencies = [
     # detects a dead broker route (see CELERY_BROKER_TRANSPORT_OPTIONS)
     'kombu>=5.7.0',
     'boto3',
+    'requests',
     'argon2-cffi',
     'servestatic',
     'psycopg[binary]',

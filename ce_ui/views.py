@@ -4,8 +4,9 @@ from html import unescape
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Prefetch, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.urls import reverse
+from django.views.decorators.http import require_GET
 from django.views.generic import (DetailView, ListView, RedirectView,
                                   TemplateView, UpdateView)
 from termsandconditions.models import TermsAndConditions
@@ -30,6 +31,8 @@ except ImportError:  # topobank-rest-api reads the deprecated `thumbnail` field
     prefetch_derived_files = None
 
 from ce_ui import breadcrumb
+from ce_ui.citations import format_citation, normalize_doi
+from ce_ui.models import Citation
 from ce_ui.publication_metadata import (add_signposting_header,
                                         publication_metadata)
 from ce_ui.users.models import User
@@ -714,3 +717,32 @@ class UserListView(LoginRequiredMixin, ListView):
     # These next two lines tell the view to index lookups by username
     slug_field = "username"
     slug_url_kwarg = "username"
+
+
+# A bibliography lists a handful of DOIs; this bounds the query
+MAX_CITATIONS_PER_REQUEST = 100
+
+
+@require_GET
+def citations(request):
+    """
+    Return the citations of the DOIs given as `?doi=...&doi=...`.
+
+    The response maps each DOI, as given, to the parts of its citation (see
+    `ce_ui.citations.format_citation`), or to null if it has not been looked up
+    (yet) or the lookup failed. Only reads what `ce_ui.tasks.fetch_citations`
+    stored; it never asks doi.org itself. Public, like the bibliography.
+    """
+    dois = request.GET.getlist("doi")[:MAX_CITATIONS_PER_REQUEST]
+    normalized = {doi: normalize_doi(doi) for doi in dois}
+    stored = dict(
+        Citation.objects.filter(
+            doi__in=[d for d in normalized.values() if d], csl__isnull=False
+        ).values_list("doi", "csl")
+    )
+    return JsonResponse(
+        {
+            doi: format_citation(stored[key]) if key in stored else None
+            for doi, key in normalized.items()
+        }
+    )
