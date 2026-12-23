@@ -201,6 +201,14 @@ function sharingStatusChanged() {
     getDatasets();
 }
 
+/* Search for the datasets of an author, in place of the current search */
+function searchAuthor(name: string) {
+    _searchTerm.value = "";
+    _searchTokens.value = [{type: "author", value: name}];
+    // The search field is at the top, the name that was clicked maybe far below
+    window.scrollTo({top: 0});
+}
+
 
 </script>
 
@@ -271,7 +279,8 @@ function sharingStatusChanged() {
         <BListGroup>
             <DatasetListRow v-for="dataset in _datasets" :key="dataset.id"
                             :dataset="dataset"
-                            v-model:selected="selection.datasetIds">
+                            v-model:selected="selection.datasetIds"
+                            @search-author="searchAuthor">
             </DatasetListRow>
         </BListGroup>
         <p v-if="!_isLoading && _datasets.length === 0" class="text-body-secondary mt-3">

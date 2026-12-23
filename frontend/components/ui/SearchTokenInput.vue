@@ -18,7 +18,7 @@
  */
 
 import axios from "axios";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
 // Chip types offered via `prefix:` syntax
 const TOKEN_TYPES = {
@@ -77,6 +77,14 @@ function emitText() {
     // Free text only applies when no chip is being typed
     text.value = _activeType.value == null ? _input.value : "";
 }
+
+// Follow a text that the parent sets, e.g. when it starts another search. While
+// a chip is being typed, the input holds its value and not the text.
+watch(text, value => {
+    if (_activeType.value == null && value !== _input.value) {
+        _input.value = value;
+    }
+});
 
 function onInput() {
     if (_activeType.value == null) {

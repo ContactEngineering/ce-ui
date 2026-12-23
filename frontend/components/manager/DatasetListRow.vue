@@ -24,6 +24,11 @@ const props = defineProps({
     dataset: Object
 });
 
+const emit = defineEmits<{
+    // The name of an author was clicked: search for their datasets
+    searchAuthor: [name: string]
+}>();
+
 /* The v2 list response embeds the creator's name and a publication summary,
    so a row makes no requests of its own. */
 const _creator = computed(() => props.dataset?.created_by?.name ?? null);
@@ -81,11 +86,9 @@ function toggleVersions() {
         });
 }
 
-const publicationAuthorsPretty = computed(() => {
-    if (_publication.value == null) {
-        return null;
-    }
-    return _publication.value.authors_json.map(author => `${author.first_name} ${author.last_name}`).join(", ");
+const publicationAuthors = computed<string[]>(() => {
+    return (_publication.value?.authors_json ?? []).map(
+        author => `${author.first_name} ${author.last_name}`.trim());
 });
 
 const publicationDatePretty = computed(() => {
@@ -97,15 +100,15 @@ const creationDatePretty = computed(() => {
 });
 
 /* Who published or created the dataset, and how many measurements it contains */
-const summary = computed(() => {
-    const count = props.dataset?.topographies?.length;
-    if (_publication.value != null) {
-        return describePublishedDataset(publicationAuthorsPretty.value, publicationDatePretty.value, count);
-    }
+const publishedSummary = computed(() => {
+    return describePublishedDataset(publicationDatePretty.value, props.dataset?.topographies?.length);
+});
+
+const unpublishedSummary = computed(() => {
     return describeUnpublishedDataset(
         _creator.value,
         props.dataset?.created_at != null ? creationDatePretty.value : null,
-        count);
+        props.dataset?.topographies?.length);
 });
 
 </script>
@@ -146,13 +149,19 @@ const summary = computed(() => {
                     <i class="fa fa-layer-group"></i> {{ dataset.name }}
                 </p>
                 <p v-if="_publication != null" class="dataset-authors">
-                    {{ summary }}
+                    {{ publishedSummary.before }}<template
+                        v-for="(author, index) in publicationAuthors" :key="index"
+                    >{{ index > 0 ? ", " : "" }}<button
+                        type="button"
+                        class="btn btn-link author-link"
+                        :title="`Search for datasets of ${author}`"
+                        @click="emit('searchAuthor', author)">{{ author }}</button></template>{{ publishedSummary.after }}
                 </p>
                 <ThumbnailRow class="mb-3"
                               :data-sources="dataset.topographies">
                 </ThumbnailRow>
                 <p v-if="_publication == null" class="dataset-authors">
-                    {{ summary }}
+                    {{ unpublishedSummary }}
                 </p>
                 <p v-if="dataset.description != null && dataset.description !== ''"
                    class="dataset-description">
@@ -215,6 +224,16 @@ const summary = computed(() => {
 .dataset-authors {
     font-size: medium;
     color: var(--secondary);
+}
+
+/* A name within a sentence: the text of the sentence, without the box of a button */
+.author-link {
+    padding: 0;
+    border: 0;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: start;
+    vertical-align: baseline;
 }
 
 /* The following cuts the description text after 3 display lines */

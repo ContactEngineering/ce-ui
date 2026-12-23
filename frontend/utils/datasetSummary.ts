@@ -17,10 +17,14 @@ function withCount(sentence: string, count: number | null | undefined): string {
 /**
  * The sentence for a published dataset:
  * "This digital surface twin was published by A, B on 2026-01-02 and contains 3 measurements."
+ * Returns what goes before and after the authors, whose names are links.
  */
-export function describePublishedDataset(authors: string, date: string,
-                                         count: number | null | undefined): string {
-    return withCount(`This digital surface twin was published by ${authors} on ${date}`, count);
+export function describePublishedDataset(date: string,
+                                         count: number | null | undefined): {before: string, after: string} {
+    return {
+        before: "This digital surface twin was published by ",
+        after: withCount(` on ${date}`, count)
+    };
 }
 
 /**
