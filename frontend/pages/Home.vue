@@ -28,8 +28,13 @@ onMounted(() => {
     });
 });
 
+function countLine(value: number | undefined, noun: string) {
+    return {value, noun: value === 1 ? noun : `${noun}s`};
+}
+
 // Stat tiles for signed-in users. `accent` drives the tile's top rule and icon
-// color via a CSS custom property, so the palette stays theme-driven.
+// color via a CSS custom property, so the palette stays theme-driven. A tile shows
+// a single `value`, or several `lines` with what each of them counts.
 const stats = computed(() => [
     {
         icon: "fa fa-layer-group",
@@ -52,7 +57,10 @@ const stats = computed(() => [
     {
         icon: "fa fa-fw fa-share-alt",
         label: "Shared with you",
-        value: managerStatistics.value?.nb_surfaces_shared_with_user,
+        lines: [
+            countLine(managerStatistics.value?.nb_surfaces_shared_with_user, "digital surface twin"),
+            countLine(managerStatistics.value?.nb_topographies_shared_with_user, "measurement")
+        ],
         accent: "var(--bs-dark)"
     }
 ]);
@@ -105,7 +113,13 @@ const stats = computed(() => [
                             <i :class="stat.icon" class="stat-icon"></i>
                             <span class="stat-label">{{ stat.label }}</span>
                         </div>
-                        <div class="stat-value">{{ stat.value ?? "—" }}</div>
+                        <template v-if="stat.lines">
+                            <div v-for="line in stat.lines" :key="line.noun" class="stat-line">
+                                <span class="stat-line-value">{{ line.value ?? "—" }}</span>
+                                {{ line.noun }}
+                            </div>
+                        </template>
+                        <div v-else class="stat-value">{{ stat.value ?? "—" }}</div>
                     </div>
                 </a>
             </div>
@@ -270,6 +284,23 @@ a:hover > .stat-tile {
     line-height: 1.1;
     color: var(--bs-emphasis-color);
     margin-top: .4rem;
+}
+
+/* Two lines take about the height of one `.stat-value` */
+.stat-line {
+    line-height: 1.4;
+    color: var(--bs-secondary-color);
+}
+
+.stat-head + .stat-line {
+    margin-top: .4rem;
+}
+
+.stat-line-value {
+    font-family: var(--bs-font-monospace);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
 }
 
 /* Example cards (anonymous) — CTA always visible, subtle lift on hover */
