@@ -21,6 +21,16 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.37.0 (23Dec26)
+-----------------
+
+- ENH: The dataset list can be sorted in either direction and by the date of the
+  last change; the sharing filter moved into the toolbar
+- ENH: Every item of the dataset list shows when it was created, last modified
+  or published on a line of its own
+- BUG: The file metadata tab of a measurement without size, unit or height scale
+  asks for these values instead of suggesting to read the file again
+
 v1.36.1 (23Dec26)
 -----------------
 
