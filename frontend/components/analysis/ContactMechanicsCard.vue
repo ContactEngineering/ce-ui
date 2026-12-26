@@ -469,7 +469,9 @@ function downloadZip() {
                 </p>
                 <LoadingIndicator v-if="_isLoading"/>
                 <BTabs v-if="_selection != null && !_isLoading" v-model="activeTab">
-                    <BTab id="contact-geometry" title="Contact geometry">
+                    <!-- The maps are lazy: each is read from storage, and takes a WebGL
+                         context, only once its tab is opened -->
+                    <BTab id="contact-geometry" title="Contact geometry" lazy>
                         <ZoomableMap colormap="magma"
                                      :folder-url="_selection.folder"
                                      :prefix="`${_selection.dataPath}/dzi/contacting-points/`"
@@ -482,7 +484,7 @@ function downloadZip() {
                             </template>
                         </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-pressure" title="Contact pressure">
+                    <BTab id="contact-pressure" title="Contact pressure" lazy>
                         <ZoomableMap :colorbar="true"
                                      :folder-url="_selection.folder"
                                      :prefix="`${_selection.dataPath}/dzi/pressure/`"
@@ -495,7 +497,7 @@ function downloadZip() {
                             </template>
                         </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-displacement" title="Displacement">
+                    <BTab id="contact-displacement" title="Displacement" lazy>
                         <ZoomableMap :colorbar="true"
                                      :folder-url="_selection.folder"
                                      :prefix="`${_selection.dataPath}/dzi/displacement/`"
@@ -508,7 +510,7 @@ function downloadZip() {
                             </template>
                         </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-gap" title="Gap">
+                    <BTab id="contact-gap" title="Gap" lazy>
                         <ZoomableMap :colorbar="true"
                                      :folder-url="_selection.folder"
                                      :prefix="`${_selection.dataPath}/dzi/gap/`"

@@ -213,7 +213,8 @@ const base64Subjects = computed(() => {
                                                :editable="_editable && !_busy"
                                                @reprocess="forceInspect"/>
                     </BTab>
-                    <BTab id="measurement-visualization" title="Visualization">
+                    <!-- Lazy: the map is read from storage only once it is looked at -->
+                    <BTab id="measurement-visualization" title="Visualization" lazy>
                         <!-- Processing failed: show the error here instead of
                              attempting to render a plot/zoomable image (which
                              would toast and spin forever). -->
@@ -258,8 +259,13 @@ const base64Subjects = computed(() => {
                                     <BAlert :model-value="true" variant="warning">
                                         <p :class="_editable ? 'mb-2' : 'mb-0'">
                                             <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>
-                                            <template v-if="error != null">
+                                            <!-- The reason may name internals: only for
+                                                 those who may edit the measurement -->
+                                            <template v-if="error != null && _editable">
                                                 The zoomable map of this measurement could not be created: {{ error }}
+                                            </template>
+                                            <template v-else-if="error != null">
+                                                The zoomable map of this measurement could not be created.
                                             </template>
                                             <template v-else>
                                                 This measurement does not have a zoomable map yet.
