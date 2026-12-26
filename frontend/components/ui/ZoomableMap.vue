@@ -3,7 +3,8 @@
  * A two-dimensional map (heights, pressure, ...) that can be dragged and
  * zoomed, with a scale bar and, optionally, a color bar. Drawn by zoomdata
  * from the map's `pyramid.ozx` (see `utils/pyramid`). Its toolbar shows the
- * position and value under the pointer and has the tools of the map.
+ * position and value under the pointer and has the tools of the map. Clicking a
+ * map of values shows its cross-sections through that point below it.
  *
  * Where there is no such file, the slot `missing` is shown instead, for the
  * page to say what can be done about it. It gets `error`, why the file could
@@ -12,19 +13,22 @@
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {BAlert, BButton} from "bootstrap-vue-next";
-import {DefaultController, Palettes, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
+import {CrossSections, DefaultController, Palettes, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
 
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
 import {computeColorbarTicks} from "@/utils/colorbar";
 import {type ColormapName, colormapGradient} from "@/utils/colormaps";
 import {triggerBlobDownload} from "@/utils/download";
+import {type ProfileFigure, profileFigure} from "@/utils/mapProfile";
 import {formatMapPosition, formatMapValue} from "@/utils/mapReadout";
 import {fetchPyramid} from "@/utils/pyramid";
+import {TapDetector} from "@/utils/tap";
 
 import ColormapMenu from "@/components/ui/ColormapMenu.vue";
 import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import PlotFigure from "@/components/ui/PlotFigure.vue";
 import Toolbar from "@/components/ui/Toolbar.vue";
 
 const props = withDefaults(defineProps<{
@@ -37,7 +41,8 @@ const props = withDefaults(defineProps<{
     // The colormap, for a map whose colors have a fixed meaning; the user
     // chooses it if this is null
     fixedColormap?: ColormapName | null,
-    // Whether the map shows values, which the color bar and the readout state
+    // Whether the map shows values, which the color bar, the readout and the
+    // cross-sections state
     colorbar?: boolean,
     // Offer the view as a PNG file of this name
     filename?: string | null
@@ -64,6 +69,8 @@ const _incomplete = ref(false);
 const _saving = ref(false);
 
 const _canvas = ref<HTMLCanvasElement | null>(null);
+// On top of the canvas, for the crosshair
+const _overlay = ref<HTMLCanvasElement | null>(null);
 // Counts the loads: each gets a canvas of its own, as the WebGL context of the
 // one before is given up, and the results of an outdated one are dropped
 const _generation = ref(0);
@@ -73,14 +80,27 @@ const _colorbar = shallowRef<{title: string, ticks: ReturnType<typeof computeCol
 
 // What the map shows under the pointer
 const _readout = ref<{x: string, y: string, value: string | null} | null>(null);
+// The cross-sections through the crosshair, or null if there is none
+const _profiles = shallowRef<{
+    position: {x: string, y: string}, value: string | null, x: ProfileFigure, y: ProfileFigure
+} | null>(null);
 // Where the pointer is on the canvas, in CSS pixels
 let pointer: {x: number, y: number} | null = null;
 
 // Not reactive: these own WebGL resources and are driven imperatively
 let engine: ZoomEngine | null = null;
 let controller: DefaultController | null = null;
+let crossSections: CrossSections | null = null;
+const taps = new TapDetector();
+let profilesFrame: number | null = null;
 
 function dispose() {
+    if (profilesFrame != null) {
+        cancelAnimationFrame(profilesFrame);
+        profilesFrame = null;
+    }
+    crossSections?.dispose();
+    crossSections = null;
     controller?.dispose();
     controller = null;
     // Browsers allow few WebGL contexts on a page, and results show many maps
@@ -110,7 +130,68 @@ function updateReadout() {
     };
 }
 
+function updateProfiles() {
+    const crosshair = crossSections?.crosshair;
+    const horizontal = crossSections?.horizontalProfile();
+    const vertical = crossSections?.verticalProfile();
+    if (engine == null || crosshair == null || horizontal == null || vertical == null) {
+        _profiles.value = null;
+        return;
+    }
+    const {size, pixelsPerMeter, unit, colorbarTitle} = engine.config.descriptor;
+    const scale = {size, pixelsPerMeter};
+    // At the level in view, as in the profiles
+    const sample = engine.sampleAt(crosshair.x, crosshair.y, engine.level);
+    _profiles.value = {
+        position: formatMapPosition(crosshair.x, crosshair.y, scale),
+        value: sample == null ? null : formatMapValue(sample.value, unit),
+        x: profileFigure(horizontal, "x", crosshair.x, scale, colorbarTitle),
+        y: profileFigure(vertical, "y", crosshair.y, scale, colorbarTitle)
+    };
+}
+
+/* Once per frame at most: the map moves, and its tiles arrive, in many steps */
+function scheduleProfiles() {
+    if (profilesFrame == null && (crossSections?.crosshair != null || _profiles.value != null)) {
+        profilesFrame = requestAnimationFrame(() => {
+            profilesFrame = null;
+            updateProfiles();
+        });
+    }
+}
+
+/* Show the cross-sections through a point of the canvas, if the map is there */
+function placeCrosshair(x: number, y: number) {
+    const pick = engine?.pick(x, y);
+    if (pick?.sample != null) {
+        crossSections?.place(pick.x, pick.y);
+    }
+}
+
+function clearCrosshair() {
+    crossSections?.clear();
+}
+
+function onPointerUp(event: PointerEvent) {
+    if (taps.up(event)) {
+        const {left, top} = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        placeCrosshair(event.clientX - left, event.clientY - top);
+    }
+}
+
+function onKeyDown(event: KeyboardEvent) {
+    if (engine == null || crossSections == null) {
+        return;
+    }
+    if (event.key === "Enter") {
+        placeCrosshair(engine.size.width / 2, engine.size.height / 2);
+    } else if (event.key === "Escape") {
+        clearCrosshair();
+    }
+}
+
 function onPointerMove(event: PointerEvent) {
+    taps.move(event);
     const {left, top} = (event.currentTarget as HTMLElement).getBoundingClientRect();
     pointer = {x: event.clientX - left, y: event.clientY - top};
     updateReadout();
@@ -131,6 +212,7 @@ async function load() {
     _scaleBar.value = null;
     _colorbar.value = null;
     _readout.value = null;
+    _profiles.value = null;
     try {
         const pyramid = await fetchPyramid(props.folderUrl, props.prefix);
         if (isOutdated()) {
@@ -172,8 +254,18 @@ async function load() {
     engine.on("view", () => {
         updateScaleBar();
         updateReadout();
+        scheduleProfiles();
     });
-    engine.on("tiles", updateReadout);
+    engine.on("tiles", () => {
+        updateReadout();
+        scheduleProfiles();
+    });
+    if (props.colorbar && _overlay.value != null) {
+        crossSections = new CrossSections(engine, {
+            overlayCanvas: _overlay.value,
+            onChange: scheduleProfiles
+        });
+    }
     engine.on("error", () => {
         _incomplete.value = true;
     });
@@ -255,6 +347,16 @@ async function download() {
     }
 }
 
+const _canvasLabel = computed(() => `${props.label}. Drag or use the arrow keys to move, scroll or press + and - to `
+    + (props.colorbar
+        ? "zoom. Click, or press Enter for the center, to show cross-sections; press Escape to remove them."
+        : "zoom."));
+
+const _help = computed(() => "Drag the map to move it and scroll to zoom. "
+    + (props.colorbar ? "Click a point to show the cross-sections through it. " : "")
+    + "The position is measured from the top left corner. Zoomed out, a point of the map is the average of the "
+    + "values it covers.");
+
 const _hasMap = computed(() => _state.value === "loading" || _state.value === "ready");
 
 </script>
@@ -273,9 +375,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
     </BAlert>
     <Toolbar v-if="_hasMap">
         <template #start>
-            <HelpTooltip text="Drag the map to move it and scroll to zoom. The position is measured from the top left
-                               corner. Zoomed out, a point of the map is the average of the values it covers."
-                         label="About this map"/>
+            <HelpTooltip :text="_help" label="About this map"/>
             <span class="zoomable-map-readout small text-body-secondary">
                 <template v-if="_readout != null">
                     <span>x {{ _readout.x }}</span>
@@ -309,9 +409,15 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
     <div v-if="_hasMap" class="zoomable-map">
         <div class="zoomable-map-view">
             <canvas :key="_generation" ref="_canvas" class="zoomable-map-canvas"
-                    :aria-label="`${label}. Drag or use the arrow keys to move, scroll or press + and - to zoom.`"
+                    :aria-label="_canvasLabel"
+                    @keydown="onKeyDown"
+                    @pointercancel="event => taps.cancel(event)"
+                    @pointerdown="event => taps.down(event)"
+                    @pointerup="onPointerUp"
                     @pointermove="onPointerMove"
                     @pointerleave="onPointerLeave"></canvas>
+            <canvas v-if="colorbar" :key="`overlay-${_generation}`" ref="_overlay" class="zoomable-map-overlay"
+                    aria-hidden="true"></canvas>
             <LoadingIndicator v-if="_state === 'loading'" class="zoomable-map-loading"/>
             <div v-if="_scaleBar != null" class="zoomable-map-scalebar">
                 {{ _scaleBar.label }}
@@ -331,6 +437,32 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                      :style="{top: `${tick.relpos}%`}">
                     {{ tick.label }}
                 </div>
+            </div>
+        </div>
+    </div>
+    <div v-if="_profiles != null" class="mt-3">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="zoomable-map-readout small text-body-secondary">
+                <span>Cross-sections through</span>
+                <span>x {{ _profiles.position.x }}</span>
+                <span>y {{ _profiles.position.y }}</span>
+                <span v-if="_profiles.value != null" class="text-body fw-semibold">{{ _profiles.value }}</span>
+            </span>
+            <BButton class="ms-auto"
+                     variant="outline-secondary"
+                     size="sm"
+                     title="Remove the cross-sections"
+                     aria-label="Remove the cross-sections"
+                     @click="clearCrosshair">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </BButton>
+        </div>
+        <div class="zoomable-map-profiles">
+            <div v-for="axis in (['x', 'y'] as const)" :key="axis">
+                <PlotFigure v-bind="_profiles[axis]"
+                            :filename="`${filename ?? 'map'}-profile-${axis}`"
+                            :font-size="13"
+                            :tools="false"/>
             </div>
         </div>
     </div>

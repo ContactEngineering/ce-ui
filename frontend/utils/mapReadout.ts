@@ -16,19 +16,32 @@ export interface MapScale {
 }
 
 /**
- * Position on a map, measured from its top left corner. Both coordinates are
- * in the unit that suits the size of the map, so that it does not change while
- * the pointer moves; in pixels if the size of a pixel is not known.
+ * The unit for positions on a map, and its length in pixels along x and y. The
+ * unit suits the size of the map, so that it is the same everywhere on it; it
+ * is the pixel if the size of one is not known.
  */
-export function formatMapPosition(x: number, y: number, {size, pixelsPerMeter}: MapScale): {x: string, y: string} {
+export function mapUnit({size, pixelsPerMeter}: MapScale): {unit: string, pixels: {x: number, y: number}} {
     if (pixelsPerMeter == null) {
-        return {x: `${Math.floor(x)} px`, y: `${Math.floor(y)} px`};
+        return {unit: "px", pixels: {x: 1, y: 1}};
     }
     const extent = Math.max(size.Width / pixelsPerMeter.Width, size.Height / pixelsPerMeter.Height);
     const [unit, meters] = LENGTH_UNITS.find(([, m]) => extent >= m) ?? LENGTH_UNITS[LENGTH_UNITS.length - 1];
-    const format = (pixels: number, perMeter: number) =>
-        `${formatCoordinate(pixels / perMeter / meters)} ${unit}`;
-    return {x: format(x, pixelsPerMeter.Width), y: format(y, pixelsPerMeter.Height)};
+    return {unit, pixels: {x: pixelsPerMeter.Width * meters, y: pixelsPerMeter.Height * meters}};
+}
+
+/**
+ * Position on a map, measured from its top left corner. See
+ * `mapUnit` for the unit.
+ */
+export function formatMapPosition(x: number, y: number, scale: MapScale): {x: string, y: string} {
+    if (scale.pixelsPerMeter == null) {
+        return {x: `${Math.floor(x)} px`, y: `${Math.floor(y)} px`};
+    }
+    const {unit, pixels} = mapUnit(scale);
+    return {
+        x: `${formatCoordinate(x / pixels.x)} ${unit}`,
+        y: `${formatCoordinate(y / pixels.y)} ${unit}`
+    };
 }
 
 /** Value of a map with its unit; "no data" where it is undefined. */

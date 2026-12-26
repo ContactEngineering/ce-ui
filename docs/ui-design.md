@@ -110,12 +110,15 @@ acts on (tab body, card, page), closed by a hairline, without a frame.
 A zoomable map (`ZoomableMap.vue`) brings its own toolbar, the same wherever
 the map is shown: an ⓘ and the position and value under the pointer on the
 left, the colormap, "Show the whole map" and the download on the right. Only
-the scale bar lies on the map itself.
+the scale bar and the crosshair lie on the map itself.
 
 - The colormap is a view setting, one for all maps and remembered by the
   browser, so that maps stay comparable.
 - A map whose colours have a fixed meaning, such as contact or no contact, has
   no choice of colormap.
+- Clicking a map of values shows the cross-sections through that point below
+  it; dragging always moves the map. The plots appear only then, so that the
+  map keeps the room, and cover the part of the map in view.
 
 ## Buttons
 
