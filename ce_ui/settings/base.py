@@ -850,15 +850,14 @@ DELETE_EXISTING_FILES = env.bool("TOPOBANK_DELETE_EXISTING_FILES", default=False
 # ------------------------------------------------------------------------------
 TOPOBANK_THUMBNAIL_FORMAT = "jpeg"  # File format for thumbnails
 # The files derived from each measurement's data file: the squeezed datafile
-# (analyses, downloads, the line scan plot), the thumbnail, the JPEG deep zoom
-# images of maps (`ce_ui.steps`), the height pyramid of maps
-# (`pyramid.ozx`, a zipped OME-Zarr that a viewer reads by range requests), and
-# the metadata in the header of the data file (`metadata.json`, the measurement
+# (analyses, downloads, the line scan plot), the thumbnail, the height pyramid of
+# maps (`pyramid.ozx`, a zipped OME-Zarr that the zoomable map on the
+# measurement page, `ZoomableMap.vue`, reads by range requests), and the
+# metadata in the header of the data file (`metadata.json`, the measurement
 # page's "File metadata")
 TOPOBANK_PROCESSING_STEPS = [
     "squeezed",
     "thumbnail",
-    "ce_ui.steps.DeepZoomStep",
     "pyramid",
     "metadata",
 ]

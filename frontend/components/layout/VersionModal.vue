@@ -45,12 +45,12 @@ const _versions = ref([]);
                 <td><a href="https://github.com/bootstrap-vue-next/">Website</a></td>
             </tr>
             <tr>
-                <td>OpenSeadragon</td>
+                <td>zoomdata</td>
                 <td></td>
-                <td><a href="https://github.com/ContactEngineering/topobank/blob/develop/LICENSE-openseadragon.txt">
-                    BSD 3-Clause
+                <td><a href="https://github.com/ContactEngineering/zoomdata/blob/main/LICENSE">
+                    MIT
                 </a></td>
-                <td><a href="https://openseadragon.github.io/">Website</a></td>
+                <td><a href="https://github.com/ContactEngineering/zoomdata">Website</a></td>
             </tr>
             <tr v-for="[key, value] in Object.entries(_versions)">
                 <td>{{ key }}</td>

@@ -401,30 +401,67 @@ $side-tabs-bg: $white;
 }
 
 
-/** Container for deep zoom images */
+/** Zoomable maps, `ZoomableMap.vue` */
 
-.dzi-container {
+.zoomable-map {
     display: flex;
     align-items: stretch;
     flex-direction: row;
 }
 
-.dzi-view {
-    float: left;
-    width: calc(100% - 1em);
+.zoomable-map-view {
+    flex: 1 1 0;
+    min-width: 0;
     aspect-ratio: 4 / 3;
+    position: relative;
 }
 
-.dzi-colorbar {
-    width: 8em;
+/* The viewer sizes the drawing buffer of the canvas to its layout size */
+.zoomable-map-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.zoomable-map-loading {
+    position: absolute;
+    inset: 0;
+}
+
+.zoomable-map-fit {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+}
+
+.zoomable-map-scalebar {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    padding: 2px 6px 6px;
+    background: rgba(255, 255, 255, 0.7);
+    color: black;
+    text-align: center;
+    pointer-events: none;
+
+    div {
+        height: 2px;
+        margin: 0 auto;
+        background: black;
+    }
+}
+
+.zoomable-map-colorbar {
+    flex: 0 0 8em;
     margin-left: 5px;
-    float: right;
 }
 
 
-/** Color bars for deep zoom image views */
+/** Color bars of zoomable maps */
 
-.dzi-colorbar-column {
+.zoomable-map-colorbar-column {
     margin-left: 5px;
     width: 20px;
     height: 300px;
@@ -436,7 +473,11 @@ $side-tabs-bg: $white;
     background: linear-gradient(to top, #440154, #48186a, #472d7b, #424086, #3b528b, #33638d, #2c728e, #26818e, #21908c, #1f9f88, #28ae80, #3ebc74, #5dc963, #82d34c, #abdc32, #d5e21a, #fde725);
 }
 
-.dzi-colorbar-tick {
+.background-magma {
+    background: linear-gradient(to top, #000004, #0b0924, #1d1147, #36106b, #51127c, #6a1c81, #832681, #9c2e7f, #b73779, #d0416f, #e75263, #f56b5c, #fc8961, #fea772, #fec488, #fde2a3, #fcfdbf);
+}
+
+.zoomable-map-colorbar-tick {
     background: black;
     height: 1px;
     width: 5px;
@@ -445,14 +486,14 @@ $side-tabs-bg: $white;
     transform: translateY(-50%);
 }
 
-.dzi-colorbar-text {
+.zoomable-map-colorbar-text {
     justify-content: center;
     align-items: center;
     position: absolute;
     transform: translateY(-50%);
 }
 
-.dzi-colorbar-title {
+.zoomable-map-colorbar-title {
     align-content: center;
 }
 

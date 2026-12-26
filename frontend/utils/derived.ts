@@ -8,17 +8,15 @@ import axios from "axios";
  * `derived` (a URL in v1, `{id, url}` in v2); fetching it gives the inventory,
  * `{filename: manifest}`, where each manifest carries the file's URL as `file`.
  *
- * Older versions of the API do not link the folder but serve the thumbnail,
- * squeezed datafile and deep zoom folder as fields of their own; the helpers
- * below fall back to those.
+ * Older versions of the API do not link the folder but serve the thumbnail and
+ * the squeezed datafile as fields of their own; the helpers below fall back to
+ * those.
  */
 
 /** Name of the squeezed datafile (NetCDF, variables `x` and `heights` for a line scan) */
 export const SQUEEZED_FILENAME = "squeezed.nc";
 /** Stem of the thumbnail's name (`thumbnail.<format>`) */
 export const THUMBNAIL_STEM = "thumbnail";
-/** Name of the descriptor of the deep zoom images */
-export const DEEPZOOM_FILENAME = "dzi.json";
 /** Name of the metadata in the header of the data file, as its reader reports it */
 export const METADATA_FILENAME = "metadata.json";
 /** Name of the index of the derived folder: its files, and the steps that wrote them */
@@ -43,22 +41,6 @@ function linkUrl(link: any): string | null {
  */
 export function derivedFolderUrl(topography: any): string | null {
     return linkUrl(topography?.derived);
-}
-
-/**
- * URL of the folder that holds the deep zoom images (`dzi.json` and
- * `dzi_files/...`) of a measurement, or null if it has none.
- *
- * The API serves `deepzoom` as long as the derived folder holds `dzi.json`, so
- * it tells whether there are deep zoom images without fetching the inventory;
- * the images themselves are read from the derived folder where it is linked.
- */
-export function deepZoomFolderUrl(topography: any): string | null {
-    const deepzoom = linkUrl(topography?.deepzoom);
-    if (deepzoom == null) {
-        return null;
-    }
-    return derivedFolderUrl(topography) ?? deepzoom;
 }
 
 /** URL of the file `filename` in `inventory`, or null if there is none. */
