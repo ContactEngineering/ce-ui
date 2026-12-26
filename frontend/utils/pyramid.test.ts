@@ -91,6 +91,20 @@ describe("renewableUrl", () => {
         expect(mockGet).toHaveBeenCalledOnce();
     });
 
+    it("keeps a renewal that is under way when the old URL is rejected again", async () => {
+        const source = renewableUrl(FOLDER, "pyramid.ozx", "old");
+        mockGet.mockResolvedValue({data: {"pyramid.ozx": {file: "new"}}});
+        source.invalidate();
+        const first = source.url();
+        source.invalidate();
+        expect(await Promise.all([first, source.url()])).toEqual(["new", "new"]);
+        expect(mockGet).toHaveBeenCalledOnce();
+        // Once it has arrived, the new URL can be rejected in turn
+        source.invalidate();
+        await source.url();
+        expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
     it("asks again after a failure, and tells if the file is gone", async () => {
         const source = renewableUrl(FOLDER, "pyramid.ozx", "old");
         source.invalidate();

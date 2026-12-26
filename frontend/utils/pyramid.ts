@@ -37,6 +37,8 @@ async function fetchInventory(folderUrl: string): Promise<Inventory> {
  */
 export function renewableUrl(folderUrl: string, filename: string, url: string): UrlSource {
     let current: Promise<string> | null = Promise.resolve(url);
+    // A new inventory is being fetched
+    let renewing = false;
     const renew = async () => {
         const renewed = fileUrl(await fetchInventory(folderUrl), filename);
         if (renewed == null) {
@@ -47,7 +49,10 @@ export function renewableUrl(folderUrl: string, filename: string, url: string): 
     return {
         url() {
             if (current == null) {
-                const request = renew();
+                renewing = true;
+                const request = renew().finally(() => {
+                    renewing = false;
+                });
                 current = request;
                 // Ask again next time if this failed
                 request.catch(() => {
@@ -59,7 +64,10 @@ export function renewableUrl(folderUrl: string, filename: string, url: string): 
             return current;
         },
         invalidate() {
-            current = null;
+            // The URL that is on its way is not the one that was rejected
+            if (!renewing) {
+                current = null;
+            }
         }
     };
 }

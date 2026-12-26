@@ -155,7 +155,11 @@ function updateCard() {
 function onSelected(selection) {
     const path = selection.columns.auxiliary.dataPath[selection.index];
     const analysisId = parseInt(selection.sourceName.split("-")[1]);
-    const folder = _analysesById[analysisId].folder;
+    const folder = _analysesById[analysisId]?.folder;
+    if (folder == null) {
+        // The result was replaced since the plot was drawn
+        return;
+    }
     _isLoading.value = true;
     axios.get(folder).then(response => {
         _isLoading.value = false;
@@ -188,10 +192,18 @@ async function renewSelected() {
     try {
         // A PUT request triggers renewal of the analysis
         const response = await axios.put(_analysesById[id].url);
-        // The result on screen is gone; the task button follows the new task and
-        // the card is updated once it has finished
-        _selection.value = null;
+        // The result is gone: the task button follows the new task, and the
+        // card is updated once that has finished. Until then its series is
+        // not plotted, so that no point of the old result can be picked.
+        // Another result may have been picked meanwhile; that one stays.
+        if (_selection.value?.analysisId === id) {
+            _selection.value = null;
+        }
         _analyses.value = _analyses.value.map(analysis => analysis.id === id ? response.data : analysis);
+        delete _analysesById[id];
+        _analysesById[response.data.id] = response.data;
+        _dataSources.value = (_dataSources.value ?? []).filter(dataSource =>
+            parseInt(dataSource.sourceName.split("-")[1]) !== id);
     } catch (error) {
         toast.create({
             title: "Could not run the analysis again",
