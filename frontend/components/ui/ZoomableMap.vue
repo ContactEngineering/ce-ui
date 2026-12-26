@@ -2,7 +2,8 @@
 /**
  * A two-dimensional map (heights, pressure, ...) that can be dragged and
  * zoomed, with a scale bar and, optionally, a color bar. Drawn by zoomdata
- * from the map's `pyramid.ozx` (see `utils/pyramid`).
+ * from the map's `pyramid.ozx` (see `utils/pyramid`). Its toolbar shows the
+ * position and value under the pointer and has the tools of the map.
  *
  * Where there is no such file, the slot `missing` is shown instead, for the
  * page to say what can be done about it. It gets `error`, why the file could
@@ -11,14 +12,20 @@
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {BAlert, BButton} from "bootstrap-vue-next";
-import {DefaultController, Palettes, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
+import {DefaultController, Palettes, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
 
 import {useToast} from "@/composables/toast";
+import {useColormap} from "@/stores/maps";
 import {computeColorbarTicks} from "@/utils/colorbar";
+import {type ColormapName, colormapGradient} from "@/utils/colormaps";
 import {triggerBlobDownload} from "@/utils/download";
+import {formatMapPosition, formatMapValue} from "@/utils/mapReadout";
 import {fetchPyramid} from "@/utils/pyramid";
 
+import ColormapMenu from "@/components/ui/ColormapMenu.vue";
+import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import Toolbar from "@/components/ui/Toolbar.vue";
 
 const props = withDefaults(defineProps<{
     // The folder the map is in; null if there is none
@@ -27,19 +34,25 @@ const props = withDefaults(defineProps<{
     prefix?: string,
     // What the map shows, for screen readers
     label?: string,
-    colormap?: "viridis" | "magma",
+    // The colormap, for a map whose colors have a fixed meaning; the user
+    // chooses it if this is null
+    fixedColormap?: ColormapName | null,
+    // Whether the map shows values, which the color bar and the readout state
     colorbar?: boolean,
     // Offer the view as a PNG file of this name
     filename?: string | null
 }>(), {
     prefix: "",
     label: "Zoomable map",
-    colormap: "viridis",
+    fixedColormap: null,
     colorbar: false,
     filename: null
 });
 
 const toast = useToast();
+
+const _chosenColormap = useColormap();
+const _colormap = computed(() => props.fixedColormap ?? _chosenColormap.value);
 
 type State = "loading" | "ready" | "missing" | "failed";
 
@@ -57,6 +70,11 @@ const _generation = ref(0);
 
 const _scaleBar = ref<{width: number, label: string} | null>(null);
 const _colorbar = shallowRef<{title: string, ticks: ReturnType<typeof computeColorbarTicks>} | null>(null);
+
+// What the map shows under the pointer
+const _readout = ref<{x: string, y: string, value: string | null} | null>(null);
+// Where the pointer is on the canvas, in CSS pixels
+let pointer: {x: number, y: number} | null = null;
 
 // Not reactive: these own WebGL resources and are driven imperatively
 let engine: ZoomEngine | null = null;
@@ -77,6 +95,32 @@ function updateScaleBar() {
         : scaleBarLength(pixelsPerMeter.Width, engine.view.k);
 }
 
+/* Also needed when the map moves or gets sharper under a pointer at rest */
+function updateReadout() {
+    // Reads what is loaded, and never requests data
+    const pick: Pick | null = engine == null || pointer == null ? null : engine.pick(pointer.x, pointer.y);
+    if (engine == null || pick?.sample == null) {
+        _readout.value = null;
+        return;
+    }
+    const {size, pixelsPerMeter, unit} = engine.config.descriptor;
+    _readout.value = {
+        ...formatMapPosition(pick.x, pick.y, {size, pixelsPerMeter}),
+        value: props.colorbar ? formatMapValue(pick.sample.value, unit) : null
+    };
+}
+
+function onPointerMove(event: PointerEvent) {
+    const {left, top} = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    pointer = {x: event.clientX - left, y: event.clientY - top};
+    updateReadout();
+}
+
+function onPointerLeave() {
+    pointer = null;
+    updateReadout();
+}
+
 async function load() {
     dispose();
     const generation = ++_generation.value;
@@ -86,6 +130,7 @@ async function load() {
     _incomplete.value = false;
     _scaleBar.value = null;
     _colorbar.value = null;
+    _readout.value = null;
     try {
         const pyramid = await fetchPyramid(props.folderUrl, props.prefix);
         if (isOutdated()) {
@@ -105,13 +150,15 @@ async function load() {
         }
         const created = await ZoomEngine.create(_canvas.value, {
             source: new ZarrSource(pyramid.source),
-            colorPalette: Palettes[props.colormap](256)
+            colorPalette: Palettes[_colormap.value](256)
         });
         if (isOutdated()) {
             created.dispose({releaseContext: true});
             return;
         }
         engine = created;
+        // Another one may have been chosen while the map was loading
+        engine.setColorPalette(Palettes[_colormap.value](256));
     } catch (error) {
         if (!isOutdated()) {
             _error.value = error instanceof Error ? error.message : String(error);
@@ -122,7 +169,11 @@ async function load() {
 
     // Tilting shows values as heights, which not all maps are
     controller = new DefaultController(engine, {orbit: false});
-    engine.on("view", updateScaleBar);
+    engine.on("view", () => {
+        updateScaleBar();
+        updateReadout();
+    });
+    engine.on("tiles", updateReadout);
     engine.on("error", () => {
         _incomplete.value = true;
     });
@@ -141,6 +192,7 @@ async function load() {
 
 onMounted(load);
 watch(() => [props.folderUrl, props.prefix], load);
+watch(_colormap, name => engine?.setColorPalette(Palettes[name](256)));
 
 onBeforeUnmount(() => {
     _generation.value++;
@@ -219,20 +271,48 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             Try again
         </BButton>
     </BAlert>
+    <Toolbar v-if="_hasMap">
+        <template #start>
+            <HelpTooltip text="Drag the map to move it and scroll to zoom. The position is measured from the top left
+                               corner. Zoomed out, a point of the map is the average of the values it covers."
+                         label="About this map"/>
+            <span class="zoomable-map-readout small text-body-secondary">
+                <template v-if="_readout != null">
+                    <span>x {{ _readout.x }}</span>
+                    <span>y {{ _readout.y }}</span>
+                    <span v-if="_readout.value != null" class="text-body fw-semibold">{{ _readout.value }}</span>
+                </template>
+                <template v-else>
+                    {{ colorbar ? "Point at the map to read values" : "Point at the map to read positions" }}
+                </template>
+            </span>
+        </template>
+        <ColormapMenu v-if="fixedColormap == null" v-model="_chosenColormap" :disabled="_state !== 'ready'"/>
+        <BButton variant="outline-secondary"
+                 size="sm"
+                 title="Show the whole map"
+                 aria-label="Show the whole map"
+                 :disabled="_state !== 'ready'"
+                 @click="fit">
+            <i class="fa-solid fa-expand" aria-hidden="true"></i>
+        </BButton>
+        <BButton v-if="filename != null"
+                 variant="outline-secondary"
+                 size="sm"
+                 title="Download the view as PNG"
+                 aria-label="Download the view as PNG"
+                 :disabled="_state !== 'ready' || _saving"
+                 @click="download">
+            <i class="fa-solid fa-download" aria-hidden="true"></i>
+        </BButton>
+    </Toolbar>
     <div v-if="_hasMap" class="zoomable-map">
         <div class="zoomable-map-view">
             <canvas :key="_generation" ref="_canvas" class="zoomable-map-canvas"
-                    :aria-label="`${label}. Drag or use the arrow keys to move, scroll or press + and - to zoom.`"></canvas>
+                    :aria-label="`${label}. Drag or use the arrow keys to move, scroll or press + and - to zoom.`"
+                    @pointermove="onPointerMove"
+                    @pointerleave="onPointerLeave"></canvas>
             <LoadingIndicator v-if="_state === 'loading'" class="zoomable-map-loading"/>
-            <BButton v-if="_state === 'ready'"
-                     class="zoomable-map-fit"
-                     variant="light"
-                     size="sm"
-                     title="Show the whole map"
-                     aria-label="Show the whole map"
-                     @click="fit">
-                <i class="fa-solid fa-expand" aria-hidden="true"></i>
-            </BButton>
             <div v-if="_scaleBar != null" class="zoomable-map-scalebar">
                 {{ _scaleBar.label }}
                 <div :style="{width: `${_scaleBar.width}px`}"></div>
@@ -242,7 +322,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             <div class="zoomable-map-colorbar-title">
                 {{ _colorbar.title }}
             </div>
-            <div :class="`zoomable-map-colorbar-column background-${colormap}`">
+            <div class="zoomable-map-colorbar-column" :style="{background: colormapGradient(_colormap)}">
                 <div v-for="tick in _colorbar.ticks" class="zoomable-map-colorbar-tick"
                      :style="{top: `${tick.relpos}%`}"></div>
             </div>
@@ -263,9 +343,4 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             Try again
         </BButton>
     </BAlert>
-    <div v-if="_state === 'ready' && filename != null" class="d-flex justify-content-end mt-2">
-        <BButton variant="outline-secondary" size="sm" :disabled="_saving" @click="download">
-            <i class="fa-solid fa-download me-1" aria-hidden="true"></i>Download PNG
-        </BButton>
-    </div>
 </template>

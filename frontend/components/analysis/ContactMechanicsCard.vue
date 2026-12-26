@@ -488,7 +488,7 @@ function downloadZip() {
                     <!-- The maps are lazy: each is read from storage, and takes a WebGL
                          context, only once its tab is opened -->
                     <BTab id="contact-geometry" title="Contact geometry" lazy>
-                        <ZoomableMap colormap="magma"
+                        <ZoomableMap fixed-colormap="magma"
                                      :folder-url="_selection.folder"
                                      :prefix="`${_selection.dataPath}/dzi/contacting-points/`"
                                      filename="contacting-points"
