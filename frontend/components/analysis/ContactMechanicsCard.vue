@@ -163,6 +163,10 @@ function onSelected(selection) {
     _isLoading.value = true;
     axios.get(folder).then(response => {
         _isLoading.value = false;
+        if (_analysesById[analysisId]?.folder !== folder) {
+            // The analysis was run again while the folder was read
+            return;
+        }
         _selection.value = {
             analysisId: analysisId,
             dataPath: path,
