@@ -423,8 +423,8 @@ function searchAuthor(name: string) {
 <style scoped>
 .dataset-table {
     table-layout: fixed;
-    /* The fixed columns take 50.5rem; leave the name at least 12rem */
-    min-width: 62.5rem;
+    /* The fixed columns take 54.5rem; leave the name at least 12rem */
+    min-width: 66.5rem;
 }
 
 .dataset-table th {
@@ -449,8 +449,9 @@ function searchAuthor(name: string) {
     width: 3.5rem;
 }
 
+/* "Published 2026-01-02" */
 .dataset-date {
-    width: 7rem;
+    width: 11rem;
 }
 
 .dataset-actions {

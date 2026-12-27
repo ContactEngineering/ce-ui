@@ -46,16 +46,25 @@ const _nbMeasurements = computed(() => props.dataset?.topographies?.length ?? 0)
                           :expandable="false"/>
         </td>
         <td>
+            <!-- The tags take at most half of the cell and are cut off there, so
+                 that any number of them leaves the name its room -->
             <div class="d-flex align-items-center gap-1">
-                <a :href="_url" class="fw-semibold text-truncate" :title="dataset.name">{{ dataset.name }}</a>
-                <span v-if="dataset.version != null" class="badge text-bg-secondary">v{{ dataset.version }}</span>
-                <span v-for="tag of dataset.tags" :key="tag" class="badge text-bg-success">{{ tag }}</span>
+                <a :href="_url" class="dataset-name fw-semibold text-truncate" :title="dataset.name">{{ dataset.name }}</a>
+                <span v-if="dataset.version != null"
+                      class="badge text-bg-secondary flex-shrink-0">v{{ dataset.version }}</span>
+                <span v-if="dataset.tags?.length > 0"
+                      class="dataset-tags d-flex gap-1" :title="dataset.tags.join(', ')">
+                    <span v-for="tag of dataset.tags" :key="tag"
+                          class="badge text-bg-success text-truncate">{{ tag }}</span>
+                </span>
             </div>
         </td>
         <td class="text-truncate" :title="_byline">{{ _byline }}</td>
         <td class="text-end">{{ _nbMeasurements }}</td>
         <td class="text-nowrap" :title="_date?.title">
-            <template v-if="_date != null">{{ _date.date }}</template>
+            <template v-if="_date != null">
+                <span class="small text-body-secondary">{{ _date.label }}</span> {{ _date.date }}
+            </template>
         </td>
         <td class="text-center">
             <i v-if="_group != null" class="fa-solid text-body-secondary"
@@ -74,3 +83,22 @@ const _nbMeasurements = computed(() => props.dataset?.topographies?.length ?? 0)
         </td>
     </tr>
 </template>
+
+<style scoped>
+.dataset-name {
+    min-width: 0;
+}
+
+.dataset-tags {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+}
+
+/* A long tag is cut off, and the last one where the tags end */
+.dataset-tags > .badge {
+    flex: 0 1 auto;
+    min-width: 2rem;
+}
+</style>

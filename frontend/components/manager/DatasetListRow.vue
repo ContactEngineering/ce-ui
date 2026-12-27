@@ -136,10 +136,10 @@ const unpublishedSummary = computed(() => {
                     https://doi.org/{{ _publication.doi_name }}
                 </BBadge>
                 <!-- The icon is that of the group in the "Show" filter -->
-                <p v-if="group != null && dataset.sharing_status !== 'published'"
-                   class='badge text-bg-info me-1'>
+                <p v-if="group != null" class='badge text-bg-info me-1'>
                     <i class="fa-solid me-1" :class="group.icon" aria-hidden="true"></i><template
-                        v-if="dataset.sharing_status === 'own'">Created by you</template><template
+                        v-if="dataset.sharing_status === 'published'">Public</template><template
+                        v-else-if="dataset.sharing_status === 'own'">Created by you</template><template
                         v-else-if="_creator == null">Shared with you</template><template
                         v-else>Created by {{ _creator }} and shared with you</template>
                 </p>

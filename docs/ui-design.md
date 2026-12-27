@@ -266,7 +266,8 @@ group of icon toggles at the right of the toolbar, before the actions
 (`useViewMode` in `stores/views.ts` remembers the choice per kind of page).
 
 - The dataset list has three: a **compact list** (a table, one line per
-  dataset, at most three thumbnails and the count of the rest), **cards** (the
+  dataset, at most three thumbnails and the count of the rest, tags cut off
+  at half the name's column), **cards** (the
   default: everything about a dataset) and a **grid** of tiles (a mosaic of up
   to six measurements, name, byline, date).
 - Every view has the same selection, the same actions (View, Analyze,
