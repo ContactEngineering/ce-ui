@@ -112,6 +112,27 @@ describe("profilePanel", () => {
         expect(title(profilePanel(spec("x")))).toBeUndefined();
     });
 
+    it("leaves out value labels that would touch, beside the map", () => {
+        const labels = (valueDomain: [number, number]) => find(
+            profilePanel(spec("y", {valueDomain})), node => node.attrs?.["data-tick"] === "value");
+        // Short labels all fit
+        expect(labels([-10, 10]).length).toBeGreaterThan(1);
+        // Long ones do not: pressures that differ in the seventh digit
+        const long = labels([1000000, 1000002]);
+        expect(long.length).toBeGreaterThan(0);
+        const spans = long.map(node => {
+            const width = 0.56 * 11 * [...node.text!].length;
+            return [(node.attrs.x as number) - width / 2, (node.attrs.x as number) + width / 2];
+        });
+        for (let i = 1; i < spans.length; i++) {
+            expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
+        }
+        // Every tick is still marked
+        const marks = (valueDomain: [number, number]) => find(profilePanel(spec("y", {valueDomain})),
+            node => node.tag === "line" && node.attrs.y2 === PANEL_TOP - 4 && node.attrs.y1 === PANEL_TOP).length;
+        expect(marks([1000000, 1000002])).toBeGreaterThan(long.length);
+    });
+
     it("has no crosshair if it is out of view, and survives an empty profile", () => {
         expect(crosshairLine(profilePanel(spec("x", {crosshair: 180})))).toBeUndefined();
         const empty = {positions: new Float64Array(0), values: new Float64Array(0), stride: 1, level: 0};
