@@ -21,6 +21,34 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.38.0 (27Dec26)
+-----------------
+
+- ENH: Maps of measurements and contact mechanics results are drawn from the
+  stored values instead of compressed images, and load only the parts in view
+- ENH: Measurements and contact mechanics results without a zoomable map offer a
+  button that creates it
+- ENH: The toolbar of zoomable maps shows the position and value under the
+  pointer and offers colormaps, one of them diverging and centered on zero
+- ENH: Clicking a zoomable map shows the cross-sections along x and y through
+  that point, lined up with the map; the color bar is a strip above the map
+- ENH: Zoomable maps of values can be looked at as a surface in 3D, turned and
+  tilted, with a slider for the vertical exaggeration
+- ENH: The enlarged contact mechanics card has side tabs: its plots, then the
+  maps and distributions of one point, which the breadcrumb can switch too
+- ENH: The dataset list has a compact, a card and a grid view, a "Show" filter
+  of groups that combine, and one date per dataset to sort by
+- ENH: The arrows beside a measurement in the breadcrumbs say where they go, and
+  a step with them keeps the view of the map
+- API: Processing a measurement no longer writes JPEG deep zoom images, which
+  other clients of the API may have used; the zoomable map replaces them
+- MAINT: Update npm dependencies: Fontsource IBM Plex 6 (WOFF2 only),
+  webpack-cli 8, webpack 5.114.4
+- MAINT: Icons stand for one action each: show everything, zoom with the wheel,
+  open on a page of its own, refresh and run again have icons of their own
+- BUILD: OpenSeadragon is no longer a dependency; maps are drawn by zoomdata,
+  which needs a browser with WebGL 2
+
 v1.37.0 (23Dec26)
 -----------------
 
