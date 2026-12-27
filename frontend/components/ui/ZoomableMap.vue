@@ -19,7 +19,8 @@ import {CrossSections, DefaultController, type Pick, scaleBarLength, supportsWeb
 
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
-import {computeColorbarTicks} from "@/utils/colorbar";
+import {fitColorbarTicks} from "@/utils/colorbar";
+import {estimateLabelWidth} from "@/utils/label";
 import {type ColormapName, colormapGradient, colormapPalette, colormapRange} from "@/utils/colormaps";
 import {triggerBlobDownload, triggerBrowserDownload} from "@/utils/download";
 import {buildFigure} from "@/utils/figure";
@@ -68,7 +69,24 @@ const _colormap = computed(() => props.fixedColormap ?? _chosenColormap.value);
 const _colorRange = computed(() => _dataRange.value == null ? null : colormapRange(_colormap.value, _dataRange.value));
 const _colorbar = computed(() => _colorbarTitle.value == null || _colorRange.value == null ? null : {
     title: _colorbarTitle.value,
-    ticks: computeColorbarTicks(_colorRange.value[0], _colorRange.value[1], 8)
+    // As many as fit: fewer on a narrow map or with long numbers
+    ticks: fitColorbarTicks(_colorRange.value[0], _colorRange.value[1], _colorbarWidth.value,
+        label => estimateLabelWidth([{text: label}], 12))
+});
+// The width of the strip of the color bar, to tell how many labels fit
+const _colorbarScale = ref<HTMLElement | null>(null);
+const _colorbarWidth = ref(384);
+const colorbarObserver = new ResizeObserver(entries => {
+    const width = entries[0].contentRect.width;
+    if (width > 0) {
+        _colorbarWidth.value = width;
+    }
+});
+watch(_colorbarScale, element => {
+    colorbarObserver.disconnect();
+    if (element != null) {
+        colorbarObserver.observe(element);
+    }
 });
 
 /* Colors and the values they stand for; both apply at once, without loading anything */
@@ -384,6 +402,7 @@ watch(_colormap, applyColormap);
 onBeforeUnmount(() => {
     _generation.value++;
     rootObserver.disconnect();
+    colorbarObserver.disconnect();
     dispose();
 });
 
@@ -511,6 +530,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                    :disabled="_state !== 'ready' || _saving">
             <template #button-content>
                 <i class="fa-solid fa-download" aria-hidden="true"></i>
+                <span class="visually-hidden">Download</span>
             </template>
             <BDropdownItemButton @click="download">Map as shown (PNG)</BDropdownItemButton>
             <BDropdownItemButton :disabled="_profiles == null" @click="downloadProfile('x')">
@@ -534,7 +554,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
          :style="_aligned ? {gridTemplateColumns: `minmax(0, 1fr) ${PANEL_SIDE}px`} : null">
         <div v-if="_colorbar != null" class="zoomable-map-colorbar">
             <span class="zoomable-map-colorbar-title">{{ _colorbar.title }}</span>
-            <div class="zoomable-map-colorbar-scale">
+            <div ref="_colorbarScale" class="zoomable-map-colorbar-scale">
                 <div class="zoomable-map-colorbar-strip"
                      :style="{background: colormapGradient(_colormap, 'to right')}"></div>
                 <span v-for="tick in _colorbar.ticks" class="zoomable-map-colorbar-tick"

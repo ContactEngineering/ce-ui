@@ -35,3 +35,27 @@ export function computeColorbarTicks(min: number, max: number, maxTicks: number 
     }
     return ticks;
 }
+
+/**
+ * Ticks for a horizontal colorbar of a given width: as many as `maxTicks`
+ * where their labels fit next to each other, and fewer where they do not,
+ * e.g. for a narrow bar or long numbers.
+ *
+ * @param width Width of the bar, in pixels.
+ * @param labelWidth Width of a label, in pixels.
+ * @param gap Room to leave between two labels, in pixels.
+ */
+export function fitColorbarTicks(min: number, max: number, width: number, labelWidth: (label: string) => number,
+                                 maxTicks: number = 8, gap: number = 8): ColorbarTick[] {
+    let ticks: ColorbarTick[] = [];
+    for (let count = maxTicks; count >= 1; count--) {
+        ticks = computeColorbarTicks(min, max, count);
+        const fits = ticks.every((tick, i) => i === 0
+            || Math.abs(tick.relpos - ticks[i - 1].relpos) / 100 * width
+            >= (labelWidth(tick.label) + labelWidth(ticks[i - 1].label)) / 2 + gap);
+        if (fits) {
+            break;
+        }
+    }
+    return ticks;
+}
