@@ -254,7 +254,8 @@ const base64Subjects = computed(() => {
                                          :colorbar="true"
                                          :filename="slugifyFilename(_topography.name)"
                                          :folder-url="_derivedFolderUrl"
-                                         :label="`Heights of ${_topography.name}`">
+                                         :label="`Heights of ${_topography.name}`"
+                                         view-key="measurement">
                                 <!-- Processed before zoomable maps were
                                      created, or creating it failed -->
                                 <template #missing="{ error }">

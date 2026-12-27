@@ -9,6 +9,7 @@ import pytest
 from django.urls import reverse
 from topobank.testing.factories import (SurfaceFactory, Topography1DFactory,
                                         UserFactory)
+from topobank.authorization import get_anonymous_user
 from topobank_publication.models import Publication
 
 from ce_ui import breadcrumb
@@ -69,6 +70,88 @@ def test_measurement_tab_links_to_both_neighbours():
     assert tab["href_next"] == reverse(
         "ce_ui:topography-detail", kwargs={"pk": last.pk}
     )
+
+
+@pytest.mark.django_db
+def test_the_arrows_say_where_they_go():
+    surface = SurfaceFactory()
+    first, middle, last = (
+        Topography1DFactory(surface=surface, name=name)
+        for name in ("First", "Tom's & Ann's <scan>", "Last")
+    )
+    context = {}
+
+    breadcrumb.add_topography(context, middle)
+
+    (tab,) = context["extra_tabs"]
+    assert tab["tooltip"] == "Measurement 'Tom's & Ann's <scan>'"
+    assert tab["tooltip_previous"] == "Previous measurement: First"
+    assert tab["tooltip_next"] == "Next measurement: Last"
+
+
+@pytest.mark.django_db
+def test_the_arrows_follow_the_order_of_the_dataset():
+    """Which the user can change, and is then not the order of creation."""
+    surface = SurfaceFactory()
+    a, b, c = (Topography1DFactory(surface=surface) for _ in range(3))
+    surface.set_measurement_order([c, a, b])
+    # As the page reads them: with the positions they have now
+    a.refresh_from_db()
+    c.refresh_from_db()
+    context = {}
+
+    breadcrumb.add_topography(context, a)
+
+    (tab,) = context["extra_tabs"]
+    assert tab["href_previous"] == reverse(
+        "ce_ui:topography-detail", kwargs={"pk": c.pk}
+    )
+    assert tab["href_next"] == reverse("ce_ui:topography-detail", kwargs={"pk": b.pk})
+
+    context = {}
+    breadcrumb.add_topography(context, c)
+    (tab,) = context["extra_tabs"]
+    assert "href_previous" not in tab
+    assert tab["href_next"] == reverse("ce_ui:topography-detail", kwargs={"pk": a.pk})
+
+
+@pytest.mark.django_db
+def test_the_neighbours_are_looked_up_one_row_each(django_assert_num_queries):
+    """However many measurements the dataset has."""
+    surface = SurfaceFactory()
+    topographies = [Topography1DFactory(surface=surface) for _ in range(5)]
+
+    with django_assert_num_queries(2):
+        previous, following = breadcrumb.measurement_neighbours(topographies[2])
+
+    assert previous[0] == topographies[1].pk
+    assert following[0] == topographies[3].pk
+
+
+@pytest.mark.django_db
+def test_names_reach_the_page_as_they_are(client):
+    """In the script of the page, not escaped for HTML, which a tooltip would
+    show as `&#x27;` and `&amp;`."""
+    surface = SurfaceFactory()
+    surface.grant_permission(get_anonymous_user(), "view")
+    first = Topography1DFactory(surface=surface, name="Tom's & Ann's <scan>")
+    second = Topography1DFactory(surface=surface, name="Second")
+
+    response = client.get(
+        reverse("ce_ui:topography-detail", kwargs={"pk": second.pk})
+    )
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert "&#x27;" not in page.split("const breadcrumbs")[1].split("appProps")[0]
+    assert "&amp;" not in page.split("const breadcrumbs")[1].split("appProps")[0]
+    # `escapejs` writes the characters that could end the string or the script
+    # as escapes, which JavaScript reads back as the name
+    assert (
+        "tooltip_previous: 'Previous measurement: "
+        "Tom\\u0027s \\u0026 Ann\\u0027s \\u003Cscan\\u003E'" in page
+    )
+    assert first.name not in page.split("const breadcrumbs")[1].split("appProps")[0]
 
 
 @pytest.mark.django_db

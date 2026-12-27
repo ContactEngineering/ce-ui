@@ -310,7 +310,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=topo.surface.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of surface '{topo.surface.label}'",
+                "tooltip": f"Digital surface twin '{topo.surface.label}'",
             },
         )
         breadcrumb.add_generic(
@@ -321,7 +321,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
                 "href": f"{reverse('ce_ui:topography-detail', kwargs=dict(pk=topo.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of measurement '{topo.name}'",
+                "tooltip": f"Measurement '{topo.name}'",
             },
         )
     elif len(surfaces) == 1 and all(t.surface == surfaces[0] for t in topographies):
@@ -335,7 +335,7 @@ def extra_tabs_if_single_item_selected(context, subjects):
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of surface '{surface.label}'",
+                "tooltip": f"Digital surface twin '{surface.label}'",
             },
         )
 

@@ -47,6 +47,7 @@ import {TapDetector} from "@/utils/tap";
 import ColormapMenu from "@/components/ui/ColormapMenu.vue";
 import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import {storeView, takeView} from "@/utils/keptView";
 import PlotFigure from "@/components/ui/PlotFigure.vue";
 import SvgTree from "@/components/ui/SvgTree";
 import Toolbar from "@/components/ui/Toolbar.vue";
@@ -65,13 +66,18 @@ const props = withDefaults(defineProps<{
     // cross-sections state
     colorbar?: boolean,
     // Offer the view as a PNG file of this name
-    filename?: string | null
+    filename?: string | null,
+    // Names the map among those of its kind of page, to keep its view across a
+    // step to a neighbouring object, which loads another page
+    // (`utils/keptView.ts`); null for a map that starts afresh on every page
+    viewKey?: string | null
 }>(), {
     prefix: "",
     label: "Zoomable map",
     fixedColormap: null,
     colorbar: false,
-    filename: null
+    filename: null,
+    viewKey: null
 });
 
 const toast = useToast();
@@ -366,6 +372,44 @@ interface KeptView {
     crosshair: {x: number, y: number} | null
 }
 
+/* The same for a map on the page before, which also had its own 3D state */
+interface StoredView extends KeptView {
+    surface: boolean,
+    exaggerationStep: number
+}
+
+function currentView(): KeptView | null {
+    return engine == null ? null : {
+        size: engine.config.imageSize,
+        view: engine.view,
+        fitted: sameView(engine.view, engine.fitView(engine.view)),
+        crosshair: crossSections?.crosshair ?? null
+    };
+}
+
+/* Leave the view for the map of the page that is stepped to */
+function storeViewForNextPage() {
+    if (props.viewKey == null) {
+        return;
+    }
+    const view = _state.value === "ready" ? currentView() : null;
+    storeView(props.viewKey, view == null ? null : {
+        ...view,
+        surface: _surface.value,
+        exaggerationStep: _exaggerationStep.value
+    } satisfies StoredView);
+}
+
+function isStoredView(value: any): value is StoredView {
+    const isNumber = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+    return value != null && typeof value === "object"
+        && isNumber(value.size?.Width) && isNumber(value.size?.Height)
+        && ["k", "x", "y", "rotation", "tilt"].every(name => isNumber(value.view?.[name]))
+        && typeof value.fitted === "boolean" && typeof value.surface === "boolean"
+        && isNumber(value.exaggerationStep)
+        && (value.crosshair == null || (isNumber(value.crosshair.x) && isNumber(value.crosshair.y)));
+}
+
 function sameView(a: Required<View>, b: Required<View>) {
     return a.k === b.k && a.x === b.x && a.y === b.y && a.rotation === b.rotation && a.tilt === b.tilt;
 }
@@ -412,6 +456,7 @@ async function load(keep = false) {
         }
         if (pyramid.state === "missing") {
             reset("missing");
+            takeover = null;
             _error.value = pyramid.error;
             return;
         }
@@ -423,12 +468,7 @@ async function load(keep = false) {
             return;
         }
         if (replaced && engine != null) {
-            handover = {
-                size: engine.config.imageSize,
-                view: engine.view,
-                fitted: sameView(engine.view, engine.fitView(engine.view)),
-                crosshair: crossSections?.crosshair ?? null
-            };
+            handover = currentView();
             // The other map is drawn on the same canvas
             dispose(false);
         }
@@ -454,14 +494,24 @@ async function load(keep = false) {
     } catch (error) {
         if (!isOutdated()) {
             reset("failed");
+            takeover = null;
             _error.value = error instanceof Error ? error.message : String(error);
         }
         return;
     }
 
-    // A map of another size shows another area: it starts afresh
     let kept = replaced ? handover : null;
     handover = null;
+    const fromPageBefore = !replaced && takeover != null;
+    if (!replaced && takeover != null) {
+        // The view of the map on the page before
+        const stored = takeover;
+        takeover = null;
+        _surface.value = stored.surface;
+        _exaggerationStep.value = Math.min(3, Math.max(-3, stored.exaggerationStep));
+        kept = stored;
+    }
+    // A map of another size shows another area: it starts afresh
     if (kept != null && (kept.size.Width !== engine.config.imageSize.Width
         || kept.size.Height !== engine.config.imageSize.Height)) {
         kept = {...kept, fitted: true, crosshair: null, view: {...kept.view, ...(_surface.value ? SURFACE_VIEW : {})}};
@@ -497,6 +547,11 @@ async function load(keep = false) {
     });
     if (kept?.crosshair != null && crossSections != null) {
         crossSections.place(kept.crosshair.x, kept.crosshair.y);
+        if (fromPageBefore && kept.fitted && _canvas.value != null) {
+            // The map was fitted to a canvas that now makes room for the
+            // cross-sections, which a map replaced in place had done before
+            refitOnceResized(_canvas.value, generation);
+        }
     } else {
         _hasCrosshair.value = false;
     }
@@ -511,11 +566,23 @@ async function load(keep = false) {
     _state.value = "ready";
 }
 
-onMounted(() => load());
+// The view of the map on the page before, for the first map shown here
+let takeover: StoredView | null = null;
+
+onMounted(() => {
+    if (props.viewKey != null) {
+        const stored = takeView(props.viewKey);
+        takeover = isStoredView(stored) ? stored : null;
+        // When the page goes, also into the back/forward cache
+        window.addEventListener("pagehide", storeViewForNextPage);
+    }
+    load();
+});
 watch(() => [props.folderUrl, props.prefix], () => load(true));
 watch(_colormap, applyColormap);
 
 onBeforeUnmount(() => {
+    window.removeEventListener("pagehide", storeViewForNextPage);
     _generation.value++;
     rootObserver.disconnect();
     colorbarObserver.disconnect();
@@ -525,6 +592,30 @@ onBeforeUnmount(() => {
 function fit() {
     // The surface keeps the direction it is looked at from
     engine?.setView(engine.fitView(_surface.value ? engine.view : {}));
+}
+
+/* Fit the map again when its canvas has changed size, once, unless the view
+   was changed meanwhile or the size stays as it is */
+function refitOnceResized(canvas: HTMLCanvasElement, generation: number) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const zoom = engine?.view.k;
+    let timeout = 0;
+    const observer = new ResizeObserver(() => {
+        if (canvas.clientWidth === width && canvas.clientHeight === height) {
+            // The first report, of the size the map was fitted to
+            return;
+        }
+        observer.disconnect();
+        window.clearTimeout(timeout);
+        // After the engine has taken the size of the canvas
+        requestAnimationFrame(() => {
+            if (generation === _generation.value && engine != null && engine.view.k === zoom) {
+                fit();
+            }
+        });
+    });
+    observer.observe(canvas);
+    timeout = window.setTimeout(() => observer.disconnect(), 2000);
 }
 
 /* Dragging moves the map, or turns and tilts it where it is looked at as a surface */
