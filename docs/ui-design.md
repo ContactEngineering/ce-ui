@@ -259,6 +259,36 @@ numbered pages.
 - An empty list says so in a sentence in place of the list ("No tasks match
   this search."), see "Information and notices".
 
+### Views of a list
+
+A list whose entries have pictures can offer more than one view, chosen with a
+group of icon toggles at the right of the toolbar, before the actions
+(`useViewMode` in `stores/views.ts` remembers the choice per kind of page).
+
+- The dataset list has three: a **compact list** (a table, one line per
+  dataset, at most three thumbnails and the count of the rest, tags cut off
+  at half the name's column), **cards** (the
+  default: everything about a dataset) and a **grid** of tiles (a mosaic of up
+  to six measurements, name, byline, date).
+- Every view has the same selection, the same actions (View, Analyze,
+  Download, as visible buttons) and the same foot; switching keeps what is
+  loaded.
+- A dataset has **one date** in a list, the one the list sorts by: when it was
+  published, or else the later of when it was created and last modified,
+  labelled by which it is ("Published", "Modified", "Created"). The other
+  dates are in the tooltip and on the dataset's page.
+
+### Filters that combine
+
+Groups that can be shown together are a group of toggles with icon and label
+in `#start` ("Show": Mine, Shared with me, Public), not a dropdown. Any number
+can be on and the list is their union; the last one stays on. Entries carry
+the icon of their group. On a narrow screen the labels give way to the icons.
+
+A toggle whose click may leave the state as it is (the last group, the view
+that is shown) reports the click with `@update:pressed`, not `@click`: a
+`BButton` that is only given `pressed` switches itself off when clicked.
+
 Why this and not numbered pages: the lists here are scanned and compared, not
 addressed by position; nobody needs page 7. A growing list keeps what was
 already found on screen, keeps a selection visible, and lets a table be
