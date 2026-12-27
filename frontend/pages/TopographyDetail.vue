@@ -19,6 +19,7 @@ import { useActiveTab } from "@/stores/tabs";
 
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { derivedFolderUrl } from "@/utils/derived";
+import { slugifyFilename } from "@/utils/download";
 import { needsStateCheck } from "@/utils/topographyState";
 
 import Attachments from "@/components/manager/Attachments.vue";
@@ -251,6 +252,7 @@ const base64Subjects = computed(() => {
                             </LineScanPlot>
                             <ZoomableMap v-else
                                          :colorbar="true"
+                                         :filename="slugifyFilename(_topography.name)"
                                          :folder-url="_derivedFolderUrl"
                                          :label="`Heights of ${_topography.name}`">
                                 <!-- Processed before zoomable maps were

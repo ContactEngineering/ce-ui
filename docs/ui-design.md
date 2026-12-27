@@ -105,6 +105,18 @@ acts on (tab body, card, page), closed by a hairline, without a frame.
   in …", "3 selected") is small secondary text in `#start`, not an alert.
 - Do not use `BButtonToolbar`, a card, or a hand-rolled flex row for this.
 
+### Maps
+
+A zoomable map (`ZoomableMap.vue`) brings its own toolbar, the same wherever
+the map is shown: an ⓘ and the position and value under the pointer on the
+left, the colormap, "Show the whole map" and the download on the right. Only
+the scale bar lies on the map itself.
+
+- The colormap is a view setting, one for all maps and remembered by the
+  browser, so that maps stay comparable.
+- A map whose colours have a fixed meaning, such as contact or no contact, has
+  no choice of colormap.
+
 ## Buttons
 
 The variant says what kind of action it is, not how important the author found
