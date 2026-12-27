@@ -115,6 +115,9 @@ strip above the map, which leaves the map the width of its panel.
 
 - The colormap is a view setting, one for all maps and remembered by the
   browser, so that maps stay comparable.
+- The menu offers a few colormaps that differ clearly. The diverging one,
+  blue–white–red, is centred on zero where the values lie on both sides of
+  it, so that white means zero; the color bar shows the range it then spans.
 - A map whose colours have a fixed meaning, such as contact or no contact, has
   no choice of colormap.
 - Clicking a map of values shows the cross-sections through that point;

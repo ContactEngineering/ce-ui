@@ -15,12 +15,12 @@
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {BAlert, BButton, BDropdown, BDropdownItemButton} from "bootstrap-vue-next";
-import {CrossSections, DefaultController, Palettes, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
+import {CrossSections, DefaultController, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
 
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
 import {computeColorbarTicks} from "@/utils/colorbar";
-import {type ColormapName, colormapGradient} from "@/utils/colormaps";
+import {type ColormapName, colormapGradient, colormapPalette, colormapRange} from "@/utils/colormaps";
 import {triggerBlobDownload, triggerBrowserDownload} from "@/utils/download";
 import {buildFigure} from "@/utils/figure";
 import {PANEL_BOTTOM, PANEL_SIDE, profilePanel} from "@/utils/mapPanels";
@@ -64,6 +64,23 @@ const toast = useToast();
 
 const _chosenColormap = useColormap();
 const _colormap = computed(() => props.fixedColormap ?? _chosenColormap.value);
+// The values at the two ends of the colormap
+const _colorRange = computed(() => _dataRange.value == null ? null : colormapRange(_colormap.value, _dataRange.value));
+const _colorbar = computed(() => _colorbarTitle.value == null || _colorRange.value == null ? null : {
+    title: _colorbarTitle.value,
+    ticks: computeColorbarTicks(_colorRange.value[0], _colorRange.value[1], 8)
+});
+
+/* Colors and the values they stand for; both apply at once, without loading anything */
+function applyColormap() {
+    if (engine == null) {
+        return;
+    }
+    engine.setColorPalette(colormapPalette(_colormap.value));
+    if (_colorRange.value != null) {
+        engine.setColorRange(..._colorRange.value);
+    }
+}
 
 type State = "loading" | "ready" | "missing" | "failed";
 
@@ -82,7 +99,10 @@ const _overlay = ref<HTMLCanvasElement | null>(null);
 const _generation = ref(0);
 
 const _scaleBar = ref<{width: number, label: string} | null>(null);
-const _colorbar = shallowRef<{title: string, ticks: ReturnType<typeof computeColorbarTicks>} | null>(null);
+// The values of the map, from the lowest to the highest
+const _dataRange = shallowRef<[number, number] | null>(null);
+// The title of the color bar, or null if there is none
+const _colorbarTitle = ref<string | null>(null);
 
 // What the map shows under the pointer
 const _readout = ref<{x: string, y: string, value: string | null} | null>(null);
@@ -274,7 +294,8 @@ async function load() {
     _error.value = null;
     _incomplete.value = false;
     _scaleBar.value = null;
-    _colorbar.value = null;
+    _dataRange.value = null;
+    _colorbarTitle.value = null;
     _readout.value = null;
     _profiles.value = null;
     _hasCrosshair.value = false;
@@ -299,15 +320,17 @@ async function load() {
             source: new ZarrSource(pyramid.source),
             // The map stays where it is when it makes room for the cross-sections
             resizeAnchor: "top-left",
-            colorPalette: Palettes[_colormap.value](256)
+            colorPalette: colormapPalette(_colormap.value)
         });
         if (isOutdated()) {
             created.dispose({releaseContext: true});
             return;
         }
         engine = created;
-        // Another one may have been chosen while the map was loading
-        engine.setColorPalette(Palettes[_colormap.value](256));
+        // The engine starts with the colormap spanning the values
+        _dataRange.value = engine.colorRange;
+        // Another colormap may have been chosen while the map was loading
+        applyColormap();
     } catch (error) {
         if (!isOutdated()) {
             _error.value = error instanceof Error ? error.message : String(error);
@@ -340,10 +363,7 @@ async function load() {
 
     const {colorbarRange, colorbarTitle} = engine.config.descriptor;
     if (props.colorbar && colorbarRange != null) {
-        _colorbar.value = {
-            title: colorbarTitle ?? "",
-            ticks: computeColorbarTicks(colorbarRange.Minimum, colorbarRange.Maximum, 8)
-        };
+        _colorbarTitle.value = colorbarTitle ?? "";
     }
     engine.scheduleRender();
     _state.value = "ready";
@@ -351,7 +371,7 @@ async function load() {
 
 onMounted(load);
 watch(() => [props.folderUrl, props.prefix], load);
-watch(_colormap, name => engine?.setColorPalette(Palettes[name](256)));
+watch(_colormap, applyColormap);
 
 onBeforeUnmount(() => {
     _generation.value++;
@@ -422,6 +442,8 @@ const _canvasLabel = computed(() => `${props.label}. Drag or use the arrow keys 
 
 const _help = computed(() => "Drag the map to move it and scroll to zoom. "
     + (props.colorbar ? "Click a point to show the cross-sections through it. " : "")
+    + (props.colorbar && props.fixedColormap == null
+        ? "With the colors blue–white–red, white is zero where the values lie on both sides of it. " : "")
     + "The position is measured from the top left corner. Zoomed out, a point of the map is the average of the "
     + "values it covers.");
 
