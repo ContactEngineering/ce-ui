@@ -10,6 +10,10 @@ const visualizationType = computed(() => {
     return appProps.object.visualization_type;
 });
 
+// A card with side tabs is a page like that of a dataset or a measurement,
+// and has their width; a card that is one plot uses the width of the window
+const pageWidth = computed(() => visualizationType.value === "contact-mechanics");
+
 const functionName = computed(() => {
     return appProps.object.name;
 });
@@ -29,6 +33,7 @@ const subjects = computed(() => {
 </script>
 
 <template>
+    <div :class="{container: pageWidth}">
     <div class="row">
         <div class="col-lg-12 mb-4">
             <div class="border-start border-primary border-4 ps-3">
@@ -41,5 +46,6 @@ const subjects = computed(() => {
                 </component>
             </div>
         </div>
+    </div>
     </div>
 </template>
