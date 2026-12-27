@@ -42,35 +42,41 @@
             {% endfor %}
         {% endif %}
 
+        // Names are the users': `escapejs`, not the escaping for HTML, which
+        // would show as `&#x27;` in a tooltip
         const breadcrumbs = [];
         {% for breadcrumb in fixed_tabs %}
             breadcrumbs.push({
-                title: '{{ breadcrumb.title }}',
-                icon: '{{ breadcrumb.icon }}',
-                icon_style_prefix: '{{ breadcrumb.icon_style }}',
-                href: '{{ breadcrumb.href }}',
+                title: '{{ breadcrumb.title|escapejs }}',
+                icon: '{{ breadcrumb.icon|escapejs }}',
+                icon_style_prefix: '{{ breadcrumb.icon_style|escapejs }}',
+                href: '{{ breadcrumb.href|escapejs }}',
                 {%  if breadcrumb.href_next %}
-                    href_next: '{{ breadcrumb.href_next }}',
+                    href_next: '{{ breadcrumb.href_next|escapejs }}',
+                    tooltip_next: '{{ breadcrumb.tooltip_next|escapejs }}',
                 {% endif %}
                 {%  if breadcrumb.href_previous %}
-                    href_previous: '{{ breadcrumb.href_previous }}',
+                    href_previous: '{{ breadcrumb.href_previous|escapejs }}',
+                    tooltip_previous: '{{ breadcrumb.tooltip_previous|escapejs }}',
                 {% endif %}
                 active: {{ breadcrumb.active|yesno:'true,false' }},
                 login_required: {{ breadcrumb.login_required|yesno:'true,false' }},
-                tooltip: '{{ breadcrumb.tooltip }}'
+                tooltip: '{{ breadcrumb.tooltip|escapejs }}'
             });
         {% endfor %}
         {% for breadcrumb in extra_tabs %}
             breadcrumbs.push({
-                title: '{{ breadcrumb.title }}',
-                icon: '{{ breadcrumb.icon }}',
-                icon_style_prefix: '{{ breadcrumb.icon_style }}',
-                href: '{{ breadcrumb.href }}',
+                title: '{{ breadcrumb.title|escapejs }}',
+                icon: '{{ breadcrumb.icon|escapejs }}',
+                icon_style_prefix: '{{ breadcrumb.icon_style|escapejs }}',
+                href: '{{ breadcrumb.href|escapejs }}',
                 {%  if breadcrumb.href_next %}
-                    href_next: '{{ breadcrumb.href_next }}',
+                    href_next: '{{ breadcrumb.href_next|escapejs }}',
+                    tooltip_next: '{{ breadcrumb.tooltip_next|escapejs }}',
                 {% endif %}
                 {%  if breadcrumb.href_previous %}
-                    href_previous: '{{ breadcrumb.href_previous }}',
+                    href_previous: '{{ breadcrumb.href_previous|escapejs }}',
+                    tooltip_previous: '{{ breadcrumb.tooltip_previous|escapejs }}',
                 {% endif %}
                 {% if breadcrumb.version_label %}
                     version: {
@@ -82,7 +88,7 @@
                 {% endif %}
                 active: {{ breadcrumb.active|yesno:'true,false' }},
                 login_required: {{ breadcrumb.login_required|yesno:'true,false' }},
-                tooltip: '{{ breadcrumb.tooltip }}'
+                tooltip: '{{ breadcrumb.tooltip|escapejs }}'
             });
         {% endfor %}
 

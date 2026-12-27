@@ -70,36 +70,50 @@ def add_surface(context, surface):
             "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",
             "active": True,
             "login_required": False,
-            "tooltip": f"Properties of digital surface twin '{surface.label}'",
+            "tooltip": f"Digital surface twin '{surface.label}'",
         },
     )
 
 
+def measurement_neighbours(topography):
+    """The measurements before and after this one in its dataset, as
+    `(previous, next)` of `(pk, name)` or None: in the order of the dataset,
+    which is the one its page lists them in and the user can change."""
+    siblings = list(
+        Topography.objects.filter(surface_id=topography.surface_id)
+        .order_by("position", "pk")
+        .values_list("pk", "name")
+    )
+    index = next(
+        (i for i, (pk, _) in enumerate(siblings) if pk == topography.pk), None
+    )
+    if index is None:
+        return None, None
+    return (
+        siblings[index - 1] if index > 0 else None,
+        siblings[index + 1] if index + 1 < len(siblings) else None,
+    )
+
+
 def add_topography(context, topography):
-    next = (
-        Topography.objects.filter(surface=topography.surface, pk__gt=topography.pk)
-        .order_by("pk")
-        .first()
-    )
-    previous = (
-        Topography.objects.filter(surface=topography.surface, pk__lt=topography.pk)
-        .order_by("pk")
-        .last()
-    )
+    previous, following = measurement_neighbours(topography)
     topography_tab = {
         "title": f"{topography.name}",
         **TOPOGRAPHY_ICON,
         "href": reverse("ce_ui:topography-detail", kwargs=dict(pk=topography.pk)),
         "active": True,
         "login_required": False,
-        "tooltip": f"Properties of measurement '{topography.name}'",
+        "tooltip": f"Measurement '{topography.name}'",
     }
-    if next is not None:
-        topography_tab["href_next"] = reverse(
-            "ce_ui:topography-detail", kwargs=dict(pk=next.pk)
-        )
-    if previous is not None:
-        topography_tab["href_previous"] = reverse(
-            "ce_ui:topography-detail", kwargs=dict(pk=previous.pk)
-        )
+    # The arrows beside the name step through the dataset; each says where to
+    for key, neighbour, label in (
+        ("previous", previous, "Previous measurement"),
+        ("next", following, "Next measurement"),
+    ):
+        if neighbour is not None:
+            pk, name = neighbour
+            topography_tab[f"href_{key}"] = reverse(
+                "ce_ui:topography-detail", kwargs=dict(pk=pk)
+            )
+            topography_tab[f"tooltip_{key}"] = f"{label}: {name}"
     add_generic(context, topography_tab)

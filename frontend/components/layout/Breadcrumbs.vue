@@ -1,5 +1,6 @@
 <script setup>
 import VersionSwitch from "@/components/layout/VersionSwitch.vue";
+import {keepViewsOnce} from "@/utils/keptView";
 
 const props = defineProps({
     tabs: {
@@ -20,17 +21,24 @@ function iconClass(tab) {
 <template>
     <ul role="tablist"
         class="nav nav-tabs lined-tabs align-items-center bg-light w-100 shadow">
+        <!-- Every link has a tooltip of its own: the arrows go elsewhere than
+             the name between them -->
         <li v-for="(tab, index) in tabs"
-            class="nav-item d-flex"
-            :title="tab.tooltip">
+            class="nav-item d-flex">
             <div :class="{ 'nav-link': true, 'd-flex': true, 'align-items-center': true, 'active': tab.active }">
+                <!-- Stepping to a neighbour keeps what is looked at: see
+                     `utils/keptView.ts` -->
                 <a v-if="tab.href_previous != null"
-                   class="link-underline link-underline-opacity-0"
-                   :href="tab.href_previous">
-                    <i class="fa fa-caret-left"></i>
+                   class="link-underline link-underline-opacity-0 px-1"
+                   :href="tab.href_previous"
+                   :title="tab.tooltip_previous || 'Previous'"
+                   :aria-label="tab.tooltip_previous || 'Previous'"
+                   @click="keepViewsOnce()">
+                    <i class="fa-solid fa-caret-left" aria-hidden="true"></i>
                 </a>
                 <a class="link-offset-2 link-underline link-underline-opacity-0 link-underline-opacity-75-hover"
-                   :href="tab.href">
+                   :href="tab.href"
+                   :title="tab.tooltip">
                     <i :class="iconClass(tab)"></i>
                     {{ tab.title }}
                 </a>
@@ -42,9 +50,12 @@ function iconClass(tab) {
                      (docs/ui-design.md, "Versions") -->
                 <span v-if="tab.active === true" id="breadcrumb-switch" class="d-flex"></span>
                 <a v-if="tab.href_next != null"
-                   class="link-underline link-underline-opacity-0"
-                   :href="tab.href_next">
-                    <i class="fa fa-caret-right"></i>
+                   class="link-underline link-underline-opacity-0 px-1"
+                   :href="tab.href_next"
+                   :title="tab.tooltip_next || 'Next'"
+                   :aria-label="tab.tooltip_next || 'Next'"
+                   @click="keepViewsOnce()">
+                    <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
                 </a>
             </div>
             <div v-if="index !== 0 && index !== tabs.length - 1" class="nav-pad-y">
