@@ -29,6 +29,8 @@ export const PANEL_TOP = 36;
 
 const FONT_SIZE = 11;
 const TICK = 4;
+/** Least room between two labels next to each other */
+const LABEL_GAP = 4;
 const TEXT_COLOR = "#212529";
 const FRAME_COLOR = "#adb5bd";
 const GRID_COLOR = "#e9ecef";
@@ -133,6 +135,9 @@ export function profilePanel(spec: PanelSpec): SvgNode {
     // map, and above the plot beside it
     // How far the labels of the values reach, to put the name of the axis behind them
     let labelWidth = 0;
+    // Beside the map the labels stand next to each other: one that would
+    // touch the one before it is left out, and its tick stays
+    let labelEnd = -Infinity;
     for (const tick of axisTicks("linear", v0, v1, horizontal ? 3 : 2).major) {
         const c = across(tick.value);
         if (c < 0 || c > PANEL_PLOT) {
@@ -148,9 +153,13 @@ export function profilePanel(spec: PanelSpec): SvgNode {
             }, labelText(tick.label)));
         } else {
             axes.push(line([c, 0], [c, -TICK], {stroke: TEXT_COLOR, ...thin}));
-            axes.push(svg("text", {
-                x: px(area.x + c), y: area.y - TICK - 3, "text-anchor": "middle", ...text
-            }, labelText(tick.label)));
+            const width = estimateLabelWidth(tick.label, FONT_SIZE);
+            if (c - width / 2 >= labelEnd + LABEL_GAP) {
+                axes.push(svg("text", {
+                    x: px(area.x + c), y: area.y - TICK - 3, "text-anchor": "middle", "data-tick": "value", ...text
+                }, labelText(tick.label)));
+                labelEnd = c + width / 2;
+            }
         }
     }
 
