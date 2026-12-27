@@ -404,13 +404,13 @@ $side-tabs-bg: $white;
 /** Zoomable maps, `ZoomableMap.vue` */
 
 .zoomable-map {
-    display: flex;
-    align-items: stretch;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .zoomable-map-view {
-    flex: 1 1 0;
+    grid-column: 1;
+    grid-row: 2;
     min-width: 0;
     aspect-ratio: 4 / 3;
     position: relative;
@@ -423,6 +423,26 @@ $side-tabs-bg: $white;
     width: 100%;
     height: 100%;
     display: block;
+}
+
+/* Lets the pointer through to the map */
+.zoomable-map-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Side by side where there is room */
+.zoomable-map-profiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 1rem;
+
+    > div {
+        min-width: 0;
+    }
 }
 
 .zoomable-map-loading {
@@ -455,40 +475,72 @@ $side-tabs-bg: $white;
     }
 }
 
+/* The color bar, in a row of its own above the map. Its height is what the
+   panel beside the map expects (`PANEL_TOP` in `utils/mapPanels`). */
 .zoomable-map-colorbar {
-    flex: 0 0 8em;
-    margin-left: 5px;
-}
-
-
-/** Color bars of zoomable maps */
-
-.zoomable-map-colorbar-column {
-    margin-left: 5px;
-    width: 20px;
-    height: 300px;
-    float: left;
-    position: relative;
-}
-
-.zoomable-map-colorbar-tick {
-    background: black;
-    height: 1px;
-    width: 5px;
-    right: 0px;
-    position: absolute;
-    transform: translateY(-50%);
-}
-
-.zoomable-map-colorbar-text {
-    justify-content: center;
-    align-items: center;
-    position: absolute;
-    transform: translateY(-50%);
+    grid-column: 1;
+    grid-row: 1;
+    height: 36px;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1;
 }
 
 .zoomable-map-colorbar-title {
-    align-content: center;
+    flex: none;
+}
+
+.zoomable-map-colorbar-scale {
+    flex: 1 1 0;
+    max-width: 24rem;
+    position: relative;
+}
+
+.zoomable-map-colorbar-strip {
+    height: 10px;
+    border: 1px solid $border-color;
+}
+
+.zoomable-map-colorbar-tick {
+    position: absolute;
+    top: 10px;
+    padding-top: 5px;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        width: 1px;
+        height: 4px;
+        background: $body-color;
+    }
+}
+
+/* Cross-sections lined up with the map: along y to its right, from the row
+   of the color bar down, and along x below it, reaching into the column on
+   the right, where it labels its values */
+.zoomable-map-panel-y {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.zoomable-map-panel-x {
+    grid-column: 1 / span 2;
+    grid-row: 3;
+}
+
+.zoomable-map-panel-x,
+.zoomable-map-panel-y {
+    min-width: 0;
+
+    svg {
+        display: block;
+    }
 }
 
 .dot {
