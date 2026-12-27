@@ -115,6 +115,9 @@ const activeTab = useActiveTab("contact-mechanics-card");
 // choice of measurements and the plot options.
 const PLOT_TABS = ["contact-area-vs-load", "contact-load-vs-displacement"];
 
+// The panel of the two: the plot
+const SUMMARY_PANEL = "contact-summary-panel";
+
 // The maps of a step
 const MAP_TABS = [
     {id: "contact-geometry", title: "Contact geometry", name: "contacting-points", fixedColormap: "magma"},
@@ -208,21 +211,36 @@ function selectStep(step) {
     select(step.sourceName, step.index, step.dataPath);
 }
 
+/* The file of a step that holds its distributions */
+function distributionsFile(path) {
+    return `${path}/json/distributions.json`;
+}
+
+// Counts the picks, so that a folder that is listed slowly does not replace
+// the step that was picked after it
+let _picks = 0;
+
 /* Show the results of a step: read what its folder holds */
-function select(sourceName, index, path) {
+async function select(sourceName, index, path) {
     const analysisId = parseInt(sourceName.split("-")[1]);
     const folder = _analysesById[analysisId]?.folder;
     if (folder == null) {
         // The result was replaced since the plot was drawn
         return;
     }
+    const pick = ++_picks;
     _isLoading.value = true;
-    // The steps of a calculation share its folder, which is listed once for
-    // stepping through them
-    fetchInventory(folder).then(inventory => {
-        _isLoading.value = false;
-        if (_analysesById[analysisId]?.folder !== folder) {
-            // The analysis was run again while the folder was read
+    try {
+        // The steps of a calculation share its folder, which is listed once for
+        // stepping through them
+        let inventory = await fetchInventory(folder);
+        if (inventory[distributionsFile(path)] == null) {
+            // The step may have been written since the folder was listed
+            inventory = await fetchInventory(folder, {fresh: true});
+        }
+        if (pick !== _picks || _analysesById[analysisId]?.folder !== folder) {
+            // Another step was picked, or the analysis was run again, while
+            // the folder was read
             return;
         }
         _selection.value = {
@@ -233,14 +251,19 @@ function select(sourceName, index, path) {
             folder: folder,
             folderInventory: inventory
         };
-    }).catch(error => {
-        _isLoading.value = false;
-        toast.create({
-            title: "Error analysis results",
-            body: error.message,
-            variant: "danger"
-        })?.show();
-    });
+    } catch (error) {
+        if (pick === _picks) {
+            toast.create({
+                title: "Error analysis results",
+                body: error.message,
+                variant: "danger"
+            })?.show();
+        }
+    } finally {
+        if (pick === _picks) {
+            _isLoading.value = false;
+        }
+    }
 }
 
 /* Run the analysis of the selected point again: results calculated before
@@ -415,10 +438,9 @@ function stepSummary(step) {
 }
 
 const distributionDataSources = computed(() => {
-    const fn = `${_selection.value.dataPath}/json/distributions.json`;
-    return [{
-        url: _selection.value.folderInventory[fn].file
-    }];
+    // A step without distributions has nothing to plot
+    const url = _selection.value?.folderInventory[distributionsFile(_selection.value.dataPath)]?.file;
+    return url == null ? [] : [{url}];
 });
 
 const analysisIds = computed(() => {
@@ -554,11 +576,23 @@ function downloadZip() {
                        vertical: true
                    } : {}">
             <template v-if="enlarged">
-                <!-- Their bodies are empty: the plot below shows for both -->
-                <BTab :id="PLOT_TABS[0]" :title="contactMechanicsPlots[0].title"/>
-                <BTab :id="PLOT_TABS[1]" :title="contactMechanicsPlots[1].title"/>
+                <!-- Their bodies are empty: the plot below shows for both, and is
+                     the panel each of the two tabs controls -->
+                <BTab v-for="(id, index) in PLOT_TABS"
+                      :id="id"
+                      :key="id"
+                      :button-id="`${id}-tab`"
+                      :title="contactMechanicsPlots[index].title"
+                      :title-link-attrs="{'aria-controls': SUMMARY_PANEL}"
+                      aria-hidden="true"
+                      class="d-none"/>
             </template>
-            <div v-show="!enlarged || _plotTabOpen">
+            <div v-show="!enlarged || _plotTabOpen"
+                 v-bind="enlarged ? {
+                     id: SUMMARY_PANEL,
+                     role: 'tabpanel',
+                     'aria-labelledby': `${PLOT_TABS[_activePlot]}-tab`
+                 } : {}">
                 <!-- Physical units need E*, so the choice is only offered if it is known -->
                 <div v-if="hasData && dimensionalAvailable"
                      class="btn-group btn-group-sm mb-2"

@@ -432,15 +432,18 @@ async function load(keep = false) {
             // The other map is drawn on the same canvas
             dispose(false);
         }
-        const created = await ZoomEngine.create(_canvas.value, {
+        const canvas = _canvas.value;
+        const created = await ZoomEngine.create(canvas, {
             source: new ZarrSource(pyramid.source),
             // The map stays where it is when it makes room for the cross-sections
             resizeAnchor: "top-left",
             colorPalette: colormapPalette(_colormap.value)
         });
         if (isOutdated()) {
-            // The map that replaces this one may be using the canvas already
-            created.dispose({releaseContext: !replaced});
+            // The map that replaces this one may be using the canvas already.
+            // Not if the component is gone meanwhile, or has another canvas:
+            // then nothing else gives up the context of this one.
+            created.dispose({releaseContext: !replaced || _canvas.value !== canvas});
             return;
         }
         engine = created;
