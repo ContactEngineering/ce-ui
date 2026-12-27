@@ -29,12 +29,15 @@ import {
     triggerBrowserDownload
 } from "@/utils/download";
 
+import { renewErrorMessage } from "@/utils/renew";
+
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
 import ContactMechanicsParametersModal from "@/components/analysis/ContactMechanicsParametersModal.vue";
-import DeepZoomImagePanel from "@/components/ui/DeepZoomImagePanel.vue";
+import MissingContactMap from "@/components/analysis/MissingContactMap.vue";
 import DownloadModal from "@/components/ui/DownloadModal.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 import Plot from "@/components/ui/Plot.vue";
+import ZoomableMap from "@/components/ui/ZoomableMap.vue";
 
 const props = defineProps({
     apiUrl: {
@@ -152,10 +155,18 @@ function updateCard() {
 function onSelected(selection) {
     const path = selection.columns.auxiliary.dataPath[selection.index];
     const analysisId = parseInt(selection.sourceName.split("-")[1]);
-    const folder = _analysesById[analysisId].folder;
+    const folder = _analysesById[analysisId]?.folder;
+    if (folder == null) {
+        // The result was replaced since the plot was drawn
+        return;
+    }
     _isLoading.value = true;
     axios.get(folder).then(response => {
         _isLoading.value = false;
+        if (_analysesById[analysisId]?.folder !== folder) {
+            // The analysis was run again while the folder was read
+            return;
+        }
         _selection.value = {
             analysisId: analysisId,
             dataPath: path,
@@ -170,6 +181,42 @@ function onSelected(selection) {
             variant: "danger"
         })?.show();
     });
+}
+
+/* Run the analysis of the selected point again: results calculated before
+   zoomable maps were created do not have them. */
+const _isRenewing = ref(false);
+
+async function renewSelected() {
+    const id = _selection.value?.analysisId;
+    if (_isRenewing.value || _analysesById[id] == null) {
+        return;
+    }
+    _isRenewing.value = true;
+    try {
+        // A PUT request triggers renewal of the analysis
+        const response = await axios.put(_analysesById[id].url);
+        // The result is gone: the task button follows the new task, and the
+        // card is updated once that has finished. Until then its series is
+        // not plotted, so that no point of the old result can be picked.
+        // Another result may have been picked meanwhile; that one stays.
+        if (_selection.value?.analysisId === id) {
+            _selection.value = null;
+        }
+        _analyses.value = _analyses.value.map(analysis => analysis.id === id ? response.data : analysis);
+        delete _analysesById[id];
+        _analysesById[response.data.id] = response.data;
+        _dataSources.value = (_dataSources.value ?? []).filter(dataSource =>
+            parseInt(dataSource.sourceName.split("-")[1]) !== id);
+    } catch (error) {
+        toast.create({
+            title: "Could not run the analysis again",
+            body: renewErrorMessage(error),
+            variant: "danger"
+        })?.show();
+    } finally {
+        _isRenewing.value = false;
+    }
 }
 
 /* Analyses whose results are plotted, i.e. those behind the data sources */
@@ -438,28 +485,59 @@ function downloadZip() {
                 </p>
                 <LoadingIndicator v-if="_isLoading"/>
                 <BTabs v-if="_selection != null && !_isLoading" v-model="activeTab">
-                    <BTab id="contact-geometry" title="Contact geometry">
-                        <DeepZoomImagePanel :folder-url="_selection.folder"
-                                            :prefix="`${_selection.dataPath}/dzi/contacting-points/`">
-                        </DeepZoomImagePanel>
+                    <!-- The maps are lazy: each is read from storage, and takes a WebGL
+                         context, only once its tab is opened -->
+                    <BTab id="contact-geometry" title="Contact geometry" lazy>
+                        <ZoomableMap colormap="magma"
+                                     :folder-url="_selection.folder"
+                                     :prefix="`${_selection.dataPath}/dzi/contacting-points/`"
+                                     filename="contacting-points"
+                                     label="Contact geometry">
+                            <template #missing>
+                                <MissingContactMap :anonymous="_isAnonymous"
+                                                   :renewing="_isRenewing"
+                                                   @renew="renewSelected"/>
+                            </template>
+                        </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-pressure" title="Contact pressure">
-                        <DeepZoomImagePanel :colorbar="true"
-                                            :folder-url="_selection.folder"
-                                            :prefix="`${_selection.dataPath}/dzi/pressure/`">
-                        </DeepZoomImagePanel>
+                    <BTab id="contact-pressure" title="Contact pressure" lazy>
+                        <ZoomableMap :colorbar="true"
+                                     :folder-url="_selection.folder"
+                                     :prefix="`${_selection.dataPath}/dzi/pressure/`"
+                                     filename="pressure"
+                                     label="Contact pressure">
+                            <template #missing>
+                                <MissingContactMap :anonymous="_isAnonymous"
+                                                   :renewing="_isRenewing"
+                                                   @renew="renewSelected"/>
+                            </template>
+                        </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-displacement" title="Displacement">
-                        <DeepZoomImagePanel :colorbar="true"
-                                            :folder-url="_selection.folder"
-                                            :prefix="`${_selection.dataPath}/dzi/displacement/`">
-                        </DeepZoomImagePanel>
+                    <BTab id="contact-displacement" title="Displacement" lazy>
+                        <ZoomableMap :colorbar="true"
+                                     :folder-url="_selection.folder"
+                                     :prefix="`${_selection.dataPath}/dzi/displacement/`"
+                                     filename="displacement"
+                                     label="Displacement">
+                            <template #missing>
+                                <MissingContactMap :anonymous="_isAnonymous"
+                                                   :renewing="_isRenewing"
+                                                   @renew="renewSelected"/>
+                            </template>
+                        </ZoomableMap>
                     </BTab>
-                    <BTab id="contact-gap" title="Gap">
-                        <DeepZoomImagePanel :colorbar="true"
-                                            :folder-url="_selection.folder"
-                                            :prefix="`${_selection.dataPath}/dzi/gap/`">
-                        </DeepZoomImagePanel>
+                    <BTab id="contact-gap" title="Gap" lazy>
+                        <ZoomableMap :colorbar="true"
+                                     :folder-url="_selection.folder"
+                                     :prefix="`${_selection.dataPath}/dzi/gap/`"
+                                     filename="gap"
+                                     label="Gap">
+                            <template #missing>
+                                <MissingContactMap :anonymous="_isAnonymous"
+                                                   :renewing="_isRenewing"
+                                                   @renew="renewSelected"/>
+                            </template>
+                        </ZoomableMap>
                     </BTab>
                     <BTab id="contact-pressure-distribution" title="Pressure distribution">
                         <Plot v-if="_selection != null"

@@ -18,7 +18,7 @@ import { useUnsavedChanges } from "@/composables/unsavedChanges";
 import { useActiveTab } from "@/stores/tabs";
 
 import { getIdFromUrl, subjectsToBase64 } from "@/utils/api";
-import { deepZoomFolderUrl } from "@/utils/derived";
+import { derivedFolderUrl } from "@/utils/derived";
 import { needsStateCheck } from "@/utils/topographyState";
 
 import Attachments from "@/components/manager/Attachments.vue";
@@ -28,9 +28,9 @@ import MeasurementEditBar from "@/components/manager/MeasurementEditBar.vue";
 import MeasurementFilters from "@/components/manager/MeasurementFilters.vue";
 import MeasurementInstrument from "@/components/manager/MeasurementInstrument.vue";
 import TopographyBadges from "@/components/manager/TopographyBadges.vue";
-import DeepZoomImage from "@/components/ui/DeepZoomImage.vue";
 import LineScanPlot from "@/components/ui/LineScanPlot.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
+import ZoomableMap from "@/components/ui/ZoomableMap.vue";
 
 const toast = useToast();
 
@@ -175,8 +175,9 @@ async function forceInspect() {
     }
 }
 
-// The folder with the deep zoom images of a map, or null if it has none
-const _deepZoomFolderUrl = computed(() => deepZoomFolderUrl(_topography.value));
+// The folder with the files derived from the data file, the zoomable map of a
+// map among them. Each processing makes a new one.
+const _derivedFolderUrl = computed(() => derivedFolderUrl(_topography.value));
 
 const base64Subjects = computed(() => {
     return subjectsToBase64({
@@ -212,7 +213,8 @@ const base64Subjects = computed(() => {
                                                :editable="_editable && !_busy"
                                                @reprocess="forceInspect"/>
                     </BTab>
-                    <BTab id="measurement-visualization" title="Visualization">
+                    <!-- Lazy: the map is read from storage only once it is looked at -->
+                    <BTab id="measurement-visualization" title="Visualization" lazy>
                         <!-- Processing failed: show the error here instead of
                              attempting to render a plot/zoomable image (which
                              would toast and spin forever). -->
@@ -243,25 +245,48 @@ const base64Subjects = computed(() => {
                             message="This measurement is being processed. Reload the page to check for updates."/>
                         <!-- Processing succeeded: show the visualization. -->
                         <template v-else>
-                            <BAlert variant="warning"
-                                    :model-value="_deepZoomFolderUrl === null && _topography.size_y !== null">
-                                <p class="mb-2">
-                                    <i class="fa-solid fa-triangle-exclamation me-2"></i>This measurement does not have a zoomable image.
-                                </p>
-                                <BButton variant="outline-secondary" size="sm"
-                                         @click="forceInspect">
-                                    Retry creation of zoomable image
-                                </BButton>
-                            </BAlert>
                             <LineScanPlot v-if="_topography.size_y === null"
                                           :topography="_topography"
                                           @retry="forceInspect">
                             </LineScanPlot>
-                            <DeepZoomImage
-                                v-if="_deepZoomFolderUrl !== null && _topography.size_y !== null"
-                                :colorbar="true"
-                                :folder-url="_deepZoomFolderUrl">
-                            </DeepZoomImage>
+                            <ZoomableMap v-else
+                                         :colorbar="true"
+                                         :folder-url="_derivedFolderUrl"
+                                         :label="`Heights of ${_topography.name}`">
+                                <!-- Processed before zoomable maps were
+                                     created, or creating it failed -->
+                                <template #missing="{ error }">
+                                    <BAlert :model-value="true" variant="warning">
+                                        <p :class="_editable ? 'mb-2' : 'mb-0'">
+                                            <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>
+                                            <!-- The reason may name internals: only for
+                                                 those who may edit the measurement -->
+                                            <template v-if="error != null && _editable">
+                                                The zoomable map of this measurement could not be created: {{ error }}
+                                            </template>
+                                            <template v-else-if="error != null">
+                                                The zoomable map of this measurement could not be created.
+                                            </template>
+                                            <template v-else>
+                                                This measurement does not have a zoomable map yet.
+                                                <template v-if="_editable">
+                                                    Processing its data file again creates it.
+                                                </template>
+                                            </template>
+                                        </p>
+                                        <BButton v-if="_editable"
+                                                 variant="outline-secondary" size="sm"
+                                                 :disabled="_changing || _busy"
+                                                 @click="forceInspect">
+                                            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Create zoomable map
+                                        </BButton>
+                                    </BAlert>
+                                    <img v-if="_topography.thumbnail?.file != null"
+                                         class="img-fluid"
+                                         :src="_topography.thumbnail.file"
+                                         :alt="`Heights of ${_topography.name}`">
+                                </template>
+                            </ZoomableMap>
                         </template>
                     </BTab>
                     <BTab id="measurement-instrument" title="Instrument">

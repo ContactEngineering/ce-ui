@@ -9,7 +9,6 @@ vi.mock("axios", () => ({
 }));
 
 import {
-    deepZoomFolderUrl,
     derivedFolderUrl,
     fetchDerivedInventory,
     fileUrl,
@@ -22,8 +21,6 @@ const FOLDER = "/files/folder/7/";
 const inventory = {
     "squeezed.nc": {file: "https://storage/squeezed.nc"},
     "thumbnail.jpeg": {file: "https://storage/thumbnail.jpeg"},
-    "dzi.json": {file: "https://storage/dzi.json"},
-    "dzi_files/0/0_0.jpg": {file: "https://storage/dzi_files/0/0_0.jpg"},
     "index.json": {file: "https://storage/index.json"}
 };
 
@@ -41,24 +38,6 @@ describe("derivedFolderUrl", () => {
         expect(derivedFolderUrl({derived: null})).toBeNull();
         expect(derivedFolderUrl({})).toBeNull();
         expect(derivedFolderUrl(null)).toBeNull();
-    });
-});
-
-describe("deepZoomFolderUrl", () => {
-    it("reads the deep zoom images from the derived folder", () => {
-        expect(deepZoomFolderUrl({derived: FOLDER, deepzoom: FOLDER})).toBe(FOLDER);
-        expect(deepZoomFolderUrl({derived: {id: 7, url: FOLDER}, deepzoom: {id: 7, url: FOLDER}}))
-            .toBe(FOLDER);
-    });
-
-    it("is null if the measurement has no deep zoom images", () => {
-        expect(deepZoomFolderUrl({derived: FOLDER, deepzoom: null})).toBeNull();
-        expect(deepZoomFolderUrl({derived: null, deepzoom: null})).toBeNull();
-    });
-
-    it("falls back to the deep zoom folder from an API that does not link `derived`", () => {
-        expect(deepZoomFolderUrl({deepzoom: "/files/folder/3/"})).toBe("/files/folder/3/");
-        expect(deepZoomFolderUrl({deepzoom: null})).toBeNull();
     });
 });
 
