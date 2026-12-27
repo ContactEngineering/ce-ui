@@ -574,6 +574,15 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                     {{ colorbar ? "Point at the map to read values" : "Point at the map to read positions" }}
                 </template>
             </span>
+            <!-- Beside the point it removes -->
+            <BButton v-if="_hasCrosshair"
+                     variant="outline-secondary"
+                     size="sm"
+                     title="Remove the cross-sections"
+                     aria-label="Remove the cross-sections"
+                     @click="clearCrosshair">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </BButton>
         </template>
         <label v-if="_surface" class="zoomable-map-exaggeration small text-body-secondary"
                title="How many times larger than they are heights are drawn">
@@ -589,14 +598,6 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                  :disabled="_state !== 'ready'"
                  @click="setSurface(!_surface)">
             <i class="fa-solid fa-cube" aria-hidden="true"></i> 3D
-        </BButton>
-        <BButton v-if="_hasCrosshair"
-                 variant="outline-secondary"
-                 size="sm"
-                 title="Remove the cross-sections"
-                 aria-label="Remove the cross-sections"
-                 @click="clearCrosshair">
-            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </BButton>
         <ColormapMenu v-if="fixedColormap == null" v-model="_chosenColormap" :disabled="_state !== 'ready'"/>
         <BButton variant="outline-secondary"

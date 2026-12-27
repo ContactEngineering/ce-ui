@@ -124,8 +124,9 @@ strip above the map, which leaves the map the width of its panel.
   dragging always moves the map. The plots appear only then, so that the map
   keeps the room, and cover the part of the map in view.
 - While a point is selected, the toolbar shows that point in place of the
-  one under the pointer, and has the button that removes the selection. The
-  download button of a map of values is a menu, with the map as PNG and the
+  one under the pointer, with the button that removes the selection beside
+  it. The download button of a map of values is a menu, with the map as PNG
+  and the
   two cross-sections as SVG.
 - A map of values has a "3D" toggle that shows it as a surface, turned and
   tilted. Dragging then turns it, and Shift or the right button moves it. A
