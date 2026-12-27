@@ -30,7 +30,7 @@ import {triggerBlobDownload, triggerBrowserDownload} from "@/utils/download";
 import {buildFigure} from "@/utils/figure";
 import {PANEL_BOTTOM, PANEL_SIDE, profilePanel} from "@/utils/mapPanels";
 import {type ProfileFigure, profileFigure, sharedValueDomain} from "@/utils/mapProfile";
-import {formatMapPosition, formatMapValue, mapUnit} from "@/utils/mapReadout";
+import {formatMapPosition, formatMapValue, mapUnit, quantityName} from "@/utils/mapReadout";
 import {fetchPyramid} from "@/utils/pyramid";
 import {serializeSvg, type SvgNode} from "@/utils/svg";
 import {TapDetector} from "@/utils/tap";
@@ -177,6 +177,9 @@ const SURFACE_VIEW = {rotation: 30, tilt: 55};
 const _naturalExaggeration = ref(1);
 const _exaggerationStep = ref(0);
 const _exaggeration = computed(() => _naturalExaggeration.value * 2 ** _exaggerationStep.value);
+// What the height of the surface stands for: the quantity of the map, as
+// the cross-sections name it
+const _quantity = computed(() => quantityName(_colorbarTitle.value));
 const _exaggerationLabel = computed(() => {
     const value = _exaggeration.value;
     return value >= 100 ? value.toFixed(0) : value.toPrecision(2).replace(/\.0+$|(\.\d*?)0+$/, "$1");
@@ -544,7 +547,7 @@ const _canvasLabel = computed(() => `${props.label}. `
 
 const _help = computed(() => (_surface.value
     ? "Drag the surface to turn and tilt it, drag with Shift or the right button to move it, and scroll to zoom. "
-        + "Heights are drawn larger than they are, by the factor shown. "
+        + `Its height is the ${_quantity.value.toLowerCase()}, drawn larger than to scale by the factor shown. `
     : "Drag the map to move it and scroll to zoom. ")
     + (props.colorbar ? "Click a point to show the cross-sections through it. " : "")
     + (props.colorbar && props.fixedColormap == null
@@ -594,8 +597,8 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             </BButton>
         </template>
         <label v-if="_surface" class="zoomable-map-exaggeration small text-body-secondary"
-               title="How many times larger than they are heights are drawn">
-            <span>Height ×{{ _exaggerationLabel }}</span>
+               :title="`How many times higher than to scale the surface is drawn; its height is the ${_quantity.toLowerCase()}`">
+            <span>{{ _quantity }} ×{{ _exaggerationLabel }}</span>
             <input v-model.number="_exaggerationStep" type="range" class="form-range" min="-3" max="3" step="0.25"
                    aria-label="Vertical exaggeration" :aria-valuetext="`${_exaggerationLabel} times`">
         </label>

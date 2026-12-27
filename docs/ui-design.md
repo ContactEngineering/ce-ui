@@ -130,8 +130,9 @@ strip above the map, which leaves the map the width of its panel.
   two cross-sections as SVG.
 - A map of values has a "3D" toggle that shows it as a surface, turned and
   tilted. Dragging then turns it, and Shift or the right button moves it. A
-  slider beside the toggle sets how many times larger than they are heights
-  are drawn; it starts where the surface is about a seventh as high as it is
+  slider beside the toggle, named after the quantity of the map as the
+  cross-sections are ("Displacement ×13"), sets how many times higher than
+  to scale the surface is drawn; it starts where the surface is about a seventh as high as it is
   wide. "Show the whole map" keeps the direction of view; leaving 3D returns
   to the whole map seen from above. Maps whose values are not heights of a
   surface to look at (those with fixed colours) have no such toggle.

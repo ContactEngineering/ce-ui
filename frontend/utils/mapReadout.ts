@@ -51,3 +51,13 @@ export function formatMapValue(value: number, unit: string | null): string {
     }
     return unit == null || unit === "" ? formatCoordinate(value) : `${formatCoordinate(value)} ${unit}`;
 }
+
+/**
+ * Name of the quantity a map shows, from the title of its color bar: the
+ * title without its unit, e.g. "Displacement" for "Displacement (µm)".
+ * "Height" for a map without a title.
+ */
+export function quantityName(title: string | null | undefined): string {
+    const name = (title ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
+    return name === "" ? "Height" : name;
+}

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {formatMapPosition, formatMapValue} from "@/utils/mapReadout";
+import {formatMapPosition, formatMapValue, quantityName} from "@/utils/mapReadout";
 
 const size = {Width: 500, Height: 250};
 
@@ -32,5 +32,23 @@ describe("formatMapValue", () => {
 
     it("says where there is no data", () => {
         expect(formatMapValue(NaN, "nm")).toBe("no data");
+    });
+});
+
+describe("quantityName", () => {
+    it("is the title of the color bar without its unit", () => {
+        expect(quantityName("Displacement (µm)")).toBe("Displacement");
+        expect(quantityName("Pressure (E*)")).toBe("Pressure");
+        expect(quantityName("Gap")).toBe("Gap");
+    });
+
+    it("keeps brackets that are part of the name", () => {
+        expect(quantityName("Height (detrended) (nm)")).toBe("Height (detrended)");
+    });
+
+    it("is the height for a map without a title", () => {
+        expect(quantityName(null)).toBe("Height");
+        expect(quantityName("")).toBe("Height");
+        expect(quantityName("(nm)")).toBe("Height");
     });
 });
