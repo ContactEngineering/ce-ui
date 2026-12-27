@@ -6,6 +6,7 @@ import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     BButton,
+    BButtonGroup,
     BFormSelect,
     BInputGroup,
     BListGroup,
@@ -14,17 +15,30 @@ import {
 import {useToast} from "@/composables/toast";
 
 import {useDatasetSelectionStore} from "@/stores/datasetSelection";
+import {useDatasetListStore} from "@/stores/datasetList";
+import {useViewMode} from "@/stores/views";
 import {
     defaultDescending,
     describeDirection,
+    isOrderField,
     ORDER_FIELD_CHOICES,
     type OrderField,
     orderParameter
 } from "@/utils/datasetOrder";
-import {initialSharingStatus, sharingStatusChoicesFor} from "@/utils/sharingStatus";
+import {
+    availableGroups,
+    SHARING_GROUPS,
+    type SharingGroup,
+    sharingParameter,
+    shownGroups,
+    toggleGroup
+} from "@/utils/sharingStatus";
 
 import SelectionOffcanvas from "@/components/layout/SelectionOffcanvas.vue";
+import DatasetCompactRow from '@/components/manager/DatasetCompactRow.vue';
 import DatasetListRow from '@/components/manager/DatasetListRow.vue';
+import DatasetTile from '@/components/manager/DatasetTile.vue';
+import DownloadModal from '@/components/ui/DownloadModal.vue';
 import HelpTooltip from '@/components/ui/HelpTooltip.vue';
 import SearchTokenInput from '@/components/ui/SearchTokenInput.vue';
 import ShowMore from '@/components/ui/ShowMore.vue';
@@ -60,7 +74,18 @@ const appProps = inject("appProps", {}) as { userIsAnonymous?: boolean };
 const _isAnonymous = computed<boolean>(
     () => props.isAnonymous || appProps?.userIsAnonymous === true
 );
-const sharingStatusFilterChoices = computed(() => sharingStatusChoicesFor(_isAnonymous.value));
+
+// What the list shows and how it is sorted is kept for the next visit
+const _stored = useDatasetListStore();
+
+// The views of the list: a table of one line per dataset ("compact"), the
+// cards that show everything ("list"), and a grid of tiles ("grid")
+const _viewMode = useViewMode("dataset-list", "list");
+const VIEW_CHOICES = [
+    {value: "compact", label: "Compact list", icon: "fa-list"},
+    {value: "list", label: "Cards", icon: "fa-table-list"},
+    {value: "grid", label: "Grid", icon: "fa-table-cells-large"}
+] as const;
 
 
 // UI logic
@@ -69,14 +94,21 @@ const _isLoading = ref<boolean>(false);
 const _isLoadingMore = ref<boolean>(false);
 const _nbDatasets = ref<number>(0);
 // What the list is sorted by, and in which direction: the newest first
-const _orderField = ref<OrderField>(ORDER_FIELD_CHOICES[0].value);
-const _descending = ref<boolean>(defaultDescending(_orderField.value));
+const _orderField = ref<OrderField>(
+    isOrderField(_stored.orderField) ? _stored.orderField : ORDER_FIELD_CHOICES[0].value);
+const _descending = ref<boolean>(
+    isOrderField(_stored.orderField) && typeof _stored.descending === "boolean"
+        ? _stored.descending
+        : defaultDescending(_orderField.value));
 const _searchTerm = ref<string>(props.searchTerm);
 // Structured search filters (chips), e.g. [{type: 'author', value: 'Lars'}]
 const _searchTokens = ref<any[]>([]);
 const _searchInput = ref<InstanceType<typeof SearchTokenInput> | null>(null);
 const _selectionOffcanvasVisible = ref<boolean>(false);
-const _sharingStatus = ref<string>(initialSharingStatus(_isAnonymous.value));
+// The groups of datasets that are shown; the list is their union
+const _groups = ref<SharingGroup[]>(shownGroups(_stored.groups, _isAnonymous.value));
+const _availableGroups = computed(() => availableGroups(_isAnonymous.value));
+const _downloadModal = ref<InstanceType<typeof DownloadModal> | null>(null);
 
 const _datasets = ref([]);
 
@@ -107,7 +139,7 @@ function getDatasets(append: boolean = false) {
     _isLoadingMore.value = append;
     let queryUrl = `${props.apiUrl}?offset=${offset}&limit=${props.pageSize}`;
     queryUrl += `&order=${orderParameter(_orderField.value, _descending.value)}`;
-    queryUrl += `&sharing_status=${_sharingStatus.value}`;
+    queryUrl += `&sharing_status=${sharingParameter(_groups.value)}`;
     // Collapse published versions of a dataset to the latest one
     queryUrl += `&latest_versions=true`;
     // Structured filters (chips) become dedicated query parameters...
@@ -179,6 +211,7 @@ const orderField = computed({
         // Each field starts in its usual direction: dates with the newest,
         // names with A
         _descending.value = defaultDescending(value);
+        rememberOrder();
         getDatasets();
     }
 });
@@ -187,8 +220,14 @@ const _direction = computed(() => describeDirection(_orderField.value, _descendi
 // What a click on the direction button switches to
 const _otherDirection = computed(() => describeDirection(_orderField.value, !_descending.value));
 
+function rememberOrder() {
+    _stored.orderField = _orderField.value;
+    _stored.descending = _descending.value;
+}
+
 function switchDirection() {
     _descending.value = !_descending.value;
+    rememberOrder();
     getDatasets();
 }
 
@@ -212,8 +251,32 @@ function unselect(dataset) {
     selection.unselect(dataset.id);
 }
 
-function sharingStatusChanged() {
+/* Show a group of datasets, or no longer; the last one shown stays */
+function toggle(group: SharingGroup) {
+    const groups = toggleGroup(_groups.value, group);
+    if (groups.length === _groups.value.length) {
+        return;
+    }
+    _groups.value = groups;
+    if (!_isAnonymous.value) {
+        // A visitor has no choice to remember
+        _stored.groups = groups;
+    }
     getDatasets();
+}
+
+/* Download a dataset as a ZIP archive. A published dataset has an archived
+   container that can be fetched straight away; everything else is assembled by
+   a Celery worker, with the modal reporting progress. See `DatasetDetail`. */
+function download(dataset) {
+    const archivedContainer = dataset.publication?.download_url;
+    if (archivedContainer != null) {
+        window.location.assign(archivedContainer);
+        return;
+    }
+    _downloadModal.value?.download(
+        dataset.api.async_download,
+        {title: `Download '${dataset.name}'`});
 }
 
 /* Search for the datasets of an author, in place of the current search */
@@ -253,15 +316,23 @@ function searchAuthor(name: string) {
     </div>
     <Toolbar>
         <template #start>
-            <BInputGroup size="sm" class="w-auto" prepend="Show">
-                <BFormSelect v-model="_sharingStatus"
-                             aria-label="Filter by sharing status" :disabled="_isLoading || _isAnonymous"
-                             :title="_isAnonymous ? 'Sign in to see unpublished datasets' : undefined"
-                             :options="sharingStatusFilterChoices"
-                             name="sharing_status"
-                             @change="sharingStatusChanged">
-                </BFormSelect>
-            </BInputGroup>
+            <!-- Any number of groups; the list is their union. The buttons
+                 report a click with `update:pressed`, which also keeps them
+                 from switching themselves off where the state stays as it is:
+                 the last group, the view that is shown. -->
+            <BButtonGroup size="sm" aria-label="Show">
+                <BButton v-for="group in SHARING_GROUPS" :key="group.value"
+                         variant="outline-secondary"
+                         :pressed="_groups.includes(group.value)"
+                         :disabled="_isLoading || !_availableGroups.includes(group.value)"
+                         :title="_availableGroups.includes(group.value)
+                             ? group.title : 'Sign in to see unpublished datasets'"
+                         :aria-label="group.label"
+                         @update:pressed="toggle(group.value)">
+                    <i class="fa-solid" :class="group.icon" aria-hidden="true"></i>
+                    <span class="d-none d-md-inline ms-1">{{ group.label }}</span>
+                </BButton>
+            </BButtonGroup>
             <BInputGroup size="sm" class="w-auto" prepend="Sort by">
                 <BFormSelect v-model="orderField" aria-label="Sort by" :disabled="_isLoading"
                              :options="ORDER_FIELD_CHOICES">
@@ -279,6 +350,16 @@ function searchAuthor(name: string) {
             </BButton>
             <span v-else class="small text-body-secondary">Nothing selected</span>
         </template>
+        <BButtonGroup size="sm" aria-label="Show the datasets as">
+            <BButton v-for="view in VIEW_CHOICES" :key="view.value"
+                     variant="outline-secondary"
+                     :pressed="_viewMode === view.value"
+                     :title="view.label"
+                     :aria-label="view.label"
+                     @update:pressed="_viewMode = view.value">
+                <i class="fa-solid" :class="view.icon" aria-hidden="true"></i>
+            </BButton>
+        </BButtonGroup>
         <BButton size="sm" variant="primary"
                  :disabled="_isAnonymous || _isLoading"
                  :title="_isAnonymous ? 'Sign in to create a digital surface twin' : undefined"
@@ -287,7 +368,40 @@ function searchAuthor(name: string) {
         </BButton>
     </Toolbar>
     <BOverlay :show="_isLoading && !_isLoadingMore">
-        <BListGroup>
+        <!-- Scrolls sideways rather than squeezing the names on narrow screens -->
+        <div v-if="_viewMode === 'compact' && _datasets.length > 0" class="table-responsive">
+            <table class="table table-hover align-middle dataset-table mb-1">
+                <thead>
+                <tr class="small text-body-secondary">
+                    <th class="dataset-check"><span class="visually-hidden">Select</span></th>
+                    <th class="dataset-thumbnails"><span class="visually-hidden">Measurements</span></th>
+                    <th>Name</th>
+                    <th class="dataset-by">By</th>
+                    <th class="dataset-count text-end" title="Number of measurements">
+                        <i class="fa-solid fa-microscope" aria-hidden="true"></i>
+                        <span class="visually-hidden">Number of measurements</span>
+                    </th>
+                    <th class="dataset-date">Date</th>
+                    <th class="dataset-group"><span class="visually-hidden">Group</span></th>
+                    <th class="dataset-actions"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <DatasetCompactRow v-for="dataset in _datasets" :key="dataset.id"
+                                   :dataset="dataset"
+                                   v-model:selected="selection.datasetIds"
+                                   @download="download"/>
+                </tbody>
+            </table>
+        </div>
+        <div v-else-if="_viewMode === 'grid'" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+            <div v-for="dataset in _datasets" :key="dataset.id" class="col">
+                <DatasetTile :dataset="dataset"
+                             v-model:selected="selection.datasetIds"
+                             @download="download"/>
+            </div>
+        </div>
+        <BListGroup v-else-if="_viewMode === 'list'">
             <DatasetListRow v-for="dataset in _datasets" :key="dataset.id"
                             :dataset="dataset"
                             v-model:selected="selection.datasetIds"
@@ -300,7 +414,46 @@ function searchAuthor(name: string) {
         <ShowMore :shown="_datasets.length" :total="_nbDatasets" :step="pageSize"
                   :loading="_isLoadingMore" @more="showMore"/>
     </BOverlay>
+    <DownloadModal ref="_downloadModal"></DownloadModal>
     <SelectionOffcanvas
         v-model:visible="_selectionOffcanvasVisible"
     ></SelectionOffcanvas>
 </template>
+
+<style scoped>
+.dataset-table {
+    table-layout: fixed;
+    /* The fixed columns take 50.5rem; leave the name at least 12rem */
+    min-width: 62.5rem;
+}
+
+.dataset-table th {
+    font-weight: 500;
+    border-bottom-width: 1px;
+}
+
+.dataset-check, .dataset-group {
+    width: 2.5rem;
+}
+
+/* Three thumbnails and the count of the rest ("+123") */
+.dataset-thumbnails {
+    width: 10.5rem;
+}
+
+.dataset-by {
+    width: 11rem;
+}
+
+.dataset-count {
+    width: 3.5rem;
+}
+
+.dataset-date {
+    width: 7rem;
+}
+
+.dataset-actions {
+    width: 13rem;
+}
+</style>

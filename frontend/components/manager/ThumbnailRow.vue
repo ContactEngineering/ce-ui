@@ -17,6 +17,12 @@ const props = defineProps({
     nbThumbnailsIncrement: {
         type: Number,
         default: 5
+    },
+    // Whether the row can be made to show more. If not, it says how many
+    // there are beyond those it shows.
+    expandable: {
+        type: Boolean,
+        default: true
     }
 });
 
@@ -36,7 +42,12 @@ const visibleDataSources = computed(() => {
                    img-class="mh-100"
                    :data-source="dataSource">
         </Thumbnail>
-        <BButton v-if="dataSources.length > _nbVisible"
+        <span v-if="!expandable && dataSources.length > _nbVisible"
+              class="small text-body-secondary text-nowrap"
+              :title="`${dataSources.length} measurements`">
+            +{{ dataSources.length - _nbVisible }}
+        </span>
+        <BButton v-else-if="dataSources.length > _nbVisible"
                  variant="outline-secondary" size="sm" class="me-1 align-self-center"
                  :title="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"
                  :aria-label="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"

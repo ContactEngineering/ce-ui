@@ -1,7 +1,8 @@
 import {describe, expect, it} from "vitest";
 
 import {
-    datasetDates,
+    datasetByline,
+    datasetDate,
     describePublishedDataset,
     describeUnpublishedDataset,
     measurementCountClause
@@ -46,29 +47,70 @@ describe("describePublishedDataset", () => {
     });
 });
 
-describe("datasetDates", () => {
+describe("datasetDate", () => {
     it("gives an unpublished dataset the date it was created", () => {
-        expect(datasetDates({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-01-02T12:00:00Z"}))
-            .toEqual([{label: "Created", date: "2026-01-02"}]);
+        expect(datasetDate({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-01-02T12:00:00Z"}))
+            .toMatchObject({label: "Created", date: "2026-01-02"});
     });
 
-    it("adds the date of the last change if that is another day", () => {
-        expect(datasetDates({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-03-04T12:00:00Z"}))
-            .toEqual([{label: "Created", date: "2026-01-02"}, {label: "Last modified", date: "2026-03-04"}]);
+    it("gives the date of the last change if that is a later day", () => {
+        expect(datasetDate({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-03-04T12:00:00Z"}))
+            .toEqual({
+                label: "Modified",
+                date: "2026-03-04",
+                title: "Created 2026-01-02 · Modified 2026-03-04"
+            });
+    });
+
+    it("gives the later date if the dataset was created after its last change", () => {
+        // As after an import that carries the date of creation
+        expect(datasetDate({created_at: "2026-05-06T10:00:00Z", updated_at: "2026-03-04T12:00:00Z"}))
+            .toMatchObject({label: "Created", date: "2026-05-06"});
     });
 
     it("gives a published dataset the date of its publication only", () => {
-        expect(datasetDates({
+        expect(datasetDate({
             created_at: "2026-01-02T10:00:00Z",
             updated_at: "2026-03-04T12:00:00Z",
             publication: {datetime: "2026-01-02T10:00:01Z"}
-        })).toEqual([{label: "Published", date: "2026-01-02"}]);
+        })).toEqual({label: "Published", date: "2026-01-02", title: "Published 2026-01-02"});
     });
 
-    it("leaves out dates that are missing or cannot be read", () => {
-        expect(datasetDates({})).toEqual([]);
-        expect(datasetDates(null)).toEqual([]);
-        expect(datasetDates({created_at: "not a date", publication: null})).toEqual([]);
+    it("makes do with the date there is", () => {
+        expect(datasetDate({updated_at: "2026-03-04T12:00:00Z"}))
+            .toMatchObject({label: "Modified", date: "2026-03-04", title: "Modified 2026-03-04"});
+    });
+
+    it("is null if no date can be read", () => {
+        expect(datasetDate({})).toBeNull();
+        expect(datasetDate(null)).toBeNull();
+        expect(datasetDate({created_at: "not a date", publication: null})).toBeNull();
+    });
+});
+
+describe("datasetByline", () => {
+    const author = (first_name: string, last_name: string) => ({first_name, last_name});
+
+    it("names the creator of an unpublished dataset", () => {
+        expect(datasetByline({created_by: {name: "Ada Lovelace"}})).toBe("Ada Lovelace");
+    });
+
+    it("names the authors of a published dataset, not who created it", () => {
+        expect(datasetByline({
+            created_by: {name: "Ada Lovelace"},
+            publication: {authors_json: [author("Grace", "Hopper"), author("Alan", "Turing")]}
+        })).toBe("Grace Hopper, Alan Turing");
+    });
+
+    it("counts the authors beyond the first few", () => {
+        expect(datasetByline({
+            publication: {authors_json: [author("A", "A"), author("B", "B"), author("C", "C"), author("D", "D")]}
+        })).toBe("A A, B B and 2 more");
+    });
+
+    it("is empty if nobody is known", () => {
+        expect(datasetByline({})).toBe("");
+        expect(datasetByline({publication: {authors_json: []}})).toBe("");
     });
 });
 
