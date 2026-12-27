@@ -1,6 +1,6 @@
 <script setup>
 import VersionSwitch from "@/components/layout/VersionSwitch.vue";
-import {keepViewsFor, opensHere} from "@/utils/keptView";
+import {intendStep, opensHere} from "@/utils/keptView";
 
 const props = defineProps({
     tabs: {
@@ -13,7 +13,7 @@ const props = defineProps({
    views of this one. Not for a click that opens the link elsewhere. */
 function onStep(event, href) {
     if (opensHere(event)) {
-        keepViewsFor(new URL(href, window.location.href).pathname);
+        intendStep(new URL(href, window.location.href).pathname);
     }
 }
 

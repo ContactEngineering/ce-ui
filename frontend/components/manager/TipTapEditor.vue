@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleBold().run()"
         title="Bold"
       >
-        <i class="fa fa-bold"></i>
+        <i class="fa-solid fa-bold"></i>
       </b-button>
 
       <b-button
@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleItalic().run()"
         title="Italic"
       >
-        <i class="fa fa-italic"></i>
+        <i class="fa-solid fa-italic"></i>
       </b-button>
 
       <b-button
@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleUnderline().run()"
         title="Underline"
       >
-        <i class="fa fa-underline"></i>
+        <i class="fa-solid fa-underline"></i>
       </b-button>
 
       <b-button
@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleBulletList().run()"
         title="Bullet List"
       >
-        <i class="fa fa-list-ul"></i>
+        <i class="fa-solid fa-list-ul"></i>
       </b-button>
 
       <b-button
@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().clearNodes().unsetAllMarks().run()"
         title="Clear formatting"
       >
-        <i class="fa fa-eraser"></i>
+        <i class="fa-solid fa-eraser"></i>
       </b-button>
     </b-button-group>
 

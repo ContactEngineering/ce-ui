@@ -209,7 +209,6 @@ propertyCount.value = Object.keys(properties.value).length // Update the propert
                                 title="Remove property" aria-label="Remove property">
                                 <i class="fa-solid fa-trash" aria-hidden="true"></i>
                             </BButton>
-                            <i v-else class="fa fa-bars"></i>
                         </BTd>
                         <BTd>
                             <BFormInput v-if="_isEditing" placeholder="Property name" v-model="property.name">
@@ -246,7 +245,7 @@ propertyCount.value = Object.keys(properties.value).length // Update the propert
             </BTableSimple>
             <div v-if="isEditable" @click="addProperty" class="d-flex highlight-on-hover rounded-3">
                 <div class="p-2 flex-shrink-1">
-                    <i class="fa fa-plus"></i>
+                    <i class="fa-solid fa-plus"></i>
                 </div>
                 <div class="w-25 p-2">
                     Add property

@@ -6,7 +6,8 @@ import axios from "axios";
 import { fetchAll, getIdFromUrl, subjectsToBase64 } from "@/utils/api";
 import { descriptionText } from "@/utils/html";
 import { describeVersions } from "@/utils/versions";
-import { datasetDates, describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
+import { datasetDate, describePublishedDataset, describeUnpublishedDataset } from "@/utils/datasetSummary";
+import { groupOf } from "@/utils/sharingStatus";
 
 import {
     BBadge,
@@ -92,9 +93,12 @@ const publicationAuthors = computed<string[]>(() => {
         author => `${author.first_name} ${author.last_name}`.trim());
 });
 
-/* When the dataset was created, last modified or published; the sentences
-   below leave the dates out, which have a line of their own */
-const dates = computed(() => datasetDates(props.dataset));
+/* The one date of the dataset, which the list sorts by; the sentences below
+   leave dates out */
+const date = computed(() => datasetDate(props.dataset));
+
+/* The group the "Show" filter of the list counts this dataset in */
+const group = computed(() => groupOf(props.dataset));
 
 /* The description as a single line of text; it is stored as HTML */
 const description = computed(() => descriptionText(props.dataset?.description));
@@ -131,27 +135,22 @@ const unpublishedSummary = computed(() => {
                         :href="`https://doi.org/${_publication.doi_name}`">
                     https://doi.org/{{ _publication.doi_name }}
                 </BBadge>
-                <p v-if="dataset.sharing_status === 'own'" class='badge text-bg-info me-1'>
-                    Created by you
-                </p>
-                <p v-if="dataset.sharing_status === 'shared' && _creator == null"
-                   class='badge text-bg-info me-1'>
-                    Shared with you
-                </p>
-                <p v-if="dataset.sharing_status === 'shared' && _creator != null"
-                   class='badge text-bg-info me-1'>
-                    Created by {{ _creator }} and shared with you
+                <!-- The icon is that of the group in the "Show" filter -->
+                <p v-if="group != null" class='badge text-bg-info me-1'>
+                    <i class="fa-solid me-1" :class="group.icon" aria-hidden="true"></i><template
+                        v-if="dataset.sharing_status === 'published'">Public</template><template
+                        v-else-if="dataset.sharing_status === 'own'">Created by you</template><template
+                        v-else-if="_creator == null">Shared with you</template><template
+                        v-else>Created by {{ _creator }} and shared with you</template>
                 </p>
                 <p v-for="tag of dataset.tags" class='badge text-bg-success me-1'>
                     {{ tag }}
                 </p>
                 <p class="dataset-title">
-                    <i class="fa fa-layer-group"></i> {{ dataset.name }}
+                    <i class="fa-solid fa-layer-group"></i> {{ dataset.name }}
                 </p>
-                <p v-if="dates.length > 0" class="dataset-dates small text-body-secondary">
-                    <i class="fa-regular fa-calendar me-1" aria-hidden="true"></i><template
-                        v-for="(entry, index) in dates" :key="entry.label"
-                    >{{ index > 0 ? " · " : "" }}{{ entry.label }} {{ entry.date }}</template>
+                <p v-if="date != null" class="dataset-dates small text-body-secondary" :title="date.title">
+                    <i class="fa-regular fa-calendar me-1" aria-hidden="true"></i>{{ date.label }} {{ date.date }}
                 </p>
                 <p v-if="_publication != null" class="dataset-authors">
                     {{ publishedSummary.before }}<template
@@ -185,7 +184,7 @@ const unpublishedSummary = computed(() => {
                              size="sm"
                              variant="outline-secondary"
                              @click="toggleVersions">
-                        <i :class="_versionsVisible ? 'fa fa-caret-up' : 'fa fa-caret-down'"
+                        <i :class="_versionsVisible ? 'fa-solid fa-caret-up' : 'fa-solid fa-caret-down'"
                            class="me-1"></i>{{ dataset.nb_versions }} versions
                     </BButton>
                     <div v-if="_versionsVisible" class="mt-1 ms-1">

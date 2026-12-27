@@ -25,7 +25,7 @@ const contactModal = ref(false);
 <template>
     <BOffcanvas v-model="visible" placement="end">
         <template #title>
-            <i class="fa fa-user-circle fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-circle-user fa-fw" aria-hidden="true"></i>
             <span class="ms-2">{{ name }}</span>
         </template>
 

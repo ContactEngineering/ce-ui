@@ -204,6 +204,35 @@ Not covered by these rules: the formatting bar of the rich-text editor
 (`TipTapEditor.vue`), the state filters of the task list, which are coloured by
 the state they filter, and the buttons on the red upload-error card.
 
+## Icons
+
+An icon stands for one thing. Before picking a new one, look whether the action
+is in this table; an action that is, takes the icon it has here.
+
+| Icon | Means | Not |
+| --- | --- | --- |
+| `fa-arrows-to-circle` | Show everything: reset the view of a plot, fit a map | `fa-house` is the home page, in the breadcrumbs |
+| `fa-expand` | Drag a box to zoom into | opening or enlarging something |
+| `fa-up-down-left-right` | Drag to pan | |
+| `fa-computer-mouse` | Zoom with the mouse wheel, on or off | a magnifier, which reads as one step of zoom |
+| `fa-up-right-and-down-left-from-center` | Open on a page of its own: an analysis card, a measurement | |
+| `fa-arrow-up-right-from-square` | A link that leaves the application | opening a page of the application |
+| `fa-arrows-rotate` | Reload what is shown ("Refresh") | |
+| `fa-rotate-right` | Do the work again: renew an analysis, read a file again | reloading; undoing |
+| `fa-ellipsis-vertical` | A menu of further actions | `fa-bars` |
+| `fa-trash` | Delete or remove | `fa-trash-can` |
+| `fa-chevron-up`, `fa-chevron-down` | Move an entry up or down | arrows |
+| `fa-caret-up`, `fa-caret-down`, `fa-sort` | The column a table is sorted by, and one it can be sorted by; also open and close a list in place | `fa-sort-up`, `fa-sort-down` |
+| `fa-grip-vertical` | A handle to drag an entry by | |
+| `fa-pen` | Edit | |
+| `fa-download`, `fa-upload` | Download, upload | |
+| `fa-layer-group`, `fa-microscope` | A dataset, a measurement | |
+
+- Icons are written `fa-solid fa-…` (or `fa-regular`), with the current names
+  of Font Awesome: not the old `fa` prefix, nor aliases such as `fa-refresh`.
+- What can be counted says the count, not an ellipsis: a button that shows
+  more says how many it adds ("+5").
+
 ## Editing
 
 Every change to stored data goes through an edit: **Edit** opens it,
@@ -264,6 +293,36 @@ numbered pages.
   is; the overlay is for a list that is being replaced.
 - An empty list says so in a sentence in place of the list ("No tasks match
   this search."), see "Information and notices".
+
+### Views of a list
+
+A list whose entries have pictures can offer more than one view, chosen with a
+group of icon toggles at the right of the toolbar, before the actions
+(`useViewMode` in `stores/views.ts` remembers the choice per kind of page).
+
+- The dataset list has three: a **compact list** (a table, one line per
+  dataset, at most three thumbnails and the count of the rest, tags cut off
+  at half the name's column), **cards** (the
+  default: everything about a dataset) and a **grid** of tiles (a mosaic of up
+  to six measurements, name, byline, date).
+- Every view has the same selection, the same actions (View, Analyze,
+  Download, as visible buttons) and the same foot; switching keeps what is
+  loaded.
+- A dataset has **one date** in a list, the one the list sorts by: when it was
+  published, or else the later of when it was created and last modified,
+  labelled by which it is ("Published", "Modified", "Created"). The other
+  dates are in the tooltip and on the dataset's page.
+
+### Filters that combine
+
+Groups that can be shown together are a group of toggles with icon and label
+in `#start` ("Show": Mine, Shared with me, Public), not a dropdown. Any number
+can be on and the list is their union; the last one stays on. Entries carry
+the icon of their group. On a narrow screen the labels give way to the icons.
+
+A toggle whose click may leave the state as it is (the last group, the view
+that is shown) reports the click with `@update:pressed`, not `@click`: a
+`BButton` that is only given `pressed` switches itself off when clicked.
 
 Why this and not numbered pages: the lists here are scanned and compared, not
 addressed by position; nobody needs page 7. A growing list keeps what was

@@ -18,6 +18,6 @@ const props = defineProps({
              title="Open on a page of its own"
              aria-label="Open on a page of its own"
              :href="`${detailUrl}${functionName}/?subjects=${subjectsToBase64(subjects)}`">
-        <i class="fa-solid fa-expand" aria-hidden="true"></i>
+        <i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i>
     </BButton>
 </template>

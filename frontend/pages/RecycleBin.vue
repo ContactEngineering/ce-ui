@@ -147,7 +147,7 @@ onMounted(() => load());
                                  :aria-label="`Restore ${dataset.name}`"
                                  @click="restore('dataset', dataset)">
                             <BSpinner v-if="restoring.has(`dataset-${dataset.id}`)" small/>
-                            <i v-else class="fa fa-trash-arrow-up" aria-hidden="true"></i>
+                            <i v-else class="fa-solid fa-trash-arrow-up" aria-hidden="true"></i>
                             Restore
                         </BButton>
                     </td>
@@ -188,7 +188,7 @@ onMounted(() => load());
                                  :aria-label="`Restore ${measurement.name}`"
                                  @click="restore('measurement', measurement)">
                             <BSpinner v-if="restoring.has(`measurement-${measurement.id}`)" small/>
-                            <i v-else class="fa fa-trash-arrow-up" aria-hidden="true"></i>
+                            <i v-else class="fa-solid fa-trash-arrow-up" aria-hidden="true"></i>
                             Restore
                         </BButton>
                     </td>

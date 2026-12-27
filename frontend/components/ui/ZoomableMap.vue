@@ -762,7 +762,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                  aria-label="Show the whole map"
                  :disabled="_state !== 'ready'"
                  @click="fit">
-            <i class="fa-solid fa-expand" aria-hidden="true"></i>
+            <i class="fa-solid fa-arrows-to-circle" aria-hidden="true"></i>
         </BButton>
         <!-- A map of values can have cross-sections, which are saved here too -->
         <BDropdown v-if="filename != null && colorbar"

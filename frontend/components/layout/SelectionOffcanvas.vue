@@ -91,7 +91,7 @@ const selectionIsPublished = computed(() => {
 <template>
     <BOffcanvas v-model="visible" placement="end">
         <template #title>
-            <i class="fa fa-bell fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-bell fa-fw" aria-hidden="true"></i>
             <span class="ms-2">Selected datasets</span>
         </template>
         <template #footer>
@@ -129,7 +129,7 @@ const selectionIsPublished = computed(() => {
             <BListGroupItem v-for="dataset in datasets"
                             :key="dataset.id"
                             :href="`/ui/dataset-detail/${dataset.id}/`">
-                <i class="fa fa-layer-group"></i>
+                <i class="fa-solid fa-layer-group"></i>
                 {{ dataset.name }}
             </BListGroupItem>
         </BListGroup>

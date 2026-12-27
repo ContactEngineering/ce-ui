@@ -40,12 +40,12 @@ export default {
         <div class="card-header">
             <div class="btn-group btn-group-sm float-end">
                 <button class="btn btn-outline-secondary">
-                    <i class="fa fa-refresh"
+                    <i class="fa-solid fa-rotate-right"
                        @click="forceInspect"></i>
                 </button>
                 <button class="btn btn-outline-secondary float-end"
                         @click="deleteTopography">
-                    <i class="fa fa-trash"></i>
+                    <i class="fa-solid fa-trash"></i>
                 </button>
             </div>
             <div>

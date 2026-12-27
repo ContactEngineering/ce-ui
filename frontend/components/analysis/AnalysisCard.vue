@@ -84,7 +84,7 @@ const nbUnfinished = computed(() => {
                 <BDropdown variant="outline-secondary" size="sm" no-caret
                            title="Bibliography and downloads">
                     <template #button-content>
-                        <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                        <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
                         <span class="visually-hidden">Bibliography and downloads</span>
                     </template>
                     <BDropdownItem v-if="dois != null" @click="_bibliographyVisible = true">
@@ -114,7 +114,7 @@ const nbUnfinished = computed(() => {
                          title="Refresh"
                          aria-label="Refresh"
                          @click="emit('refreshButtonClicked')">
-                    <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
                 </BButton>
                 <CardExpandButton v-if="!enlarged"
                                   :detail-url="detailUrl"

@@ -24,8 +24,8 @@ const emit = defineEmits(["sort"]);
         scope="col"
         @click="emit('sort', field)">
         <slot></slot>
-        <i v-if="ordering === field" class="fa fa-caret-up ms-1"></i>
-        <i v-else-if="ordering === `-${field}`" class="fa fa-caret-down ms-1"></i>
-        <i v-else class="fa fa-sort ms-1 text-muted opacity-25"></i>
+        <i v-if="ordering === field" class="fa-solid fa-caret-up ms-1"></i>
+        <i v-else-if="ordering === `-${field}`" class="fa-solid fa-caret-down ms-1"></i>
+        <i v-else class="fa-solid fa-sort ms-1 text-muted opacity-25"></i>
     </th>
 </template>

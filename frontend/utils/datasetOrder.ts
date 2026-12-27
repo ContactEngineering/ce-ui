@@ -1,29 +1,33 @@
-/* How the dataset list is sorted: by which field, and in which direction. */
+/* What the dataset list is sorted by; the values are the API's `order` keys. */
 
-export type OrderField = "created_at" | "updated_at" | "name";
+// `date` is the one date of a dataset: the latest of when it was created,
+// modified and published (see `datasetDate` in `datasetSummary.ts`)
+export type OrderField = "date" | "name";
 
-/* The values are fields of the v2 `order` parameter */
 export const ORDER_FIELD_CHOICES: {text: string, value: OrderField}[] = [
-    {text: "Date created", value: "created_at"},
-    {text: "Last modified", value: "updated_at"},
+    {text: "Date", value: "date"},
     {text: "Name", value: "name"}
 ];
+
+export function isOrderField(value: unknown): value is OrderField {
+    return ORDER_FIELD_CHOICES.some(choice => choice.value === value);
+}
 
 function isDate(field: OrderField): boolean {
     return field !== "name";
 }
 
-/** The direction a field starts with: the newest first, names from A to Z. */
+/* The direction a field starts in: dates with the newest, names with A */
 export function defaultDescending(field: OrderField): boolean {
     return isDate(field);
 }
 
-/** The v2 `order` parameter, e.g. `-created_at` for the newest first. */
+/* The `order` query parameter of the API */
 export function orderParameter(field: OrderField, descending: boolean): string {
     return descending ? `-${field}` : field;
 }
 
-/** What a direction means for a field, and the icon that shows it. */
+/* What a direction means for a field, and the icon that shows it */
 export function describeDirection(field: OrderField, descending: boolean): {label: string, icon: string} {
     if (isDate(field)) {
         return descending
