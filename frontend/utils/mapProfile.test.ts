@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {buildFigure} from "@/utils/figure";
-import {profileFigure} from "@/utils/mapProfile";
+import {profileFigure, sharedValueDomain} from "@/utils/mapProfile";
 
 // 10 x 8 pixels of 1 µm
 const scale = {size: {Width: 10, Height: 8}, pixelsPerMeter: {Width: 1e6, Height: 1e6}};
@@ -19,6 +19,17 @@ describe("profileFigure", () => {
         expect(line.y).toEqual([1, 2, 3]);
         expect(xAxis).toEqual({label: "x (µm)", domain: [0, 10]});
         expect(yAxis.label).toBe("Height (nm)");
+    });
+
+    it("can share its value axis with other profiles", () => {
+        const profiles = [profile([1, 2, NaN], [0, 1, 2], 1), profile([-3, 7], [0, 1], 1)];
+        const domain = sharedValueDomain(profiles);
+        expect(domain[0]).toBeLessThan(-3);
+        expect(domain[0]).toBeGreaterThan(-4);
+        expect(domain[1]).toBeGreaterThan(7);
+        expect(profileFigure(profiles[0], "x", 0, scale, null, domain).yAxis.domain).toEqual(domain);
+        // Without data there is still an axis
+        expect(sharedValueDomain([profile([NaN], [0], 1)])).toEqual([0, 1]);
     });
 
     it("marks the value at the crosshair, on top of the line", () => {

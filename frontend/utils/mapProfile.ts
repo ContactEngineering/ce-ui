@@ -1,6 +1,6 @@
 import type {Profile} from "zoomdata";
 
-import type {FigureAxis, FigureSeries} from "@/utils/figure";
+import {dataDomain, type Domain, type FigureAxis, type FigureSeries} from "@/utils/figure";
 import {mapUnit, type MapScale} from "@/utils/mapReadout";
 
 /** Color of the crosshair, which zoomdata draws */
@@ -14,6 +14,13 @@ export interface ProfileFigure {
 }
 
 /**
+ * One value axis for several profiles, so that their plots can be compared.
+ */
+export function sharedValueDomain(profiles: Profile[]): Domain {
+    return dataDomain(profiles.flatMap(profile => Array.from(profile.values)), "linear");
+}
+
+/**
  * Plot of a cross-section of a map: its values over the position along the
  * line, with a mark where the crosshair is.
  *
@@ -22,9 +29,12 @@ export interface ProfileFigure {
  * @param crosshair Position of the crosshair along the line, in pixels.
  * @param scale Size of the map and of its pixels.
  * @param valueLabel What the values are, with their unit.
+ * @param valueDomain The values at the ends of the value axis; fitted to the
+ *     profile if missing.
  */
 export function profileFigure(profile: Profile, axis: "x" | "y", crosshair: number,
-                              scale: MapScale, valueLabel: string | null): ProfileFigure {
+                              scale: MapScale, valueLabel: string | null,
+                              valueDomain: Domain | null = null): ProfileFigure {
     const {unit, pixels} = mapUnit(scale);
     const perUnit = pixels[axis];
     const extent = axis === "x" ? scale.size.Width : scale.size.Height;
@@ -50,7 +60,7 @@ export function profileFigure(profile: Profile, axis: "x" | "y", crosshair: numb
             // Exactly the part in view, so that the plot lines up with the map
             domain: ends.length > 0 ? [positions[0] / perUnit, ends[ends.length - 1] / perUnit] : null
         },
-        yAxis: {label: valueLabel},
+        yAxis: {label: valueLabel, domain: valueDomain},
         series
     };
 }

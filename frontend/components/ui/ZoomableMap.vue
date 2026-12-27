@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * A two-dimensional map (heights, pressure, ...) that can be dragged and
- * zoomed, with a scale bar and, optionally, a color bar. Drawn by zoomdata
+ * zoomed, with a scale bar and, optionally, a color bar above it. Drawn by zoomdata
  * from the map's `pyramid.ozx` (see `utils/pyramid`). Its toolbar shows the
  * position and value under the pointer and has the tools of the map. Clicking a
- * map of values shows its cross-sections through that point below it.
+ * map of values shows its cross-sections through that point: the one along x
+ * below the map and the one along y to its right, lined up with the map (see
+ * `utils/mapPanels`), or both below the map where it is too narrow for that.
  *
  * Where there is no such file, the slot `missing` is shown instead, for the
  * page to say what can be done about it. It gets `error`, why the file could
@@ -12,23 +14,27 @@
  */
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import {BAlert, BButton} from "bootstrap-vue-next";
+import {BAlert, BButton, BDropdown, BDropdownItemButton} from "bootstrap-vue-next";
 import {CrossSections, DefaultController, Palettes, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
 
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
 import {computeColorbarTicks} from "@/utils/colorbar";
 import {type ColormapName, colormapGradient} from "@/utils/colormaps";
-import {triggerBlobDownload} from "@/utils/download";
-import {type ProfileFigure, profileFigure} from "@/utils/mapProfile";
-import {formatMapPosition, formatMapValue} from "@/utils/mapReadout";
+import {triggerBlobDownload, triggerBrowserDownload} from "@/utils/download";
+import {buildFigure} from "@/utils/figure";
+import {PANEL_BOTTOM, PANEL_SIDE, profilePanel} from "@/utils/mapPanels";
+import {type ProfileFigure, profileFigure, sharedValueDomain} from "@/utils/mapProfile";
+import {formatMapPosition, formatMapValue, mapUnit} from "@/utils/mapReadout";
 import {fetchPyramid} from "@/utils/pyramid";
+import {serializeSvg, type SvgNode} from "@/utils/svg";
 import {TapDetector} from "@/utils/tap";
 
 import ColormapMenu from "@/components/ui/ColormapMenu.vue";
 import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import LoadingIndicator from "@/components/ui/LoadingIndicator.vue";
 import PlotFigure from "@/components/ui/PlotFigure.vue";
+import SvgTree from "@/components/ui/SvgTree";
 import Toolbar from "@/components/ui/Toolbar.vue";
 
 const props = withDefaults(defineProps<{
@@ -82,8 +88,36 @@ const _colorbar = shallowRef<{title: string, ticks: ReturnType<typeof computeCol
 const _readout = ref<{x: string, y: string, value: string | null} | null>(null);
 // The cross-sections through the crosshair, or null if there is none
 const _profiles = shallowRef<{
-    position: {x: string, y: string}, value: string | null, x: ProfileFigure, y: ProfileFigure
+    position: {x: string, y: string},
+    value: string | null,
+    // As plots of their own, for a narrow map and for the download
+    x: ProfileFigure,
+    y: ProfileFigure,
+    // Lined up with the map
+    panels: {x: SvgNode, y: SvgNode}
 } | null>(null);
+// Whether there is a crosshair: the map makes room for the panels at once,
+// before the profiles are there
+const _hasCrosshair = ref(false);
+
+/** Narrower than this, the map keeps its width and the profiles go below it */
+const MIN_ALIGNED_WIDTH = 480;
+const _root = ref<HTMLElement | null>(null);
+const _wide = ref(true);
+const rootObserver = new ResizeObserver(entries => {
+    // A map in a hidden tab has no width; it keeps the layout it had
+    const width = entries[0].contentRect.width;
+    if (width > 0) {
+        _wide.value = width >= MIN_ALIGNED_WIDTH;
+    }
+});
+watch(_root, element => {
+    rootObserver.disconnect();
+    if (element != null) {
+        rootObserver.observe(element);
+    }
+});
+const _aligned = computed(() => _hasCrosshair.value && _wide.value);
 // Where the pointer is on the canvas, in CSS pixels
 let pointer: {x: number, y: number} | null = null;
 
@@ -140,13 +174,30 @@ function updateProfiles() {
     }
     const {size, pixelsPerMeter, unit, colorbarTitle} = engine.config.descriptor;
     const scale = {size, pixelsPerMeter};
+    const {unit: lengthUnit, pixels} = mapUnit(scale);
+    // One value axis for both, so that they can be compared
+    const valueDomain = sharedValueDomain([horizontal, vertical]);
+    // The image positions at the edges of the canvas
+    const rect = engine.visibleImageRect();
     // At the level in view, as in the profiles
     const sample = engine.sampleAt(crosshair.x, crosshair.y, engine.level);
     _profiles.value = {
         position: formatMapPosition(crosshair.x, crosshair.y, scale),
         value: sample == null ? null : formatMapValue(sample.value, unit),
-        x: profileFigure(horizontal, "x", crosshair.x, scale, colorbarTitle),
-        y: profileFigure(vertical, "y", crosshair.y, scale, colorbarTitle)
+        x: profileFigure(horizontal, "x", crosshair.x, scale, colorbarTitle, valueDomain),
+        y: profileFigure(vertical, "y", crosshair.y, scale, colorbarTitle, valueDomain),
+        panels: {
+            x: profilePanel({
+                axis: "x", length: engine.size.width, positionDomain: [rect.x0, rect.x1], valueDomain,
+                profile: horizontal, crosshair: crosshair.x, extent: size.Width,
+                unit: lengthUnit, pixelsPerUnit: pixels.x
+            }),
+            y: profilePanel({
+                axis: "y", length: engine.size.height, positionDomain: [rect.y0, rect.y1], valueDomain,
+                profile: vertical, crosshair: crosshair.y, extent: size.Height,
+                unit: lengthUnit, pixelsPerUnit: pixels.y
+            })
+        }
     };
 }
 
@@ -170,6 +221,19 @@ function placeCrosshair(x: number, y: number) {
 
 function clearCrosshair() {
     crossSections?.clear();
+}
+
+/* Save a cross-section as a plot of its own, a vector drawing */
+function downloadProfile(axis: "x" | "y") {
+    const figure = _profiles.value?.[axis];
+    if (figure == null) {
+        return;
+    }
+    const drawing = buildFigure({
+        id: `profile-${axis}`, width: 600, height: 300, fontFamily: "Helvetica, Arial, sans-serif", ...figure
+    });
+    triggerBrowserDownload(`${props.filename ?? "map"}-profile-${axis}.svg`, serializeSvg(drawing.svg),
+        "image/svg+xml;charset=utf-8");
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -213,6 +277,7 @@ async function load() {
     _colorbar.value = null;
     _readout.value = null;
     _profiles.value = null;
+    _hasCrosshair.value = false;
     try {
         const pyramid = await fetchPyramid(props.folderUrl, props.prefix);
         if (isOutdated()) {
@@ -232,6 +297,8 @@ async function load() {
         }
         const created = await ZoomEngine.create(_canvas.value, {
             source: new ZarrSource(pyramid.source),
+            // The map stays where it is when it makes room for the cross-sections
+            resizeAnchor: "top-left",
             colorPalette: Palettes[_colormap.value](256)
         });
         if (isOutdated()) {
@@ -254,16 +321,16 @@ async function load() {
     engine.on("view", () => {
         updateScaleBar();
         updateReadout();
-        scheduleProfiles();
     });
-    engine.on("tiles", () => {
-        updateReadout();
-        scheduleProfiles();
-    });
+    engine.on("tiles", updateReadout);
     if (props.colorbar && _overlay.value != null) {
         crossSections = new CrossSections(engine, {
             overlayCanvas: _overlay.value,
-            onChange: scheduleProfiles
+            onChange: position => {
+                _hasCrosshair.value = position != null;
+            },
+            // The view or the size of the map changed, or values arrived
+            onProfilesChange: scheduleProfiles
         });
     }
     engine.on("error", () => {
@@ -275,7 +342,7 @@ async function load() {
     if (props.colorbar && colorbarRange != null) {
         _colorbar.value = {
             title: colorbarTitle ?? "",
-            ticks: computeColorbarTicks(colorbarRange.Minimum, colorbarRange.Maximum)
+            ticks: computeColorbarTicks(colorbarRange.Minimum, colorbarRange.Maximum, 8)
         };
     }
     engine.scheduleRender();
@@ -288,6 +355,7 @@ watch(_colormap, name => engine?.setColorPalette(Palettes[name](256)));
 
 onBeforeUnmount(() => {
     _generation.value++;
+    rootObserver.disconnect();
     dispose();
 });
 
@@ -406,7 +474,17 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             <i class="fa-solid fa-download" aria-hidden="true"></i>
         </BButton>
     </Toolbar>
-    <div v-if="_hasMap" class="zoomable-map">
+    <div v-if="_hasMap" ref="_root" class="zoomable-map" :class="{'zoomable-map-aligned': _aligned}"
+         :style="_aligned ? {gridTemplateColumns: `minmax(0, 1fr) ${PANEL_SIDE}px`} : null">
+        <div v-if="_colorbar != null" class="zoomable-map-colorbar">
+            <span class="zoomable-map-colorbar-title">{{ _colorbar.title }}</span>
+            <div class="zoomable-map-colorbar-scale">
+                <div class="zoomable-map-colorbar-strip"
+                     :style="{background: colormapGradient(_colormap, 'to right')}"></div>
+                <span v-for="tick in _colorbar.ticks" class="zoomable-map-colorbar-tick"
+                      :style="{left: `${100 - tick.relpos}%`}">{{ tick.label }}</span>
+            </div>
+        </div>
         <div class="zoomable-map-view">
             <canvas :key="_generation" ref="_canvas" class="zoomable-map-canvas"
                     :aria-label="_canvasLabel"
@@ -424,23 +502,40 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                 <div :style="{width: `${_scaleBar.width}px`}"></div>
             </div>
         </div>
-        <div v-if="_colorbar != null" class="zoomable-map-colorbar">
-            <div class="zoomable-map-colorbar-title">
-                {{ _colorbar.title }}
+        <template v-if="_aligned && _profiles != null">
+            <div class="zoomable-map-panel-y">
+                <SvgTree :node="_profiles.panels.y"/>
             </div>
-            <div class="zoomable-map-colorbar-column" :style="{background: colormapGradient(_colormap)}">
-                <div v-for="tick in _colorbar.ticks" class="zoomable-map-colorbar-tick"
-                     :style="{top: `${tick.relpos}%`}"></div>
+            <div class="zoomable-map-panel-x" :style="{height: `${PANEL_BOTTOM}px`}">
+                <SvgTree :node="_profiles.panels.x"/>
             </div>
-            <div class="zoomable-map-colorbar-column">
-                <div v-for="tick in _colorbar.ticks" class="zoomable-map-colorbar-text"
-                     :style="{top: `${tick.relpos}%`}">
-                    {{ tick.label }}
+            <div class="zoomable-map-corner">
+                <div class="zoomable-map-corner-readout text-body-secondary">
+                    <div>x {{ _profiles.position.x }}</div>
+                    <div>y {{ _profiles.position.y }}</div>
+                    <div v-if="_profiles.value != null" class="text-body fw-semibold">{{ _profiles.value }}</div>
+                </div>
+                <div class="d-flex gap-1">
+                    <BDropdown size="sm" variant="outline-secondary" end
+                               title="Download the cross-sections" aria-label="Download the cross-sections">
+                        <template #button-content>
+                            <i class="fa-solid fa-download" aria-hidden="true"></i>
+                        </template>
+                        <BDropdownItemButton @click="downloadProfile('x')">Profile along x (SVG)</BDropdownItemButton>
+                        <BDropdownItemButton @click="downloadProfile('y')">Profile along y (SVG)</BDropdownItemButton>
+                    </BDropdown>
+                    <BButton variant="outline-secondary"
+                             size="sm"
+                             title="Remove the cross-sections"
+                             aria-label="Remove the cross-sections"
+                             @click="clearCrosshair">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </BButton>
                 </div>
             </div>
-        </div>
+        </template>
     </div>
-    <div v-if="_profiles != null" class="mt-3">
+    <div v-if="_profiles != null && !_aligned" class="mt-3">
         <div class="d-flex align-items-center gap-2 mb-2">
             <span class="zoomable-map-readout small text-body-secondary">
                 <span>Cross-sections through</span>
