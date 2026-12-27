@@ -147,6 +147,12 @@ strip above the map, which leaves the map the width of its panel.
 - In 3D the cross-sections keep their places but have position axes of
   their own, over the whole line: nothing of a tilted map is straight above
   or beside them. The crosshair follows the surface.
+- A map that is replaced by another of the same area, as when stepping
+  through the points of a contact calculation, keeps its view: the part in
+  sight, the selected point, 3D with its direction of view and the setting of
+  the height slider. The map before stays until the other one is there. The
+  colours and the height in 3D span the values of each map anew, so the factor
+  beside the slider changes with the map.
 - The cross-sections line up with the map: the one along x below it, the one
   along y to its right, each sharing the position axis of the map, so that a
   feature of a profile is straight below or beside the same feature of the

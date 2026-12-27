@@ -38,6 +38,7 @@ import {
     triggerBrowserDownload
 } from "@/utils/download";
 
+import { fetchInventory } from "@/utils/pyramid";
 import { renewErrorMessage } from "@/utils/renew";
 
 import AnalysisCard from "@/components/analysis/AnalysisCard.vue";
@@ -216,7 +217,9 @@ function select(sourceName, index, path) {
         return;
     }
     _isLoading.value = true;
-    axios.get(folder).then(response => {
+    // The steps of a calculation share its folder, which is listed once for
+    // stepping through them
+    fetchInventory(folder).then(inventory => {
         _isLoading.value = false;
         if (_analysesById[analysisId]?.folder !== folder) {
             // The analysis was run again while the folder was read
@@ -228,7 +231,7 @@ function select(sourceName, index, path) {
             analysisId: analysisId,
             dataPath: path,
             folder: folder,
-            folderInventory: response.data
+            folderInventory: inventory
         };
     }).catch(error => {
         _isLoading.value = false;
@@ -503,7 +506,7 @@ function downloadZip() {
                   :enlarged="enlarged"
                   :functionName="functionName"
                   :referenceUrl="referenceUrl"
-                  :showLoadingSpinner="_nbPendingAjaxRequests > 0"
+                  :showLoadingSpinner="_nbPendingAjaxRequests > 0 || _isLoading"
                   :subjects="subjects"
                   title="Contact mechanics"
                   @allTasksFinished="updateCard"
@@ -603,7 +606,9 @@ function downloadZip() {
                       :title="tab.title"
                       :title-item-class="index === 0 ? 'side-tabs-group' : null"
                       lazy>
-                    <LoadingIndicator v-if="_isLoading"/>
+                    <!-- Results on display stay while those of another step are fetched,
+                         and are replaced in place -->
+                    <LoadingIndicator v-if="_isLoading && _selection == null"/>
                     <p v-else-if="_selection == null" class="text-body-secondary">{{ NO_STEP }}</p>
                     <ZoomableMap v-else
                                  :colorbar="tab.fixedColormap == null"
@@ -623,7 +628,9 @@ function downloadZip() {
                       :id="tab.id"
                       :key="tab.id"
                       :title="tab.title">
-                    <LoadingIndicator v-if="_isLoading"/>
+                    <!-- Results on display stay while those of another step are fetched,
+                         and are replaced in place -->
+                    <LoadingIndicator v-if="_isLoading && _selection == null"/>
                     <p v-else-if="_selection == null" class="text-body-secondary">{{ NO_STEP }}</p>
                     <Plot v-else
                           :key="tab.key"
