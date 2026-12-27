@@ -445,6 +445,10 @@ async function download() {
     try {
         const pixelRatio = engine.devicePixelRatio;
         const picture = await engine.capture();
+        // The crosshair is on a canvas of its own, in CSS pixels
+        if (_hasCrosshair.value && _overlay.value != null) {
+            picture.getContext("2d")?.drawImage(_overlay.value, 0, 0, picture.width, picture.height);
+        }
         drawScaleBar(picture, pixelRatio);
         const blob = await new Promise<Blob | null>(resolve => picture.toBlob(resolve));
         if (blob == null) {
