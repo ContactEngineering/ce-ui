@@ -1,6 +1,6 @@
 import type {Profile} from "zoomdata";
 
-import {labelText} from "@/utils/label";
+import {estimateLabelWidth, labelText} from "@/utils/label";
 import {svg, type SvgNode} from "@/utils/svg";
 import {axisTicks} from "@/utils/ticks";
 
@@ -53,6 +53,8 @@ export interface PanelSpec {
     /** Unit of the position axis, and its length in image pixels */
     unit: string;
     pixelsPerUnit: number;
+    /** What the values are, with their unit, e.g. "Height (nm)"; names the value axis */
+    valueLabel?: string | null;
 }
 
 function px(value: number): number {
@@ -129,12 +131,15 @@ export function profilePanel(spec: PanelSpec): SvgNode {
 
     // Values, labelled at the end of the panel: right of the plot below the
     // map, and above the plot beside it
+    // How far the labels of the values reach, to put the name of the axis behind them
+    let labelWidth = 0;
     for (const tick of axisTicks("linear", v0, v1, horizontal ? 3 : 2).major) {
         const c = across(tick.value);
         if (c < 0 || c > PANEL_PLOT) {
             continue;
         }
         grid.push(line(point(0, c), point(length, c), {stroke: GRID_COLOR, ...thin}));
+        labelWidth = Math.max(labelWidth, estimateLabelWidth(tick.label, FONT_SIZE));
         if (horizontal) {
             axes.push(line([length, PANEL_PLOT - c], [length + TICK, PANEL_PLOT - c], {stroke: TEXT_COLOR, ...thin}));
             axes.push(svg("text", {
@@ -146,6 +151,23 @@ export function profilePanel(spec: PanelSpec): SvgNode {
             axes.push(svg("text", {
                 x: px(area.x + c), y: area.y - TICK - 3, "text-anchor": "middle", ...text
             }, labelText(tick.label)));
+        }
+    }
+
+    if (spec.valueLabel) {
+        if (horizontal) {
+            // Behind the labels, reading upwards like the axis
+            const x = px(length + TICK + 3 + labelWidth + 10 + 0.75 * FONT_SIZE);
+            const y = area.y + PANEL_PLOT / 2;
+            axes.push(svg("text", {
+                x, y, transform: `rotate(-90 ${x} ${y})`, "text-anchor": "middle", "data-axis": "value", ...text
+            }, spec.valueLabel));
+        } else {
+            // Above the labels, in the row of the color bar
+            axes.push(svg("text", {
+                x: area.x + PANEL_PLOT / 2, y: area.y - TICK - 3 - FONT_SIZE - 4, "text-anchor": "middle",
+                "data-axis": "value", ...text
+            }, spec.valueLabel));
         }
     }
 

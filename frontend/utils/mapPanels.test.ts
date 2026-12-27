@@ -94,6 +94,24 @@ describe("profilePanel", () => {
         expect(texts(profilePanel(spec("y")))).toContain("y (µm)");
     });
 
+    it("names the value axis, with its unit", () => {
+        const named = (axis: "x" | "y") => profilePanel(spec(axis, {valueLabel: "Height (nm)"}));
+        const title = (panel: SvgNode) => find(panel, node => node.attrs?.["data-axis"] === "value")[0];
+        // Below the map: right of the plot and its labels, inside the panel, reading upwards
+        const x = title(named("x"));
+        expect(x.text).toBe("Height (nm)");
+        expect(x.attrs.x).toBeGreaterThan(canvas.width + 10);
+        expect(x.attrs.x).toBeLessThan(canvas.width + PANEL_SIDE);
+        expect(x.attrs.transform).toContain("rotate(-90");
+        // Beside the map: above the plot, inside the panel
+        const y = title(named("y"));
+        expect(y.text).toBe("Height (nm)");
+        expect(y.attrs.y).toBeLessThan(PANEL_TOP - 10);
+        expect(y.attrs.y).toBeGreaterThan(8);
+        // Without a name there is none
+        expect(title(profilePanel(spec("x")))).toBeUndefined();
+    });
+
     it("has no crosshair if it is out of view, and survives an empty profile", () => {
         expect(crosshairLine(profilePanel(spec("x", {crosshair: 180})))).toBeUndefined();
         const empty = {positions: new Float64Array(0), values: new Float64Array(0), stride: 1, level: 0};

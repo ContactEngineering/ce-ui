@@ -131,7 +131,7 @@ strip above the map, which leaves the map the width of its panel.
   along y to its right, each sharing the position axis of the map, so that a
   feature of a profile is straight below or beside the same feature of the
   map. The map keeps its top left corner in place when it makes room for
-  them. Both have the same value axis. Where the map is narrower than 480
+  them. Both have the same value axis, named with its unit. Where the map is narrower than 480
   pixels they are plots of their own below it.
 
 ## Buttons

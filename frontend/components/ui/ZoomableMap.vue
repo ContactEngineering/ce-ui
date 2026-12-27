@@ -218,12 +218,12 @@ function updateProfiles() {
             x: profilePanel({
                 axis: "x", length: engine.size.width, positionDomain: [rect.x0, rect.x1], valueDomain,
                 profile: horizontal, crosshair: crosshair.x, extent: size.Width,
-                unit: lengthUnit, pixelsPerUnit: pixels.x
+                unit: lengthUnit, pixelsPerUnit: pixels.x, valueLabel: colorbarTitle
             }),
             y: profilePanel({
                 axis: "y", length: engine.size.height, positionDomain: [rect.y0, rect.y1], valueDomain,
                 profile: vertical, crosshair: crosshair.y, extent: size.Height,
-                unit: lengthUnit, pixelsPerUnit: pixels.y
+                unit: lengthUnit, pixelsPerUnit: pixels.y, valueLabel: colorbarTitle
             })
         }
     };
