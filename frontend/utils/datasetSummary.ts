@@ -19,29 +19,42 @@ export interface DatasetDate {
     title: string;
 }
 
+/* A dataset is saved more than once while it is created, so its two dates
+   are never the same instant: a change counts from a minute after creation */
+const CREATION_TAKES = 60 * 1000;  // milliseconds
+
+function timeOf(dateTime: string | null | undefined): number | null {
+    const time = dateTime == null ? NaN : new Date(dateTime).getTime();
+    return isNaN(time) ? null : time;
+}
+
 /**
  * The one date a list shows for a dataset, and sorts by: the latest thing that
  * happened to it. A published dataset has the date of its publication: it is
- * a copy made at that moment and cannot change, so its other dates say
- * nothing more. An unpublished one has the later of the dates it was created
- * and last modified, which the server need not keep in that order (an import
- * can carry the date of creation). Null if no date can be read.
+ * a copy made at that moment and cannot change. An unpublished one has the
+ * later of the dates it was created and last modified, which the server need
+ * not keep in that order (an import can carry the date of creation); it was
+ * modified if that happened after it was created, be it on the same day. Null
+ * if no date can be read.
  *
- * The server orders by the same date (`order=date`).
+ * `title` has every date that can be read, for a tooltip. The server orders by
+ * the same date (`order=date`).
  */
 export function datasetDate(dataset: any): DatasetDate | null {
     const published = formatDatasetDate(dataset?.publication?.datetime);
-    if (published != null) {
-        return {label: "Published", date: published, title: `Published ${published}`};
-    }
     const created = formatDatasetDate(dataset?.created_at);
     const modified = formatDatasetDate(dataset?.updated_at);
     const title = [
+        published != null ? `Published ${published}` : null,
         created != null ? `Created ${created}` : null,
         modified != null ? `Modified ${modified}` : null
     ].filter(part => part != null).join(" · ");
-    // Dates in this form order as text
-    if (modified != null && (created == null || modified > created)) {
+    if (published != null) {
+        return {label: "Published", date: published, title};
+    }
+    const createdAt = timeOf(dataset?.created_at);
+    const modifiedAt = timeOf(dataset?.updated_at);
+    if (modified != null && (createdAt == null || modifiedAt! > createdAt + CREATION_TAKES)) {
         return {label: "Modified", date: modified, title};
     }
     if (created != null) {

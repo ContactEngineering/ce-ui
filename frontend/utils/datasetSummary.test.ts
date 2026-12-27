@@ -48,9 +48,19 @@ describe("describePublishedDataset", () => {
 });
 
 describe("datasetDate", () => {
-    it("gives an unpublished dataset the date it was created", () => {
-        expect(datasetDate({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-01-02T12:00:00Z"}))
+    it("gives a dataset that was not changed the date it was created", () => {
+        // Creating one saves it more than once, moments apart
+        expect(datasetDate({created_at: "2026-01-02T10:00:00.100Z", updated_at: "2026-01-02T10:00:00.900Z"}))
             .toMatchObject({label: "Created", date: "2026-01-02"});
+    });
+
+    it("says a dataset changed later the same day was modified", () => {
+        expect(datasetDate({created_at: "2026-01-02T10:00:00Z", updated_at: "2026-01-02T12:00:00Z"}))
+            .toEqual({
+                label: "Modified",
+                date: "2026-01-02",
+                title: "Created 2026-01-02 · Modified 2026-01-02"
+            });
     });
 
     it("gives the date of the last change if that is a later day", () => {
@@ -68,12 +78,17 @@ describe("datasetDate", () => {
             .toMatchObject({label: "Created", date: "2026-05-06"});
     });
 
-    it("gives a published dataset the date of its publication only", () => {
+    it("gives a published dataset the date of its publication", () => {
         expect(datasetDate({
             created_at: "2026-01-02T10:00:00Z",
             updated_at: "2026-03-04T12:00:00Z",
             publication: {datetime: "2026-01-02T10:00:01Z"}
-        })).toEqual({label: "Published", date: "2026-01-02", title: "Published 2026-01-02"});
+        })).toEqual({
+            label: "Published",
+            date: "2026-01-02",
+            // The other dates are in the tooltip
+            title: "Published 2026-01-02 · Created 2026-01-02 · Modified 2026-03-04"
+        });
     });
 
     it("makes do with the date there is", () => {
