@@ -13,6 +13,7 @@ from termsandconditions.models import TermsAndConditions
 from termsandconditions.views import (AcceptTermsView, GetTermsViewMixin,
                                       TermsView)
 from topobank.analysis.models import Workflow
+from topobank.authorization import get_anonymous_user
 from topobank.analysis.registry import get_implementation, get_workflow_names
 from topobank.manager.models import Surface, Topography
 from topobank.manager.utils import (get_reader_infos, subjects_from_base64,
@@ -611,18 +612,26 @@ class TermsAcceptView(TabbedTermsMixin, AcceptTermsView):
 
 
 def _users_share_dataset(user_a, user_b):
-    """Return True if both users can view at least one common surface (dataset).
+    """Return True if a dataset is shared between the two users.
 
-    Two users are considered collaborating when there is at least one surface
-    that both of them are allowed to view (via user or organization
-    permissions). No reusable ``are_collaborating`` helper exists in topobank
-    core, so we implement the check here using the authorization-aware
-    ``Surface.objects.for_user`` queryset.
+    That is a dataset on which each of them has a permission of their own:
+    one of them created it and shared it with the other, or a third user shared
+    it with both. A published dataset is not shared between the users who can
+    read it, which is everybody: it is public through a permission of the
+    anonymous user, and that is not a permission of their own. Nor does anybody
+    share a dataset with the anonymous user.
+
+    Asks the permissions directly instead of `Surface.objects.for_user`, which
+    answers what a user may view and so includes every published dataset.
     """
-    surfaces_a = set(Surface.objects.for_user(user_a).values_list("pk", flat=True))
-    if not surfaces_a:
+    anonymous_user = get_anonymous_user()
+    if anonymous_user is not None and anonymous_user in (user_a, user_b):
         return False
-    return Surface.objects.for_user(user_b).filter(pk__in=surfaces_a).exists()
+    return (
+        Surface.objects.filter(permissions__user_permissions__user=user_a)
+        .filter(permissions__user_permissions__user=user_b)
+        .exists()
+    )
 
 
 class UserDetailView(LoginRequiredMixin, DetailView):
