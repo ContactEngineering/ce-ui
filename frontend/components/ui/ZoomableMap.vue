@@ -8,6 +8,10 @@
  * below the map and the one along y to its right, lined up with the map (see
  * `utils/mapPanels`), or both below the map where it is too narrow for that.
  *
+ * A map of values can also be looked at as a surface, turned and tilted ("3D").
+ * Dragging then turns it, and the cross-sections have position axes of their
+ * own, since nothing of a tilted map is straight above or beside them.
+ *
  * Where there is no such file, the slot `missing` is shown instead, for the
  * page to say what can be done about it. It gets `error`, why the file could
  * not be created, or null if that was not attempted.
@@ -164,6 +168,20 @@ const _shown = computed(() => {
     }
     return _profiles.value == null ? null : {..._profiles.value.position, value: _profiles.value.value};
 });
+// Whether the map shows as a surface, turned and tilted
+const _surface = ref(false);
+// The vertical exaggeration at which the surface has a height that shows, and
+// how many times that the user asked for, in powers of two
+const SURFACE_HEIGHT = 0.15;
+const SURFACE_VIEW = {rotation: 30, tilt: 55};
+const _naturalExaggeration = ref(1);
+const _exaggerationStep = ref(0);
+const _exaggeration = computed(() => _naturalExaggeration.value * 2 ** _exaggerationStep.value);
+const _exaggerationLabel = computed(() => {
+    const value = _exaggeration.value;
+    return value >= 100 ? value.toFixed(0) : value.toPrecision(2).replace(/\.0+$|(\.\d*?)0+$/, "$1");
+});
+
 // Where the pointer is on the canvas, in CSS pixels
 let pointer: {x: number, y: number} | null = null;
 
@@ -223,8 +241,17 @@ function updateProfiles() {
     const {unit: lengthUnit, pixels} = mapUnit(scale);
     // One value axis for both, so that they can be compared
     const valueDomain = sharedValueDomain([horizontal, vertical]);
-    // The image positions at the edges of the canvas
+    // The image positions at the edges of the canvas. Nothing of a turned or
+    // tilted map is straight above or beside a panel: there each has the
+    // axis of its own profile
     const rect = engine.visibleImageRect();
+    const along = (profile: typeof horizontal, extent: number, from: number, to: number): [number, number] => {
+        if (!engine!.isTilted) {
+            return [from, to];
+        }
+        const n = profile.positions.length;
+        return n === 0 ? [0, extent] : [profile.positions[0], Math.min(extent, profile.positions[n - 1] + profile.stride)];
+    };
     // At the level in view, as in the profiles
     const sample = engine.sampleAt(crosshair.x, crosshair.y, engine.level);
     _profiles.value = {
@@ -234,12 +261,14 @@ function updateProfiles() {
         y: profileFigure(vertical, "y", crosshair.y, scale, colorbarTitle, valueDomain),
         panels: {
             x: profilePanel({
-                axis: "x", length: engine.size.width, positionDomain: [rect.x0, rect.x1], valueDomain,
+                axis: "x", length: engine.size.width, positionDomain: along(horizontal, size.Width, rect.x0, rect.x1),
+                valueDomain,
                 profile: horizontal, crosshair: crosshair.x, extent: size.Width,
                 unit: lengthUnit, pixelsPerUnit: pixels.x, valueLabel: colorbarTitle
             }),
             y: profilePanel({
-                axis: "y", length: engine.size.height, positionDomain: [rect.y0, rect.y1], valueDomain,
+                axis: "y", length: engine.size.height, positionDomain: along(vertical, size.Height, rect.y0, rect.y1),
+                valueDomain,
                 profile: vertical, crosshair: crosshair.y, extent: size.Height,
                 unit: lengthUnit, pixelsPerUnit: pixels.y, valueLabel: colorbarTitle
             })
@@ -322,6 +351,8 @@ async function load() {
     _scaleBar.value = null;
     _dataRange.value = null;
     _colorbarTitle.value = null;
+    _surface.value = false;
+    _exaggerationStep.value = 0;
     _readout.value = null;
     _profiles.value = null;
     _hasCrosshair.value = false;
@@ -365,8 +396,8 @@ async function load() {
         return;
     }
 
-    // Tilting shows values as heights, which not all maps are
-    controller = new DefaultController(engine, {orbit: false});
+    _naturalExaggeration.value = engine.verticalExaggerationFor(SURFACE_HEIGHT);
+    createController();
     engine.on("view", () => {
         updateScaleBar();
         updateReadout();
@@ -407,8 +438,39 @@ onBeforeUnmount(() => {
 });
 
 function fit() {
-    engine?.setView(engine.fitView());
+    // The surface keeps the direction it is looked at from
+    engine?.setView(engine.fitView(_surface.value ? engine.view : {}));
 }
+
+/* Dragging moves the map, or turns and tilts it where it is looked at as a surface */
+function createController() {
+    controller?.dispose();
+    controller = engine == null ? null : new DefaultController(engine, _surface.value
+        ? {orbit: true, drag: "orbit"}
+        // Tilting shows values as heights, which not all maps are
+        : {orbit: false});
+}
+
+/* Light the surface as high as it is drawn, so that shading and shape agree */
+function applyExaggeration() {
+    if (engine == null) {
+        return;
+    }
+    engine.setVerticalExaggeration(_exaggeration.value);
+    // with enough light from all sides that the far slopes of a steep surface still show their colors
+    engine.setRelief(_surface.value ? {exaggeration: _exaggeration.value, ambient: 0.5} : false);
+}
+
+function setSurface(surface: boolean) {
+    if (engine == null || _surface.value === surface) {
+        return;
+    }
+    _surface.value = surface;
+    createController();
+    applyExaggeration();
+    engine.setView(engine.fitView(surface ? SURFACE_VIEW : {}));
+}
+watch(_exaggeration, applyExaggeration);
 
 function retryFailed() {
     _incomplete.value = false;
@@ -471,7 +533,10 @@ const _canvasLabel = computed(() => `${props.label}. Drag or use the arrow keys 
         ? "zoom. Click, or press Enter for the center, to show cross-sections; press Escape to remove them."
         : "zoom."));
 
-const _help = computed(() => "Drag the map to move it and scroll to zoom. "
+const _help = computed(() => (_surface.value
+    ? "Drag the surface to turn and tilt it, drag with Shift or the right button to move it, and scroll to zoom. "
+        + "Heights are drawn larger than they are, by the factor shown. "
+    : "Drag the map to move it and scroll to zoom. ")
     + (props.colorbar ? "Click a point to show the cross-sections through it. " : "")
     + (props.colorbar && props.fixedColormap == null
         ? "With the colors blue–white–red, white is zero where the values lie on both sides of it. " : "")
@@ -510,6 +575,21 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                 </template>
             </span>
         </template>
+        <label v-if="_surface" class="zoomable-map-exaggeration small text-body-secondary"
+               title="How many times larger than they are heights are drawn">
+            <span>Height ×{{ _exaggerationLabel }}</span>
+            <input v-model.number="_exaggerationStep" type="range" class="form-range" min="-3" max="3" step="0.25"
+                   aria-label="Vertical exaggeration">
+        </label>
+        <BButton v-if="colorbar"
+                 variant="outline-secondary"
+                 size="sm"
+                 :pressed="_surface"
+                 :title="_surface ? 'Back to the map seen from above' : 'Look at the map as a surface, in 3D'"
+                 :disabled="_state !== 'ready'"
+                 @click="setSurface(!_surface)">
+            <i class="fa-solid fa-cube" aria-hidden="true"></i> 3D
+        </BButton>
         <BButton v-if="_hasCrosshair"
                  variant="outline-secondary"
                  size="sm"
