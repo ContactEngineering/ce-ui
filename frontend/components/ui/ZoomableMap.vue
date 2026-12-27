@@ -502,6 +502,7 @@ async function load(keep = false) {
 
     let kept = replaced ? handover : null;
     handover = null;
+    const fromPageBefore = !replaced && takeover != null;
     if (!replaced && takeover != null) {
         // The view of the map on the page before
         const stored = takeover;
@@ -546,6 +547,11 @@ async function load(keep = false) {
     });
     if (kept?.crosshair != null && crossSections != null) {
         crossSections.place(kept.crosshair.x, kept.crosshair.y);
+        if (fromPageBefore && kept.fitted && _canvas.value != null) {
+            // The map was fitted to a canvas that now makes room for the
+            // cross-sections, which a map replaced in place had done before
+            refitOnceResized(_canvas.value, generation);
+        }
     } else {
         _hasCrosshair.value = false;
     }
@@ -586,6 +592,30 @@ onBeforeUnmount(() => {
 function fit() {
     // The surface keeps the direction it is looked at from
     engine?.setView(engine.fitView(_surface.value ? engine.view : {}));
+}
+
+/* Fit the map again when its canvas has changed size, once, unless the view
+   was changed meanwhile or the size stays as it is */
+function refitOnceResized(canvas: HTMLCanvasElement, generation: number) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const zoom = engine?.view.k;
+    let timeout = 0;
+    const observer = new ResizeObserver(() => {
+        if (canvas.clientWidth === width && canvas.clientHeight === height) {
+            // The first report, of the size the map was fitted to
+            return;
+        }
+        observer.disconnect();
+        window.clearTimeout(timeout);
+        // After the engine has taken the size of the canvas
+        requestAnimationFrame(() => {
+            if (generation === _generation.value && engine != null && engine.view.k === zoom) {
+                fit();
+            }
+        });
+    });
+    observer.observe(canvas);
+    timeout = window.setTimeout(() => observer.disconnect(), 2000);
 }
 
 /* Dragging moves the map, or turns and tilts it where it is looked at as a surface */

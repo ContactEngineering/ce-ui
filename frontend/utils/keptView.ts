@@ -156,6 +156,20 @@ export function openPage(path: string, store: Store | null = sessionStore()) {
 }
 
 /**
+ * Discard what was left in storage, as when a page is shown again from the
+ * back/forward cache: it does not open, so `openPage` does not run, and what
+ * the page it comes back from stored is for nobody.
+ */
+export function discardViews(store: Store | null = sessionStore()) {
+    try {
+        store?.removeItem(REQUEST);
+        store?.removeItem(VIEWS);
+    } catch {
+        // Nothing to discard then
+    }
+}
+
+/**
  * The view to take over for `key`, or null, of those `openPage` found. Once:
  * a second thing of that name on the page starts afresh, and so does the first
  * if it is shown again.

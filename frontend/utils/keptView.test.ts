@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {keepViewsFor, openPage, opensHere, StepIntent, storeView, takeView} from "@/utils/keptView";
+import {discardViews, keepViewsFor, openPage, opensHere, StepIntent, storeView, takeView} from "@/utils/keptView";
 
 function memory() {
     const items = new Map<string, string>();
@@ -73,6 +73,18 @@ describe("kept views", () => {
         // Nor to the page asked for, if that is opened later
         openPage("/b/", store);
         expect(takeView("map")).toBeNull();
+    });
+
+    it("discards what a page left when the one before is shown again", () => {
+        // From line scan A to map B, zoom, Back: A is shown from the cache.
+        // Then with the arrow to B, A having no map to store a view
+        const store = memory();
+        storeView("map", {zoom: 3}, store);
+        discardViews(store);
+        keepViewsFor("/b/", store);
+        openPage("/b/", store);
+        expect(takeView("map")).toBeNull();
+        expect(() => discardViews(null)).not.toThrow();
     });
 
     it("keeps the views of different things apart", () => {
