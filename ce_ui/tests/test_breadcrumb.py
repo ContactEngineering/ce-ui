@@ -95,6 +95,9 @@ def test_the_arrows_follow_the_order_of_the_dataset():
     surface = SurfaceFactory()
     a, b, c = (Topography1DFactory(surface=surface) for _ in range(3))
     surface.set_measurement_order([c, a, b])
+    # As the page reads them: with the positions they have now
+    a.refresh_from_db()
+    c.refresh_from_db()
     context = {}
 
     breadcrumb.add_topography(context, a)
@@ -110,6 +113,19 @@ def test_the_arrows_follow_the_order_of_the_dataset():
     (tab,) = context["extra_tabs"]
     assert "href_previous" not in tab
     assert tab["href_next"] == reverse("ce_ui:topography-detail", kwargs={"pk": a.pk})
+
+
+@pytest.mark.django_db
+def test_the_neighbours_are_looked_up_one_row_each(django_assert_num_queries):
+    """However many measurements the dataset has."""
+    surface = SurfaceFactory()
+    topographies = [Topography1DFactory(surface=surface) for _ in range(5)]
+
+    with django_assert_num_queries(2):
+        previous, following = breadcrumb.measurement_neighbours(topographies[2])
+
+    assert previous[0] == topographies[1].pk
+    assert following[0] == topographies[3].pk
 
 
 @pytest.mark.django_db

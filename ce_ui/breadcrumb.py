@@ -1,5 +1,5 @@
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.urls import reverse
 from topobank.manager.models import Topography
 
@@ -78,21 +78,24 @@ def add_surface(context, surface):
 def measurement_neighbours(topography):
     """The measurements before and after this one in its dataset, as
     `(previous, next)` of `(pk, name)` or None: in the order of the dataset,
-    which is the one its page lists them in and the user can change."""
-    siblings = list(
-        Topography.objects.filter(surface_id=topography.surface_id)
+    which is the one its page lists them in and the user can change.
+
+    Two lookups of one row each, however many measurements the dataset has."""
+    siblings = Topography.objects.filter(surface_id=topography.surface_id)
+    position, pk = topography.position, topography.pk
+    previous = (
+        siblings.filter(Q(position__lt=position) | Q(position=position, pk__lt=pk))
+        .order_by("-position", "-pk")
+        .values_list("pk", "name")
+        .first()
+    )
+    following = (
+        siblings.filter(Q(position__gt=position) | Q(position=position, pk__gt=pk))
         .order_by("position", "pk")
         .values_list("pk", "name")
+        .first()
     )
-    index = next(
-        (i for i, (pk, _) in enumerate(siblings) if pk == topography.pk), None
-    )
-    if index is None:
-        return None, None
-    return (
-        siblings[index - 1] if index > 0 else None,
-        siblings[index + 1] if index + 1 < len(siblings) else None,
-    )
+    return previous, following
 
 
 def add_topography(context, topography):

@@ -9,8 +9,13 @@
 
    The request names the page that is stepped to, and every page takes what was
    left for it when it opens (`openPage`), whether it has a map or not. So a
-   step that did not happen (opened in another tab, cancelled), or one to a
-   page without a map, leaves nothing behind for a page opened later.
+   step to a page without a map leaves nothing behind for a page opened later.
+
+   A click on an arrow is only the intent to step (`intendStep`): the page can
+   stay, if leaving it is cancelled where there are unsaved changes. The
+   request is written when the page goes, and only if it goes by that click:
+   the first attempt to leave after it. A page that is left later, by typing an
+   address or following a link, asks for nothing.
 
    Kept in the session storage of the tab, so two tabs do not mix their views. */
 
@@ -46,9 +51,61 @@ export function opensHere(event: Pick<MouseEvent, "button" | "ctrlKey" | "metaKe
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
 
+/* The step an arrow was clicked for, until the page goes or stays */
+export class StepIntent {
+    private path: string | null = null;
+    private attempts = 0;
+
+    /** An arrow to the page at `path` was clicked. */
+    intend(path: string) {
+        this.path = path;
+        this.attempts = 0;
+    }
+
+    /** The page is about to be left (`beforeunload`), which can be cancelled. */
+    leaving() {
+        // The first attempt after the click is the step; a later one means
+        // that it was cancelled and the page is left some other way
+        if (this.path != null && ++this.attempts > 1) {
+            this.path = null;
+        }
+    }
+
+    /** The page goes (`pagehide`): ask the page stepped to, if any. */
+    left(store: Store | null = sessionStore()) {
+        if (this.path != null) {
+            keepViewsFor(this.path, store);
+        }
+        this.clear();
+    }
+
+    /** Forget the step, as when the page is shown again from the cache. */
+    clear() {
+        this.path = null;
+        this.attempts = 0;
+    }
+}
+
+let intent: StepIntent | null = null;
+
 /**
- * Ask the page at `path` (of the address, as `location.pathname`) to take over
- * the views this page stores when it goes.
+ * An arrow to the page at `path` (of the address, as `location.pathname`) was
+ * clicked: if the page goes by it, that page takes over the views this one
+ * stores.
+ */
+export function intendStep(path: string) {
+    if (intent == null) {
+        const created = intent = new StepIntent();
+        window.addEventListener("beforeunload", () => created.leaving());
+        window.addEventListener("pagehide", () => created.left());
+        window.addEventListener("pageshow", () => created.clear());
+    }
+    intent.intend(path);
+}
+
+/**
+ * Ask the page at `path` to take over the views this page stores when it
+ * goes.
  */
 export function keepViewsFor(path: string, store: Store | null = sessionStore()) {
     try {

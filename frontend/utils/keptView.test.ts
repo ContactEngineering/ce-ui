@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {keepViewsFor, openPage, opensHere, storeView, takeView} from "@/utils/keptView";
+import {keepViewsFor, openPage, opensHere, StepIntent, storeView, takeView} from "@/utils/keptView";
 
 function memory() {
     const items = new Map<string, string>();
@@ -119,5 +119,55 @@ describe("opensHere", () => {
         expect(opensHere({...click, shiftKey: true})).toBe(false);
         expect(opensHere({...click, altKey: true})).toBe(false);
         expect(opensHere({...click, button: 1})).toBe(false);
+    });
+});
+
+describe("StepIntent", () => {
+    /* The page goes: its map stores the view, then the next page opens */
+    function goTo(intent: StepIntent, store: ReturnType<typeof memory>, path: string) {
+        intent.leaving();
+        storeView("map", {zoom: 3}, store);
+        intent.left(store);
+        openPage(path, store);
+        return takeView("map");
+    }
+
+    it("asks the page stepped to when the page goes by the click", () => {
+        const store = memory();
+        const intent = new StepIntent();
+        intent.intend("/b/");
+        expect(goTo(intent, store, "/b/")).toEqual({zoom: 3});
+    });
+
+    it("asks for nothing without a click", () => {
+        const store = memory();
+        expect(goTo(new StepIntent(), store, "/b/")).toBeNull();
+    });
+
+    it("forgets a step that was cancelled, also for the same page opened otherwise", () => {
+        // Next from A is cancelled; then the address of B is typed
+        const store = memory();
+        const intent = new StepIntent();
+        intent.intend("/b/");
+        intent.leaving();
+        expect(store.items.size).toBe(0);
+        expect(goTo(intent, store, "/b/")).toBeNull();
+    });
+
+    it("steps after a cancelled step if the arrow is clicked again", () => {
+        const store = memory();
+        const intent = new StepIntent();
+        intent.intend("/b/");
+        intent.leaving();
+        intent.intend("/b/");
+        expect(goTo(intent, store, "/b/")).toEqual({zoom: 3});
+    });
+
+    it("forgets the step when the page is shown again", () => {
+        const store = memory();
+        const intent = new StepIntent();
+        intent.intend("/b/");
+        intent.clear();
+        expect(goTo(intent, store, "/b/")).toBeNull();
     });
 });
