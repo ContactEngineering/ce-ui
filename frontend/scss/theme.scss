@@ -543,24 +543,6 @@ $side-tabs-bg: $white;
     }
 }
 
-/* Where the two panels meet, right of the value labels of the lower one */
-.zoomable-map-corner {
-    grid-column: 2;
-    grid-row: 3;
-    padding: 8px 0 0 52px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    justify-content: space-between;
-    z-index: 1;
-}
-
-.zoomable-map-corner-readout {
-    font-size: 0.75rem;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-}
-
 .dot {
     width: 1em;
     height: 1em;

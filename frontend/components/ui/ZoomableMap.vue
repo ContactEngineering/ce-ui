@@ -138,6 +138,14 @@ watch(_root, element => {
     }
 });
 const _aligned = computed(() => _hasCrosshair.value && _wide.value);
+// What the toolbar shows: the selected point if there is one, and what is
+// under the pointer only otherwise
+const _shown = computed(() => {
+    if (!_hasCrosshair.value) {
+        return _readout.value;
+    }
+    return _profiles.value == null ? null : {..._profiles.value.position, value: _profiles.value.value};
+});
 // Where the pointer is on the canvas, in CSS pixels
 let pointer: {x: number, y: number} | null = null;
 
@@ -467,16 +475,26 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
         <template #start>
             <HelpTooltip :text="_help" label="About this map"/>
             <span class="zoomable-map-readout small text-body-secondary">
-                <template v-if="_readout != null">
-                    <span>x {{ _readout.x }}</span>
-                    <span>y {{ _readout.y }}</span>
-                    <span v-if="_readout.value != null" class="text-body fw-semibold">{{ _readout.value }}</span>
+                <template v-if="_shown != null">
+                    <i v-if="_hasCrosshair" class="fa-solid fa-crosshairs align-self-center"
+                       title="The selected point" aria-label="The selected point"></i>
+                    <span>x {{ _shown.x }}</span>
+                    <span>y {{ _shown.y }}</span>
+                    <span v-if="_shown.value != null" class="text-body fw-semibold">{{ _shown.value }}</span>
                 </template>
-                <template v-else>
+                <template v-else-if="!_hasCrosshair">
                     {{ colorbar ? "Point at the map to read values" : "Point at the map to read positions" }}
                 </template>
             </span>
         </template>
+        <BButton v-if="_hasCrosshair"
+                 variant="outline-secondary"
+                 size="sm"
+                 title="Remove the cross-sections"
+                 aria-label="Remove the cross-sections"
+                 @click="clearCrosshair">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </BButton>
         <ColormapMenu v-if="fixedColormap == null" v-model="_chosenColormap" :disabled="_state !== 'ready'"/>
         <BButton variant="outline-secondary"
                  size="sm"
@@ -486,7 +504,23 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                  @click="fit">
             <i class="fa-solid fa-expand" aria-hidden="true"></i>
         </BButton>
-        <BButton v-if="filename != null"
+        <!-- A map of values can have cross-sections, which are saved here too -->
+        <BDropdown v-if="filename != null && colorbar"
+                   size="sm" variant="outline-secondary" end
+                   title="Download" aria-label="Download"
+                   :disabled="_state !== 'ready' || _saving">
+            <template #button-content>
+                <i class="fa-solid fa-download" aria-hidden="true"></i>
+            </template>
+            <BDropdownItemButton @click="download">Map as shown (PNG)</BDropdownItemButton>
+            <BDropdownItemButton :disabled="_profiles == null" @click="downloadProfile('x')">
+                Profile along x (SVG)
+            </BDropdownItemButton>
+            <BDropdownItemButton :disabled="_profiles == null" @click="downloadProfile('y')">
+                Profile along y (SVG)
+            </BDropdownItemButton>
+        </BDropdown>
+        <BButton v-else-if="filename != null"
                  variant="outline-secondary"
                  size="sm"
                  title="Download the view as PNG"
@@ -531,49 +565,9 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             <div class="zoomable-map-panel-x" :style="{height: `${PANEL_BOTTOM}px`}">
                 <SvgTree :node="_profiles.panels.x"/>
             </div>
-            <div class="zoomable-map-corner">
-                <div class="zoomable-map-corner-readout text-body-secondary">
-                    <div>x {{ _profiles.position.x }}</div>
-                    <div>y {{ _profiles.position.y }}</div>
-                    <div v-if="_profiles.value != null" class="text-body fw-semibold">{{ _profiles.value }}</div>
-                </div>
-                <div class="d-flex gap-1">
-                    <BDropdown size="sm" variant="outline-secondary" end
-                               title="Download the cross-sections" aria-label="Download the cross-sections">
-                        <template #button-content>
-                            <i class="fa-solid fa-download" aria-hidden="true"></i>
-                        </template>
-                        <BDropdownItemButton @click="downloadProfile('x')">Profile along x (SVG)</BDropdownItemButton>
-                        <BDropdownItemButton @click="downloadProfile('y')">Profile along y (SVG)</BDropdownItemButton>
-                    </BDropdown>
-                    <BButton variant="outline-secondary"
-                             size="sm"
-                             title="Remove the cross-sections"
-                             aria-label="Remove the cross-sections"
-                             @click="clearCrosshair">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                    </BButton>
-                </div>
-            </div>
         </template>
     </div>
     <div v-if="_profiles != null && !_aligned" class="mt-3">
-        <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="zoomable-map-readout small text-body-secondary">
-                <span>Cross-sections through</span>
-                <span>x {{ _profiles.position.x }}</span>
-                <span>y {{ _profiles.position.y }}</span>
-                <span v-if="_profiles.value != null" class="text-body fw-semibold">{{ _profiles.value }}</span>
-            </span>
-            <BButton class="ms-auto"
-                     variant="outline-secondary"
-                     size="sm"
-                     title="Remove the cross-sections"
-                     aria-label="Remove the cross-sections"
-                     @click="clearCrosshair">
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </BButton>
-        </div>
         <div class="zoomable-map-profiles">
             <div v-for="axis in (['x', 'y'] as const)" :key="axis">
                 <PlotFigure v-bind="_profiles[axis]"

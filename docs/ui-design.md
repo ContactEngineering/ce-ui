@@ -123,6 +123,10 @@ strip above the map, which leaves the map the width of its panel.
 - Clicking a map of values shows the cross-sections through that point;
   dragging always moves the map. The plots appear only then, so that the map
   keeps the room, and cover the part of the map in view.
+- While a point is selected, the toolbar shows that point in place of the
+  one under the pointer, and has the button that removes the selection. The
+  download button of a map of values is a menu, with the map as PNG and the
+  two cross-sections as SVG.
 - The cross-sections line up with the map: the one along x below it, the one
   along y to its right, each sharing the position axis of the map, so that a
   feature of a profile is straight below or beside the same feature of the
