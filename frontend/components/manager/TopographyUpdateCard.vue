@@ -378,12 +378,12 @@ const sizeYModel = croppedSizeModel('size_y');
                                  variant="outline-secondary"
                                  title="Open this measurement in full view"
                                  :href="`/ui/topography/${topography.id}/`">
-                            <i class="fa fa-expand"></i>
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
                         </BButton>
                         <BButton v-if="selected"
                                  variant="outline-secondary"
                                  disabled>
-                            <i class="fa fa-expand"></i>
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
                         </BButton>
                     </BButtonGroup>
                     <BButtonGroup
@@ -394,24 +394,24 @@ const sizeYModel = croppedSizeModel('size_y');
                                  title="Edit metadata"
                                  :disabled="selected"
                                  @click="_savedTopography = cloneDeep(topography); _editing = true">
-                            <i class="fa fa-pen"></i>
+                            <i class="fa-solid fa-pen"></i>
                         </BButton>
                         <BButton v-if="!enlarged && !selected"
                                  variant="outline-secondary"
                                  title="Download the original data file"
                                  :href="topography.datafile?.file">
-                            <i class="fa fa-download"></i>
+                            <i class="fa-solid fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled && selected"
                                  variant="outline-secondary"
                                  disabled>
-                            <i class="fa fa-download"></i>
+                            <i class="fa-solid fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled"
                                  variant="outline-secondary"
                                  title="Re-inspect the data file (re-read metadata and regenerate previews)"
                                  :disabled="selected">
-                            <i class="fa fa-refresh"
+                            <i class="fa-solid fa-rotate-right"
                                @click="forceInspect"></i>
                         </BButton>
                         <BButton v-if="!disabled && !enlarged"
@@ -419,7 +419,7 @@ const sizeYModel = croppedSizeModel('size_y');
                                  variant="outline-danger"
                                  title="Delete this measurement"
                                  @click="_showDeleteModal = true">
-                            <i class="fa fa-trash"></i>
+                            <i class="fa-solid fa-trash"></i>
                         </BButton>
                     </BButtonGroup>
                     <template v-if="(_editing || _saving || saving) && !hideBatchControls">

@@ -93,7 +93,7 @@ function missing(field: string) {
                          :disabled="editing || saving"
                          title="Read the file again: its metadata, channels and previews"
                          @click="emit('reprocess')">
-                    <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read again
+                    <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Read again
                 </BButton>
             </div>
             <dl class="data-file-facts mb-0 small">

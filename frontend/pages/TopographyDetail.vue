@@ -280,7 +280,7 @@ const base64Subjects = computed(() => {
                                                  variant="outline-secondary" size="sm"
                                                  :disabled="_changing || _busy"
                                                  @click="forceInspect">
-                                            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Create zoomable map
+                                            <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Create zoomable map
                                         </BButton>
                                     </BAlert>
                                     <img v-if="_topography.thumbnail?.file != null"

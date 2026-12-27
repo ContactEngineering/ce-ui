@@ -27,7 +27,7 @@ function iconClass(tab) {
                 <a v-if="tab.href_previous != null"
                    class="link-underline link-underline-opacity-0"
                    :href="tab.href_previous">
-                    <i class="fa fa-caret-left"></i>
+                    <i class="fa-solid fa-caret-left"></i>
                 </a>
                 <a class="link-offset-2 link-underline link-underline-opacity-0 link-underline-opacity-75-hover"
                    :href="tab.href">
@@ -44,7 +44,7 @@ function iconClass(tab) {
                 <a v-if="tab.href_next != null"
                    class="link-underline link-underline-opacity-0"
                    :href="tab.href_next">
-                    <i class="fa fa-caret-right"></i>
+                    <i class="fa-solid fa-caret-right"></i>
                 </a>
             </div>
             <div v-if="index !== 0 && index !== tabs.length - 1" class="nav-pad-y">

@@ -88,7 +88,7 @@ function doiUrl(doiName: string): string {
                 <a :href="`/ui/dataset-detail/${dataset.id}/`"
                     class="publication-card border rounded ms-2 p-2 d-flex flex-column">
                     <span class=" dataset-title">
-                        <i class="fa fa-layer-group"></i> {{ dataset.name }}
+                        <i class="fa-solid fa-layer-group"></i> {{ dataset.name }}
                     </span>
                     <span>Published by: {{ publications[index].publisher.name }}</span>
                     <span>Publish date: {{ datetimeToDateString(publications[index].datetime) }}</span>

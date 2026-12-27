@@ -253,7 +253,7 @@ function sortIcon(key: AttachmentSortKey): string {
     if (sortKey.value !== key) {
         return "fa-sort text-body-tertiary";
     }
-    return ascending.value ? "fa-sort-up" : "fa-sort-down";
+    return ascending.value ? "fa-caret-up" : "fa-caret-down";
 }
 
 function toggleSelected(id: number, value: boolean) {

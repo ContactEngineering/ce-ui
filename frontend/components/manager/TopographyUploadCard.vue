@@ -80,7 +80,7 @@ function deleteTopography() {
                 <BButton variant="outline-light"
                          class="text-white float-end ms-2"
                          @click="deleteTopography">
-                    <i class="fa fa-trash"></i>
+                    <i class="fa-solid fa-trash"></i>
                 </BButton>
             </BButtonGroup>
         </template>

@@ -27,7 +27,7 @@ const emit = defineEmits(["renew"]);
         <BButton variant="outline-secondary" size="sm"
                  :disabled="anonymous || renewing"
                  @click="emit('renew')">
-            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Run analysis again
+            <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Run analysis again
         </BButton>
         <!-- The reason a button is disabled, also for those who cannot hover it -->
         <div v-if="anonymous" class="form-text">{{ SIGN_IN_TO_RENEW }}</div>

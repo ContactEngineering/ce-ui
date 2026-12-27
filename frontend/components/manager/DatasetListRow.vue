@@ -146,7 +146,7 @@ const unpublishedSummary = computed(() => {
                     {{ tag }}
                 </p>
                 <p class="dataset-title">
-                    <i class="fa fa-layer-group"></i> {{ dataset.name }}
+                    <i class="fa-solid fa-layer-group"></i> {{ dataset.name }}
                 </p>
                 <p v-if="dates.length > 0" class="dataset-dates small text-body-secondary">
                     <i class="fa-regular fa-calendar me-1" aria-hidden="true"></i><template
@@ -185,7 +185,7 @@ const unpublishedSummary = computed(() => {
                              size="sm"
                              variant="outline-secondary"
                              @click="toggleVersions">
-                        <i :class="_versionsVisible ? 'fa fa-caret-up' : 'fa fa-caret-down'"
+                        <i :class="_versionsVisible ? 'fa-solid fa-caret-up' : 'fa-solid fa-caret-down'"
                            class="me-1"></i>{{ dataset.nb_versions }} versions
                     </BButton>
                     <div v-if="_versionsVisible" class="mt-1 ms-1">

@@ -41,7 +41,7 @@ const visibleDataSources = computed(() => {
                  :title="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"
                  :aria-label="`Show ${Math.min(nbThumbnailsIncrement, dataSources.length - _nbVisible)} more`"
                  @click="_nbVisible += nbThumbnailsIncrement">
-            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+            +{{ dataSources.length - _nbVisible }}
         </BButton>
     </div>
 </template>

@@ -17,7 +17,7 @@ const unreadCount = ref(0);
 <template>
     <BNavbarNav @click="offcanvasVisible = true" class="position-relative">
         <BNavItem>
-            <i class="fa fa-bell fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-bell fa-fw" aria-hidden="true"></i>
         </BNavItem>
         <BBadge v-if="unreadCount > 0" variant="danger" placement="top-end">
             {{ unreadCount }}
