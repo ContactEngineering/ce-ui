@@ -39,11 +39,11 @@ export default {
             <div class="btn-group btn-group-sm float-end">
                 <button class="btn btn-outline-light text-white"
                         @click="forceInspect">
-                    <i class="fa fa-refresh"></i>
+                    <i class="fa-solid fa-rotate-right"></i>
                 </button>
                 <button class="btn btn-outline-light text-white"
                         @click="deleteTopography">
-                    <i class="fa fa-trash"></i>
+                    <i class="fa-solid fa-trash"></i>
                 </button>
             </div>
             <div>

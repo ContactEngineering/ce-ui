@@ -38,7 +38,7 @@ onMounted(() => load());
         <template #start>
             <BInputGroup size="sm" class="toolbar-search">
                 <template #prepend>
-                    <span class="input-group-text"><i class="fa fa-search"></i></span>
+                    <span class="input-group-text"><i class="fa-solid fa-search"></i></span>
                 </template>
                 <BFormInput v-model="searchTerm"
                             placeholder="Search by name, username, email or ORCID iD"
@@ -89,10 +89,10 @@ onMounted(() => load());
                     <td>
                         <span class="fw-semibold">{{ user.name || "—" }}</span>
                         <i v-if="user.is_staff"
-                           class="fa fa-user-shield ms-1 text-muted"
+                           class="fa-solid fa-user-shield ms-1 text-muted"
                            title="Staff user"></i>
                         <i v-if="!user.is_active"
-                           class="fa fa-ban ms-1 text-danger"
+                           class="fa-solid fa-ban ms-1 text-danger"
                            title="Inactive account"></i>
                         <div class="small text-muted">{{ user.email }}</div>
                     </td>
@@ -119,7 +119,7 @@ onMounted(() => load());
                     <td class="text-end">
                         <a v-if="user.admin_url" :href="user.admin_url"
                            class="text-muted" title="Open in Django admin">
-                            <i class="fa fa-arrow-up-right-from-square"></i>
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>
                     </td>
                 </tr>

@@ -182,7 +182,7 @@ function subjectHref(subject: any): string | null {
         <template #start>
             <BInputGroup size="sm" class="toolbar-search">
                 <template #prepend>
-                    <span class="input-group-text"><i class="fa fa-search"></i></span>
+                    <span class="input-group-text"><i class="fa-solid fa-search"></i></span>
                 </template>
                 <BFormInput v-model="searchTerm"
                             placeholder="Search by workflow, subject, user, error or task ID"
@@ -196,7 +196,7 @@ function subjectHref(subject: any): string | null {
             </BInputGroup>
             <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
                      @click="resetOrdering">
-                <i class="fa fa-arrow-rotate-left me-1"></i>Running first
+                Running first
             </BButton>
         </template>
         <span class="small text-body-secondary">
@@ -279,7 +279,7 @@ function subjectHref(subject: any): string | null {
                     <td class="small">{{ formatTimestamp(task.task_start_time) }}</td>
                     <td class="text-end small">
                         {{ formatDuration(task.duration) }}
-                        <i v-if="task.is_running" class="fa fa-hourglass-half ms-1"
+                        <i v-if="task.is_running" class="fa-solid fa-hourglass-half ms-1"
                            title="Still running; elapsed time so far"></i>
                     </td>
                     <td class="text-end small">{{ formatBytes(task.task_memory) }}</td>

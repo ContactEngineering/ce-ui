@@ -198,6 +198,35 @@ Not covered by these rules: the formatting bar of the rich-text editor
 (`TipTapEditor.vue`), the state filters of the task list, which are coloured by
 the state they filter, and the buttons on the red upload-error card.
 
+## Icons
+
+An icon stands for one thing. Before picking a new one, look whether the action
+is in this table; an action that is, takes the icon it has here.
+
+| Icon | Means | Not |
+| --- | --- | --- |
+| `fa-arrows-to-circle` | Show everything: reset the view of a plot, fit a map | `fa-house` is the home page, in the breadcrumbs |
+| `fa-expand` | Drag a box to zoom into | opening or enlarging something |
+| `fa-up-down-left-right` | Drag to pan | |
+| `fa-computer-mouse` | Zoom with the mouse wheel, on or off | a magnifier, which reads as one step of zoom |
+| `fa-up-right-and-down-left-from-center` | Open on a page of its own: an analysis card, a measurement | |
+| `fa-arrow-up-right-from-square` | A link that leaves the application | opening a page of the application |
+| `fa-arrows-rotate` | Reload what is shown ("Refresh") | |
+| `fa-rotate-right` | Do the work again: renew an analysis, read a file again | reloading; undoing |
+| `fa-ellipsis-vertical` | A menu of further actions | `fa-bars` |
+| `fa-trash` | Delete or remove | `fa-trash-can` |
+| `fa-chevron-up`, `fa-chevron-down` | Move an entry up or down | arrows |
+| `fa-caret-up`, `fa-caret-down`, `fa-sort` | The column a table is sorted by, and one it can be sorted by; also open and close a list in place | `fa-sort-up`, `fa-sort-down` |
+| `fa-grip-vertical` | A handle to drag an entry by | |
+| `fa-pen` | Edit | |
+| `fa-download`, `fa-upload` | Download, upload | |
+| `fa-layer-group`, `fa-microscope` | A dataset, a measurement | |
+
+- Icons are written `fa-solid fa-…` (or `fa-regular`), with the current names
+  of Font Awesome: not the old `fa` prefix, nor aliases such as `fa-refresh`.
+- What can be counted says the count, not an ellipsis: a button that shows
+  more says how many it adds ("+5").
+
 ## Editing
 
 Every change to stored data goes through an edit: **Edit** opens it,

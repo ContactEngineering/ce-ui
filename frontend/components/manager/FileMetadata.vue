@@ -120,7 +120,7 @@ function indent(depth: number) {
                 class="btn btn-outline-secondary btn-sm mt-2"
                 :disabled="changing"
                 @click="emit('reprocess')">
-            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Read the file again
+            <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Read the file again
         </button>
     </Notice>
     <div v-else-if="_metadata?.state === 'failed'" class="alert alert-warning">

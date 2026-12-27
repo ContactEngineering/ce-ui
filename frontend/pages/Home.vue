@@ -37,25 +37,25 @@ function countLine(value: number | undefined, noun: string) {
 // a single `value`, or several `lines` with what each of them counts.
 const stats = computed(() => [
     {
-        icon: "fa fa-layer-group",
+        icon: "fa-solid fa-layer-group",
         label: "Digital surface twins",
         value: managerStatistics.value?.nb_surfaces_of_user,
         accent: "var(--bs-primary)"
     },
     {
-        icon: "fa fa-microscope",
+        icon: "fa-solid fa-microscope",
         label: "Measurements",
         value: managerStatistics.value?.nb_topographies_of_user,
         accent: "var(--bs-info)"
     },
     {
-        icon: "fa fa-chart-area",
+        icon: "fa-solid fa-chart-area",
         label: "Computed analyses",
         value: analysisStatistics.value?.nb_analyses_of_user,
         accent: "var(--bs-success)"
     },
     {
-        icon: "fa fa-fw fa-share-alt",
+        icon: "fa-solid fa-fw fa-share-nodes",
         label: "Shared with you",
         lines: [
             countLine(managerStatistics.value?.nb_surfaces_shared_with_user, "digital surface twin"),
@@ -82,7 +82,7 @@ const stats = computed(() => [
                     </p>
                     <div class="d-flex flex-wrap gap-2 mt-4">
                         <a :href="appProps.datasetListUrl" class="btn btn-primary btn-lg">
-                            <i class="fa fa-layer-group me-2"></i>
+                            <i class="fa-solid fa-layer-group me-2"></i>
                             {{ appProps.userIsAnonymous ? "Browse the public library" : "Go to your datasets" }}
                         </a>
                         <a v-if="appProps.userIsAnonymous" id="log-in-link"
@@ -162,7 +162,7 @@ const stats = computed(() => [
         <!-- What the platform does (everyone) -->
         <div class="row g-4 feature-row">
             <div class="col-md-3">
-                <i class="fa fa-layer-group feature-icon"></i>
+                <i class="fa-solid fa-layer-group feature-icon"></i>
                 <h3 class="h6 mt-2">Digital surface twins</h3>
                 <p class="text-secondary">A <em>digital surface twin</em> represents a
                     real-life surface together with its metadata. Collect multiple
@@ -170,21 +170,21 @@ const stats = computed(() => [
                     techniques — into one twin.</p>
             </div>
             <div class="col-md-3">
-                <i class="fa fa-microscope feature-icon"></i>
+                <i class="fa-solid fa-microscope feature-icon"></i>
                 <h3 class="h6 mt-2">Measurements</h3>
                 <p class="text-secondary">Upload one or more <em>measurements</em> per
                     twin. Save metadata for each, and run basic pre-analysis on
                     upload.</p>
             </div>
             <div class="col-md-3">
-                <i class="fa fa-chart-area feature-icon"></i>
+                <i class="fa-solid fa-chart-area feature-icon"></i>
                 <h3 class="h6 mt-2">Analysis workflows</h3>
                 <p class="text-secondary"><em>Analysis workflows</em> — such as
                     power-spectral density or real contact area — run on demand across
                     your measurements, and can be averaged over a whole twin.</p>
             </div>
             <div class="col-md-3">
-                <i class="fa fa-share-alt feature-icon"></i>
+                <i class="fa-solid fa-share-nodes feature-icon"></i>
                 <h3 class="h6 mt-2">Sharing &amp; publishing</h3>
                 <p class="text-secondary"><em>Share</em> twins with collaborators
                     (read-only or editable), or <em>publish</em> them to make them

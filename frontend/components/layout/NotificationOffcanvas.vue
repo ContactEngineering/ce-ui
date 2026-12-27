@@ -74,7 +74,7 @@ function clearNotifications() {
 <template>
     <BOffcanvas v-model="visible" placement="end">
         <template #title>
-            <i class="fa fa-bell fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-bell fa-fw" aria-hidden="true"></i>
             <span class="ms-2">Notifications</span>
         </template>
         <template #footer>

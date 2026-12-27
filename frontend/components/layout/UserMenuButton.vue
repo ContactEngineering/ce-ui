@@ -23,7 +23,7 @@ const offcanvasVisible = ref(false);
 <template>
     <BNavbarNav>
         <BNavItem @click="offcanvasVisible = true">
-            <i class="fa fa-user-circle fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-circle-user fa-fw" aria-hidden="true"></i>
             <span v-if="!isAnonymous" class="ms-1">{{ name }}</span>
         </BNavItem>
     </BNavbarNav>

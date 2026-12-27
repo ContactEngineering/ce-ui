@@ -49,7 +49,7 @@ const hasThumbnail = computed(() => {
                  @load="_isLoading = false"
                  @error="_isLoading = false">
             <i v-else
-               :class="`fa fa-microscope fa-2x text-black ${imgClass}`"></i>
+               :class="`fa-solid fa-microscope fa-2x text-black ${imgClass}`"></i>
         </a>
     </BOverlay>
 </template>

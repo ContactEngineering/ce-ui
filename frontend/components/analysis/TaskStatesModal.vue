@@ -243,7 +243,7 @@ function ariaSort(key: TaskSortKey): "ascending" | "descending" | "none" {
 }
 
 function sortIcon(key: TaskSortKey): string {
-    return _sortKey.value !== key ? "fa-sort" : _ascending.value ? "fa-sort-up" : "fa-sort-down";
+    return _sortKey.value !== key ? "fa-sort" : _ascending.value ? "fa-caret-up" : "fa-caret-down";
 }
 
 const _items = computed(() => (analyses.value ?? [])

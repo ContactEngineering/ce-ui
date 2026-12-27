@@ -45,13 +45,13 @@ const emit = defineEmits<{
                      :pressed="wheelZoom"
                      title="Zoom with the mouse wheel"
                      @click="wheelZoom = !wheelZoom">
-                <i class="fa-solid fa-magnifying-glass-plus"></i>
+                <i class="fa-solid fa-computer-mouse"></i>
             </BButton>
             <BButton variant="outline-secondary"
                      :disabled="!zoomed"
                      title="Reset the view (double click)"
                      @click="emit('reset')">
-                <i class="fa-solid fa-rotate-left"></i>
+                <i class="fa-solid fa-arrows-to-circle"></i>
             </BButton>
         </template>
         <BDropdown variant="outline-secondary" size="sm" end title="Download the plot">
