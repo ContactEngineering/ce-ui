@@ -115,7 +115,7 @@ acts on (tab body, card, page), closed by a hairline, without a frame.
 ### Maps
 
 A zoomable map (`ZoomableMap.vue`) is as wide as its panel and no higher than
-fits the window. It brings its own toolbar, the same wherever the map is
+fits the window, down to a least height below which the page scrolls. It brings its own toolbar, the same wherever the map is
 shown: an ⓘ and the position and value under the pointer on the
 left, the colormap, "Show the whole map" and the download on the right. Only
 the scale bar and the crosshair lie on the map itself. The color bar is a

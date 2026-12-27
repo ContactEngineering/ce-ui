@@ -435,9 +435,10 @@ $side-tabs-bg: $white;
     aspect-ratio: 4 / 3;
     // In a wide panel the map stays within the window, with room for its
     // toolbar and the cross-sections. It keeps the width of the panel: the
-    // limit makes it flatter, not narrower.
+    // limit makes it flatter, not narrower. Lower than 12rem a map shows too
+    // little to be of use: in a window that short the page scrolls instead.
     width: 100%;
-    max-height: max(20rem, calc(100vh - 22rem));
+    max-height: max(12rem, calc(100vh - 22rem));
     position: relative;
 }
 
