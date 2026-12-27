@@ -224,7 +224,8 @@ is in this table; an action that is, takes the icon it has here.
 
 - Icons are written `fa-solid fa-…` (or `fa-regular`), with the current names
   of Font Awesome: not the old `fa` prefix, nor aliases such as `fa-refresh`.
-- What can be counted says the count: "+5", not an ellipsis.
+- What can be counted says the count, not an ellipsis: a button that shows
+  more says how many it adds ("+5").
 
 ## Editing
 
