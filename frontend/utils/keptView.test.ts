@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {keepViewsOnce, storeView, takeView} from "@/utils/keptView";
+import {keepViewsFor, openPage, opensHere, storeView, takeView} from "@/utils/keptView";
 
 function memory() {
     const items = new Map<string, string>();
@@ -12,60 +12,112 @@ function memory() {
     };
 }
 
+/* Leave page A for `path` with the arrows, the map of A storing its view */
+function step(store: ReturnType<typeof memory>, path: string) {
+    keepViewsFor(path, store);
+    storeView("map", {zoom: 3}, store);
+}
+
 describe("kept views", () => {
     it("hands a view to the page that was stepped to", () => {
         const store = memory();
-        storeView("map", {zoom: 3}, store);
-        keepViewsOnce(store);
-        expect(takeView("map", store)).toEqual({zoom: 3});
+        step(store, "/b/");
+        openPage("/b/", store);
+        expect(takeView("map")).toEqual({zoom: 3});
     });
 
     it("hands it over once", () => {
         const store = memory();
-        storeView("map", {zoom: 3}, store);
-        keepViewsOnce(store);
-        takeView("map", store);
-        expect(takeView("map", store)).toBeNull();
+        step(store, "/b/");
+        openPage("/b/", store);
+        takeView("map");
+        expect(takeView("map")).toBeNull();
+        // ...and not again after a reload
         expect(store.items.size).toBe(0);
+        openPage("/b/", store);
+        expect(takeView("map")).toBeNull();
+    });
+
+    it("hands it to a map that is shown only later", () => {
+        const store = memory();
+        step(store, "/b/");
+        openPage("/b/", store);
+        // Nothing is read from storage any more
+        store.items.set("kept-views", "{}");
+        expect(takeView("map")).toEqual({zoom: 3});
     });
 
     it("does not hand over a view nobody asked to keep", () => {
         const store = memory();
         storeView("map", {zoom: 3}, store);
-        expect(takeView("map", store)).toBeNull();
-        // ...nor later, after a step from a page that stored none
-        keepViewsOnce(store);
-        expect(takeView("map", store)).toBeNull();
+        openPage("/b/", store);
+        expect(takeView("map")).toBeNull();
+        expect(store.items.size).toBe(0);
+    });
+
+    it("leaves nothing behind on a page without a map", () => {
+        // From map A with the arrows to line scan B, then to map C directly
+        const store = memory();
+        step(store, "/b/");
+        openPage("/b/", store);
+        openPage("/c/", store);
+        expect(takeView("map")).toBeNull();
+    });
+
+    it("does not hand over after a step that did not happen", () => {
+        // Opened in another tab, or cancelled: this tab stays, and is reloaded
+        const store = memory();
+        step(store, "/b/");
+        openPage("/a/", store);
+        expect(takeView("map")).toBeNull();
+        // Nor to the page asked for, if that is opened later
+        openPage("/b/", store);
+        expect(takeView("map")).toBeNull();
     });
 
     it("keeps the views of different things apart", () => {
         const store = memory();
+        keepViewsFor("/b/", store);
         storeView("map", {zoom: 3}, store);
-        keepViewsOnce(store);
-        expect(takeView("plot", store, false)).toBeNull();
-        expect(takeView("map", store)).toEqual({zoom: 3});
-    });
-
-    it("forgets a view that is stored as nothing", () => {
-        const store = memory();
-        storeView("map", {zoom: 3}, store);
-        storeView("map", null, store);
-        keepViewsOnce(store);
-        expect(takeView("map", store)).toBeNull();
+        storeView("plot", {range: [0, 1]}, store);
+        storeView("other", {x: 1}, store);
+        storeView("other", null, store);
+        openPage("/b/", store);
+        expect(takeView("plot")).toEqual({range: [0, 1]});
+        expect(takeView("map")).toEqual({zoom: 3});
+        expect(takeView("other")).toBeNull();
     });
 
     it("makes do without storage, and with one that fails", () => {
-        expect(() => keepViewsOnce(null)).not.toThrow();
+        expect(() => keepViewsFor("/b/", null)).not.toThrow();
         expect(() => storeView("map", {zoom: 3}, null)).not.toThrow();
-        expect(takeView("map", null)).toBeNull();
+        expect(() => openPage("/b/", null)).not.toThrow();
+        expect(takeView("map")).toBeNull();
         const broken = {
-            getItem: () => "not JSON {",
+            getItem: (key: string) => key === "kept-views-for" ? "/b/" : "not JSON {",
             setItem: () => {
                 throw new Error("full");
             },
             removeItem: () => undefined
         };
         expect(() => storeView("map", {zoom: 3}, broken)).not.toThrow();
-        expect(takeView("map", broken)).toBeNull();
+        expect(() => openPage("/b/", broken)).not.toThrow();
+        expect(takeView("map")).toBeNull();
+    });
+});
+
+describe("opensHere", () => {
+    const click = {button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false};
+
+    it("is the plain click", () => {
+        expect(opensHere(click)).toBe(true);
+    });
+
+    it("is not a click that opens the link elsewhere", () => {
+        expect(opensHere({...click, ctrlKey: true})).toBe(false);
+        expect(opensHere({...click, metaKey: true})).toBe(false);
+        expect(opensHere({...click, shiftKey: true})).toBe(false);
+        expect(opensHere({...click, altKey: true})).toBe(false);
+        expect(opensHere({...click, button: 1})).toBe(false);
     });
 });

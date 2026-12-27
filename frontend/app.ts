@@ -15,6 +15,7 @@ import {registerAnalysisCardComponents} from "@/components/analysis";
 import AppFrame from '@/components/layout/AppFrame.vue';
 
 import {getCookie} from "@/utils/cookies";
+import {openPage} from "@/utils/keptView";
 
 /**
  * Create Vue.js app for a component and hook it up to DOM element
@@ -41,6 +42,9 @@ export function createAppFrame(element, csrfToken: string, appProps, componentPr
     });
     app.provide('csrfToken', csrfToken);
     app.provide('appProps', appProps);
+    // Whatever the page shows: take what the page before left for this one,
+    // so that it is not left for a later one
+    openPage(window.location.pathname);
     // Register all page and analysis card components from their indices
     registerPageComponents(app);
     registerAnalysisCardComponents(app);

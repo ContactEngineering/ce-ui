@@ -156,8 +156,9 @@ strip above the map, which leaves the map the width of its panel.
 - The arrows beside a measurement in the breadcrumbs step through its dataset,
   in the dataset's order, and say where they go ("Next measurement: …"). A
   step loads another page; the map takes its view over from the page before
-  all the same (`view-key`, `utils/keptView.ts`), but only on such a step:
-  a measurement opened any other way starts fitted and from above.
+  all the same (`view-key`, `utils/keptView.ts`), but only on such a step
+  in the same tab: a measurement opened any other way starts fitted and from
+  above.
 - The cross-sections line up with the map: the one along x below it, the one
   along y to its right, each sharing the position axis of the map, so that a
   feature of a profile is straight below or beside the same feature of the

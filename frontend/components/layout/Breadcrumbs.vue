@@ -1,6 +1,6 @@
 <script setup>
 import VersionSwitch from "@/components/layout/VersionSwitch.vue";
-import {keepViewsOnce} from "@/utils/keptView";
+import {keepViewsFor, opensHere} from "@/utils/keptView";
 
 const props = defineProps({
     tabs: {
@@ -8,6 +8,14 @@ const props = defineProps({
         default: []
     }
 });
+
+/* A step to a neighbour with an arrow: the page it goes to takes over the
+   views of this one. Not for a click that opens the link elsewhere. */
+function onStep(event, href) {
+    if (opensHere(event)) {
+        keepViewsFor(new URL(href, window.location.href).pathname);
+    }
+}
 
 function iconClass(tab) {
     const c = {};
@@ -33,7 +41,7 @@ function iconClass(tab) {
                    :href="tab.href_previous"
                    :title="tab.tooltip_previous || 'Previous'"
                    :aria-label="tab.tooltip_previous || 'Previous'"
-                   @click="keepViewsOnce()">
+                   @click="onStep($event, tab.href_previous)">
                     <i class="fa-solid fa-caret-left" aria-hidden="true"></i>
                 </a>
                 <a class="link-offset-2 link-underline link-underline-opacity-0 link-underline-opacity-75-hover"
@@ -54,7 +62,7 @@ function iconClass(tab) {
                    :href="tab.href_next"
                    :title="tab.tooltip_next || 'Next'"
                    :aria-label="tab.tooltip_next || 'Next'"
-                   @click="keepViewsOnce()">
+                   @click="onStep($event, tab.href_next)">
                     <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
                 </a>
             </div>
