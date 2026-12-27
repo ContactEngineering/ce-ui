@@ -8,15 +8,18 @@ export type ColormapName = keyof typeof Palettes;
 
 export const DEFAULT_COLORMAP: ColormapName = "viridis";
 
-/** In the order the menu lists them */
+/**
+ * The ones the user can choose from, in the order the menu lists them. A few
+ * that differ clearly: zoomdata has more (plasma, magma), which look much like
+ * inferno. A map with fixed colors can still use any of them.
+ */
 export const COLORMAPS: {name: ColormapName, label: string}[] = [
     {name: "viridis", label: "Viridis"},
-    {name: "plasma", label: "Plasma"},
     {name: "inferno", label: "Inferno"},
-    {name: "magma", label: "Magma"},
     {name: "grayscale", label: "Grayscale"}
 ];
 
+/** Whether the user can choose this colormap */
 export function isColormapName(name: unknown): name is ColormapName {
     return COLORMAPS.some(colormap => colormap.name === name);
 }

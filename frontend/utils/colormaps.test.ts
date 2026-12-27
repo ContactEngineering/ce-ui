@@ -4,8 +4,19 @@ import {Palettes} from "zoomdata";
 import {COLORMAPS, colormapGradient, DEFAULT_COLORMAP, isColormapName} from "@/utils/colormaps";
 
 describe("COLORMAPS", () => {
-    it("offers every palette of zoomdata once", () => {
-        expect(COLORMAPS.map(c => c.name).sort()).toEqual(Object.keys(Palettes).sort());
+    it("offers palettes of zoomdata, each once", () => {
+        const names = COLORMAPS.map(c => c.name);
+        expect(new Set(names).size).toBe(names.length);
+        for (const name of names) {
+            expect(Object.keys(Palettes)).toContain(name);
+        }
+    });
+
+    it("no longer offers plasma and magma", () => {
+        expect(isColormapName("plasma")).toBe(false);
+        expect(isColormapName("magma")).toBe(false);
+        // A map with fixed colors can still have them
+        expect(colormapGradient("magma")).toMatch(/^linear-gradient/);
     });
 
     it("contains the default", () => {

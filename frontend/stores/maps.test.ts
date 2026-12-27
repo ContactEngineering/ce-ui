@@ -13,19 +13,22 @@ describe("useColormap", () => {
     });
 
     it("holds for all maps", () => {
-        useColormap().value = "plasma";
-        expect(useColormap().value).toBe("plasma");
-        expect(useMapStore().colormap).toBe("plasma");
+        useColormap().value = "inferno";
+        expect(useColormap().value).toBe("inferno");
+        expect(useMapStore().colormap).toBe("inferno");
     });
 
     it("drops the entry when the default is picked again", () => {
-        useColormap().value = "plasma";
+        useColormap().value = "inferno";
         useColormap().value = "viridis";
         expect(useMapStore().colormap).toBeNull();
     });
 
     it("ignores a stored value it does not know", () => {
         (useMapStore() as any).colormap = "jet";
+        expect(useColormap().value).toBe("viridis");
+        // One that was offered earlier
+        (useMapStore() as any).colormap = "plasma";
         expect(useColormap().value).toBe("viridis");
     });
 });
