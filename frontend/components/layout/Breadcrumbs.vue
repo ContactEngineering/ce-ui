@@ -37,6 +37,10 @@ function iconClass(tab) {
                 <VersionSwitch v-if="tab.version != null"
                                :version="tab.version"
                                :switchable="tab.active === true"/>
+                <!-- Where the page puts a control that says, and switches, which
+                     part of its object it shows: `<Teleport defer to="#breadcrumb-switch">`
+                     (docs/ui-design.md, "Versions") -->
+                <span v-if="tab.active === true" id="breadcrumb-switch" class="d-flex"></span>
                 <a v-if="tab.href_next != null"
                    class="link-underline link-underline-opacity-0"
                    :href="tab.href_next">

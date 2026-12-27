@@ -44,7 +44,16 @@ const nbPendingAjaxRequests = defineModel('nbPendingAjaxRequests', {required: fa
 // Emitted when a data point is selected, with
 // {sourceName, index, dataSource, columns}: the name of the data source the point belongs to, the index of the point
 // in it, the data source itself and the columns of the plot the point was picked in (see `plotColumns`)
-const emit = defineEmits(['selected']);
+//
+// 'loaded' is emitted with (url, data) when the data of a data source has arrived, for parents that list what is
+// plotted.
+const emit = defineEmits(['selected', 'loaded']);
+
+// The selected point, as {sourceName, index}; a parent may set it to mark a point picked elsewhere
+const _selection = defineModel('selection', {required: false, default: null});
+
+// Index of the plot on display, of several
+const _activePlot = defineModel('activePlot', {required: false, default: 0});
 
 const props = defineProps({
     categories: {
@@ -80,7 +89,9 @@ const props = defineProps({
             return ["layout", "legend", "lineWidth", "symbolSize", "opacity"];
         }
     },
-    functionTitle: {type: String, default: "plot"}
+    functionTitle: {type: String, default: "plot"},
+    // Whether several plots get tabs to switch between them. Without, the parent switches with `activePlot`.
+    showTabs: {type: Boolean, default: true}
 });
 
 /* Sizes of the print layouts. A figure for print is laid out at its final size, so that the fonts in the file are the
@@ -109,7 +120,6 @@ const showOptions = ref(false);
 // The plot tools are shared by all plots of this component and sit with its other controls
 const _dragMode = ref("pan");
 const _wheelZoom = ref(false);
-const _activePlot = ref(0);  // Index of the plot (tab) on display
 const _selectionModalCategory = ref(null);  // Index of the category whose elements are being chosen in the modal
 
 
@@ -125,7 +135,6 @@ const _figures = ref([]);  // The PlotFigure components, one per plot
 const _categoryElements = ref([]);  // Sorted categories with selectable elements
 const _sourceVisible = ref([]);  // Which data sources are shown
 const _data = shallowRef(new Map());  // Data fetched for the data sources, by URL
-const _selection = ref(null);  // The selected point, as {sourceName, index}
 
 let _pendingUrls = new Set();
 let _refreshScheduled = false;
@@ -195,6 +204,7 @@ function fetchData() {
             .then(data => {
                 if (isMounted) {
                     _data.value.set(url, data);
+                    emit("loaded", url, data);
                     scheduleRefresh();
                 }
             })
@@ -367,6 +377,8 @@ const _figureProps = computed(() => {
 /* Save the plot(s) to a file each, as SVG (the default) or PNG. Exposed so parent components can offer a download
    entry in their own menus. */
 /* The plot on display, which is what the plot tools act on */
+const _tabbed = computed(() => _plots.value.length > 1 && props.showTabs);
+
 const _activeFigure = computed(() => _figures.value[_plots.value.length > 1 ? _activePlot.value : 0]);
 
 async function download(format = "svg") {
@@ -399,12 +411,14 @@ function onTap(plotIndex, hit) {
 
 <template>
     <div class="plot-wrapper">
-        <component :is="_plots.length > 1 ? BTabs : 'div'" :class="{'mb-2': _plots.length > 1}"
-                   v-bind="_plots.length > 1 ? {index: _activePlot, 'onUpdate:index': value => _activePlot = value} : {}">
-            <component :is="_plots.length > 1 ? BTab : 'div'"
+        <component :is="_tabbed ? BTabs : 'div'" :class="{'mb-2': _tabbed}"
+                   v-bind="_tabbed ? {index: _activePlot, 'onUpdate:index': value => _activePlot = value} : {}">
+            <!-- Without tabs of its own, the plot on display is the one the parent names -->
+            <component :is="_tabbed ? BTab : 'div'"
                        v-for="(figure, index) in _figureProps"
+                       v-show="_tabbed || _plots.length === 1 || index === _activePlot"
                        :key="index"
-                       v-bind="_plots.length > 1 ? {title: _plots[index].title, active: index === 0} : {}">
+                       v-bind="_tabbed ? {title: _plots[index].title, active: index === 0} : {}">
                 <PlotFigure :ref="el => _figures[index] = el"
                             v-bind="figure"
                             v-model:drag-mode="_dragMode"

@@ -25,9 +25,41 @@ export type PyramidState =
     // null if it was not attempted.
     | {state: "missing", error: string | null};
 
-/* The files of a folder, with URLs that expire. */
-async function fetchInventory(folderUrl: string): Promise<Inventory> {
-    return (await axios.get(folderUrl)).data;
+/** How long an inventory is used again, in milliseconds: far shorter than its URLs are valid */
+export const INVENTORY_LIFETIME = 60000;
+
+const inventories = new Map<string, {at: number, inventory: Promise<Inventory>}>();
+
+/**
+ * The files of a folder, with URLs that expire.
+ *
+ * Listing a folder is slow, and several maps of one folder, as the steps of a
+ * contact calculation have them, are read at once and one after the other: an
+ * inventory is used again for a minute. `fresh` asks for a new one, which a
+ * URL that expired needs.
+ */
+export function fetchInventory(folderUrl: string,
+                               {fresh = false, now = Date.now()}: {fresh?: boolean, now?: number} = {}):
+    Promise<Inventory> {
+    const cached = inventories.get(folderUrl);
+    if (!fresh && cached != null && now - cached.at < INVENTORY_LIFETIME) {
+        return cached.inventory;
+    }
+    const inventory: Promise<Inventory> = axios.get(folderUrl).then(response => response.data);
+    const entry = {at: now, inventory};
+    inventories.set(folderUrl, entry);
+    // A request that failed is not an inventory
+    inventory.catch(() => {
+        if (inventories.get(folderUrl) === entry) {
+            inventories.delete(folderUrl);
+        }
+    });
+    return inventory;
+}
+
+/** Forget the inventories, for tests */
+export function forgetInventories() {
+    inventories.clear();
 }
 
 /**
@@ -40,7 +72,7 @@ export function renewableUrl(folderUrl: string, filename: string, url: string): 
     // A new inventory is being fetched
     let renewing = false;
     const renew = async () => {
-        const renewed = fileUrl(await fetchInventory(folderUrl), filename);
+        const renewed = fileUrl(await fetchInventory(folderUrl, {fresh: true}), filename);
         if (renewed == null) {
             throw new Error("The zoomable map no longer exists. Please reload the page.");
         }
@@ -101,8 +133,14 @@ export async function fetchPyramid(folderUrl: string | null, prefix: string = ""
         return {state: "missing", error: null};
     }
     const filename = `${prefix}${PYRAMID_FILENAME}`;
-    const inventory = await fetchInventory(folderUrl);
-    const url = fileUrl(inventory, filename);
+    const known = inventories.has(folderUrl);
+    let inventory = await fetchInventory(folderUrl);
+    let url = fileUrl(inventory, filename);
+    if (url == null && known) {
+        // The map may have been written since the folder was listed
+        inventory = await fetchInventory(folderUrl, {fresh: true});
+        url = fileUrl(inventory, filename);
+    }
     if (url == null) {
         return {state: "missing", error: await fetchStepError(inventory)};
     }

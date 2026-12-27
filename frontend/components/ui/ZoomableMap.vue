@@ -19,7 +19,16 @@
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {BAlert, BButton, BDropdown, BDropdownItemButton} from "bootstrap-vue-next";
-import {CrossSections, DefaultController, type Pick, scaleBarLength, supportsWebGL2, ZarrSource, ZoomEngine} from "zoomdata";
+import {
+    CrossSections,
+    DefaultController,
+    type Pick,
+    scaleBarLength,
+    supportsWebGL2,
+    type View,
+    ZarrSource,
+    ZoomEngine
+} from "zoomdata";
 
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
@@ -119,6 +128,8 @@ const _overlay = ref<HTMLCanvasElement | null>(null);
 // Counts the loads: each gets a canvas of its own, as the WebGL context of the
 // one before is given up, and the results of an outdated one are dropped
 const _generation = ref(0);
+// The canvas is another one whenever the map before gave up its context
+const _canvasKey = ref(0);
 
 const _scaleBar = ref<{width: number, label: string} | null>(null);
 // The values of the map, from the lowest to the highest
@@ -195,7 +206,7 @@ let crossSections: CrossSections | null = null;
 const taps = new TapDetector();
 let profilesFrame: number | null = null;
 
-function dispose() {
+function dispose(releaseContext = true) {
     if (profilesFrame != null) {
         cancelAnimationFrame(profilesFrame);
         profilesFrame = null;
@@ -204,8 +215,10 @@ function dispose() {
     crossSections = null;
     controller?.dispose();
     controller = null;
-    // Browsers allow few WebGL contexts on a page, and results show many maps
-    engine?.dispose({releaseContext: true});
+    // Browsers allow few WebGL contexts on a page, and results show many maps.
+    // A map that makes way for another on the same canvas leaves its context
+    // to that one, and its picture on the canvas until the other is drawn.
+    engine?.dispose({releaseContext});
     engine = null;
 }
 
@@ -344,12 +357,29 @@ function onPointerLeave() {
     updateReadout();
 }
 
-async function load() {
+/* What a map shows, to show the same of the map that replaces it */
+interface KeptView {
+    size: {Width: number, Height: number},
+    view: Required<View>,
+    // Whether the whole map was in view
+    fitted: boolean,
+    crosshair: {x: number, y: number} | null
+}
+
+function sameView(a: Required<View>, b: Required<View>) {
+    return a.k === b.k && a.x === b.x && a.y === b.y && a.rotation === b.rotation && a.tilt === b.tilt;
+}
+
+// The view of a map that made way for one that is still loading
+let handover: KeptView | null = null;
+
+/* Forget the map on display */
+function reset(state: State) {
     dispose();
-    const generation = ++_generation.value;
-    const isOutdated = () => generation !== _generation.value;
-    _state.value = "loading";
-    _error.value = null;
+    handover = null;
+    // A canvas that gave up its context cannot be used again
+    _canvasKey.value++;
+    _state.value = state;
     _incomplete.value = false;
     _scaleBar.value = null;
     _dataRange.value = null;
@@ -359,14 +389,30 @@ async function load() {
     _readout.value = null;
     _profiles.value = null;
     _hasCrosshair.value = false;
+}
+
+/* Load the map. With `keep`, a map on display stays until the other one is
+   there and hands it its view: the part in view, the direction it is looked
+   at from and how high it is drawn in 3D, and the selected point. So stepping
+   through maps of the same area, such as the steps of a contact calculation,
+   keeps a feature in sight. */
+async function load(keep = false) {
+    const generation = ++_generation.value;
+    const isOutdated = () => generation !== _generation.value;
+    // Also a map that is itself replaced before it is there
+    const replaced = keep === true && (engine != null || handover != null) && _state.value === "ready";
+    _error.value = null;
+    if (!replaced) {
+        reset("loading");
+    }
     try {
         const pyramid = await fetchPyramid(props.folderUrl, props.prefix);
         if (isOutdated()) {
             return;
         }
         if (pyramid.state === "missing") {
+            reset("missing");
             _error.value = pyramid.error;
-            _state.value = "missing";
             return;
         }
         if (!supportsWebGL2()) {
@@ -376,14 +422,28 @@ async function load() {
         if (isOutdated() || _canvas.value == null) {
             return;
         }
-        const created = await ZoomEngine.create(_canvas.value, {
+        if (replaced && engine != null) {
+            handover = {
+                size: engine.config.imageSize,
+                view: engine.view,
+                fitted: sameView(engine.view, engine.fitView(engine.view)),
+                crosshair: crossSections?.crosshair ?? null
+            };
+            // The other map is drawn on the same canvas
+            dispose(false);
+        }
+        const canvas = _canvas.value;
+        const created = await ZoomEngine.create(canvas, {
             source: new ZarrSource(pyramid.source),
             // The map stays where it is when it makes room for the cross-sections
             resizeAnchor: "top-left",
             colorPalette: colormapPalette(_colormap.value)
         });
         if (isOutdated()) {
-            created.dispose({releaseContext: true});
+            // The map that replaces this one may be using the canvas already.
+            // Not if the component is gone meanwhile, or has another canvas:
+            // then nothing else gives up the context of this one.
+            created.dispose({releaseContext: !replaced || _canvas.value !== canvas});
             return;
         }
         engine = created;
@@ -393,12 +453,29 @@ async function load() {
         applyColormap();
     } catch (error) {
         if (!isOutdated()) {
+            reset("failed");
             _error.value = error instanceof Error ? error.message : String(error);
-            _state.value = "failed";
         }
         return;
     }
 
+    // A map of another size shows another area: it starts afresh
+    let kept = replaced ? handover : null;
+    handover = null;
+    if (kept != null && (kept.size.Width !== engine.config.imageSize.Width
+        || kept.size.Height !== engine.config.imageSize.Height)) {
+        kept = {...kept, fitted: true, crosshair: null, view: {...kept.view, ...(_surface.value ? SURFACE_VIEW : {})}};
+    }
+    if (kept != null) {
+        if (_surface.value) {
+            // As high on screen as the map before, whatever the range of its values
+            _naturalExaggeration.value = engine.verticalExaggerationFor(SURFACE_HEIGHT);
+        }
+        applyExaggeration();
+        engine.setView(kept.fitted ? engine.fitView(_surface.value ? kept.view : {}) : kept.view);
+        _readout.value = null;
+        _profiles.value = null;
+    }
     createController();
     engine.on("view", () => {
         updateScaleBar();
@@ -418,6 +495,12 @@ async function load() {
     engine.on("error", () => {
         _incomplete.value = true;
     });
+    if (kept?.crosshair != null && crossSections != null) {
+        crossSections.place(kept.crosshair.x, kept.crosshair.y);
+    } else {
+        _hasCrosshair.value = false;
+    }
+    _incomplete.value = false;
     updateScaleBar();
 
     const {colorbarRange, colorbarTitle} = engine.config.descriptor;
@@ -428,8 +511,8 @@ async function load() {
     _state.value = "ready";
 }
 
-onMounted(load);
-watch(() => [props.folderUrl, props.prefix], load);
+onMounted(() => load());
+watch(() => [props.folderUrl, props.prefix], () => load(true));
 watch(_colormap, applyColormap);
 
 onBeforeUnmount(() => {
@@ -567,7 +650,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
         <p class="mb-2">
             <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>Could not load the map: {{ _error }}
         </p>
-        <BButton variant="outline-secondary" size="sm" @click="load">
+        <BButton variant="outline-secondary" size="sm" @click="load()">
             Try again
         </BButton>
     </BAlert>
@@ -659,7 +742,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             </div>
         </div>
         <div class="zoomable-map-view">
-            <canvas :key="_generation" ref="_canvas" class="zoomable-map-canvas"
+            <canvas :key="_canvasKey" ref="_canvas" class="zoomable-map-canvas"
                     :aria-label="_canvasLabel"
                     @keydown="onKeyDown"
                     @pointercancel="event => taps.cancel(event)"
@@ -667,7 +750,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                     @pointerup="onPointerUp"
                     @pointermove="onPointerMove"
                     @pointerleave="onPointerLeave"></canvas>
-            <canvas v-if="colorbar" :key="`overlay-${_generation}`" ref="_overlay" class="zoomable-map-overlay"
+            <canvas v-if="colorbar" :key="`overlay-${_canvasKey}`" ref="_overlay" class="zoomable-map-overlay"
                     aria-hidden="true"></canvas>
             <LoadingIndicator v-if="_state === 'loading'" class="zoomable-map-loading"/>
             <div v-if="_scaleBar != null" class="zoomable-map-scalebar">

@@ -131,6 +131,10 @@ export interface SummaryQuantity {
     title: string;
     /** Axis label (LaTeX math, see `parseLabel`). */
     axisLabel: string;
+    /** Symbol in running text, e.g. "p/E*". */
+    symbol: string;
+    /** Unit in running text; null for a quantity without one. */
+    unit: string | null;
     /** Values of one result in the displayed unit; missing ones are null or NaN. */
     values: (data: ContactResult) => (number | null)[];
 }
@@ -167,6 +171,8 @@ export function loadQuantity(mode: ContactUnitMode, force: boolean): SummaryQuan
             key: "mean_pressures",
             title: "Normalized pressure p/E*",
             axisLabel: "$$p/E^*$$",
+            symbol: "p/E*",
+            unit: null,
             values: data => data.mean_pressures ?? []
         };
     }
@@ -175,6 +181,8 @@ export function loadQuantity(mode: ContactUnitMode, force: boolean): SummaryQuan
             key: "total_force",
             title: "Total force F (N)",
             axisLabel: "$$F\\text{ (N)}$$",
+            symbol: "F",
+            unit: "N",
             values: data => {
                 const modulus = resultModulusInPa(data);
                 const length = lengthFactorToM(data.unit);
@@ -187,6 +195,8 @@ export function loadQuantity(mode: ContactUnitMode, force: boolean): SummaryQuan
         key: "mean_pressure",
         title: "Mean pressure p (Pa)",
         axisLabel: "$$p\\text{ (Pa)}$$",
+        symbol: "p",
+        unit: "Pa",
         values: data => scaled(data.mean_pressures, resultModulusInPa(data))
     };
 }
@@ -196,6 +206,8 @@ export const CONTACT_AREA_QUANTITY: SummaryQuantity = {
     key: "total_contact_areas",
     title: "Fractional contact area A/A0",
     axisLabel: "$$A/A_0$$",
+    symbol: "A/A₀",
+    unit: null,
     values: data => data.total_contact_areas ?? []
 };
 
@@ -206,6 +218,8 @@ export function gapQuantity(mode: ContactUnitMode): SummaryQuantity {
             key: "mean_gaps",
             title: "Normalized mean gap u/h_rms",
             axisLabel: "$$u/h_\\text{rms}$$",
+            symbol: "u/h_rms",
+            unit: null,
             values: data => data.mean_gaps ?? []
         };
     }
@@ -213,6 +227,8 @@ export function gapQuantity(mode: ContactUnitMode): SummaryQuantity {
         key: "mean_gap",
         title: "Mean gap u (m)",
         axisLabel: "$$u\\text{ (m)}$$",
+        symbol: "u",
+        unit: "m",
         values: data => {
             const length = lengthFactorToM(data.unit);
             return scaled(data.mean_gaps,

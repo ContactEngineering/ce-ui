@@ -8,12 +8,13 @@ vi.mock("axios", () => ({
     }
 }));
 
-import {fetchPyramid, renewableUrl} from "@/utils/pyramid";
+import {fetchInventory, fetchPyramid, forgetInventories, INVENTORY_LIFETIME, renewableUrl} from "@/utils/pyramid";
 
 const FOLDER = "/files/folder/7/";
 
 beforeEach(() => {
     mockGet.mockReset();
+    forgetInventories();
 });
 
 afterEach(() => {
@@ -75,6 +76,54 @@ describe("fetchPyramid", () => {
     it("passes on a failed request for the folder", async () => {
         mockGet.mockRejectedValue(new Error("Network Error"));
         await expect(fetchPyramid(FOLDER)).rejects.toThrow("Network Error");
+    });
+});
+
+describe("fetchInventory", () => {
+    const first = {"step-0/dzi/gap/pyramid.ozx": {file: "https://storage/gap.ozx?sig=1"}};
+    const second = {
+        ...first,
+        "step-1/dzi/gap/pyramid.ozx": {file: "https://storage/gap-1.ozx?sig=2"}
+    };
+
+    it("lists a folder once for requests at the same time and soon after", async () => {
+        mockGet.mockResolvedValue({data: first});
+        const [a, b] = await Promise.all([fetchInventory(FOLDER, {now: 0}), fetchInventory(FOLDER, {now: 5})]);
+        expect(a).toBe(b);
+        expect(await fetchInventory(FOLDER, {now: INVENTORY_LIFETIME - 1})).toBe(a);
+        expect(mockGet).toHaveBeenCalledOnce();
+    });
+
+    it("lists it again later, on request, and for another folder", async () => {
+        mockGet.mockResolvedValueOnce({data: first}).mockResolvedValue({data: second});
+        expect(await fetchInventory(FOLDER, {now: 0})).toEqual(first);
+        expect(await fetchInventory(FOLDER, {now: INVENTORY_LIFETIME})).toEqual(second);
+        expect(mockGet).toHaveBeenCalledTimes(2);
+        await fetchInventory(FOLDER, {now: INVENTORY_LIFETIME + 1, fresh: true});
+        expect(mockGet).toHaveBeenCalledTimes(3);
+        await fetchInventory("/files/folder/8/", {now: INVENTORY_LIFETIME + 2});
+        expect(mockGet).toHaveBeenCalledTimes(4);
+    });
+
+    it("does not keep a request that failed", async () => {
+        mockGet.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({data: first});
+        await expect(fetchInventory(FOLDER, {now: 0})).rejects.toThrow("offline");
+        expect(await fetchInventory(FOLDER, {now: 1})).toEqual(first);
+    });
+
+    it("is asked again for a map that a listing from before does not have", async () => {
+        mockGet.mockResolvedValueOnce({data: first}).mockResolvedValue({data: second});
+        expect((await fetchPyramid(FOLDER, "step-0/dzi/gap/")).state).toBe("available");
+        // Written since
+        const pyramid = await fetchPyramid(FOLDER, "step-1/dzi/gap/");
+        expect(pyramid.state).toBe("available");
+        expect(mockGet).toHaveBeenCalledTimes(2);
+        // A map that is missing from a new listing is missing
+        stubIndex({});
+        mockGet.mockClear();
+        forgetInventories();
+        expect((await fetchPyramid(FOLDER, "step-2/dzi/gap/")).state).toBe("missing");
+        expect(mockGet).toHaveBeenCalledOnce();
     });
 });
 
