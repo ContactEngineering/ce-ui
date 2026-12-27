@@ -18,7 +18,8 @@ panel itself.
 ## Tabs
 
 **Side tabs** (`<BTabs pills vertical fill class="side-tabs">`) split the page
-of one object, a dataset or a measurement, into its aspects.
+of one object, a dataset, a measurement or the result of a contact calculation,
+into its aspects.
 
 - The tab body is a panel. The selected tab is part of it: it has the panel's
   background and hairline, and no line separates the two. An amber bar on its
@@ -31,10 +32,16 @@ of one object, a dataset or a measurement, into its aspects.
   They do not touch the panel; only tabs do.
 - A tab that would be empty for a user who cannot edit is not shown.
 - The selected tab survives a reload (`stores/tabs.ts`).
+- Tabs whose bodies show the part of the object that is picked in the tabs
+  above them form a second group, set off by a hairline
+  (`title-item-class="side-tabs-group"` on its first tab): the two summary
+  plots of a contact calculation, then the maps and distributions of the point
+  picked in them. Below the tabs one line says which part that is; before one
+  is picked, the bodies of the group say how to pick it.
 
 **Top tabs** (plain `<BTabs>`, Bootstrap's `nav-tabs`) switch between views
-inside a panel or card, such as the maps of a contact calculation. Do not nest
-side tabs.
+inside a panel or card, such as the two summary plots on the small card of a
+contact calculation. Do not nest side tabs.
 
 Why: a selected tab that looks like a button reads as an action, and a gap
 between tab and body leaves it open which tab the body belongs to.
@@ -107,8 +114,9 @@ acts on (tab body, card, page), closed by a hairline, without a frame.
 
 ### Maps
 
-A zoomable map (`ZoomableMap.vue`) brings its own toolbar, the same wherever
-the map is shown: an ⓘ and the position and value under the pointer on the
+A zoomable map (`ZoomableMap.vue`) is as wide as its panel and no higher than
+fits the window. It brings its own toolbar, the same wherever the map is
+shown: an ⓘ and the position and value under the pointer on the
 left, the colormap, "Show the whole map" and the download on the right. Only
 the scale bar and the crosshair lie on the map itself. The color bar is a
 strip above the map, which leaves the map the width of its panel.
@@ -271,6 +279,14 @@ control on the page, because it says which dataset the whole page is about:
 
 The name is "Draft" everywhere the original is meant; "Work in progress" is not
 used any more.
+
+The same place serves any page that shows one of several parts of its object:
+the page puts a chip with a menu next to its name in the breadcrumb
+(`<Teleport defer to="#breadcrumb-switch">`). The contact calculation does so
+for the point of its plots whose maps and distributions are on display:
+"Select a point" in grey until one is picked, then its contact area in teal;
+the menu lists the points by measurement, in order of load. Picking a point in
+a plot and picking it in the menu are the same thing.
 
 ## Tracking decisions
 

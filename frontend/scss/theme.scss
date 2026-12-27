@@ -354,6 +354,26 @@ $side-tabs-bg: $white;
     border-radius: 0 $border-radius $border-radius 0;
 }
 
+/* The first tab of a second group of tabs, whose bodies depend on what the
+   tabs above it select: the results of one step of a contact calculation */
+.side-tabs > div > .nav > .nav-item.side-tabs-group {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid $border-color;
+    // The hairline ends where that of `.side-tabs-aside` does
+    margin-right: 1rem;
+
+    > .nav-link {
+        width: calc(100% + 1rem + 1px);
+    }
+}
+
+/* The steps of a contact calculation: a long menu scrolls */
+.contact-step-menu {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
 /* What sits below the tabs in their column: the actions on the whole object
    and its badges. Kept clear of the panel, which the tabs alone touch. */
 .side-tabs-aside {
@@ -413,6 +433,11 @@ $side-tabs-bg: $white;
     grid-row: 2;
     min-width: 0;
     aspect-ratio: 4 / 3;
+    // In a wide panel the map stays within the window, with room for its
+    // toolbar and the cross-sections. It keeps the width of the panel: the
+    // limit makes it flatter, not narrower.
+    width: 100%;
+    max-height: max(20rem, calc(100vh - 22rem));
     position: relative;
 }
 
