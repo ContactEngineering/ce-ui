@@ -124,9 +124,21 @@ strip above the map, which leaves the map the width of its panel.
   dragging always moves the map. The plots appear only then, so that the map
   keeps the room, and cover the part of the map in view.
 - While a point is selected, the toolbar shows that point in place of the
-  one under the pointer, and has the button that removes the selection. The
-  download button of a map of values is a menu, with the map as PNG and the
+  one under the pointer, with the button that removes the selection beside
+  it. The download button of a map of values is a menu, with the map as PNG
+  and the
   two cross-sections as SVG.
+- A map of values has a "3D" toggle that shows it as a surface, turned and
+  tilted. Dragging then turns it, and Shift or the right button moves it. A
+  slider beside the toggle, named after the quantity of the map as the
+  cross-sections are ("Displacement ×13"), sets how many times higher than
+  to scale the surface is drawn; it starts where the surface is about a seventh as high as it is
+  wide. "Show the whole map" keeps the direction of view; leaving 3D returns
+  to the whole map seen from above. Maps whose values are not heights of a
+  surface to look at (those with fixed colours) have no such toggle.
+- In 3D the cross-sections keep their places but have position axes of
+  their own, over the whole line: nothing of a tilted map is straight above
+  or beside them. The crosshair follows the surface.
 - The cross-sections line up with the map: the one along x below it, the one
   along y to its right, each sharing the position axis of the map, so that a
   feature of a profile is straight below or beside the same feature of the

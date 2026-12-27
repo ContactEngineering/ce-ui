@@ -451,6 +451,20 @@ $side-tabs-bg: $white;
 }
 
 /* Digits of equal width, so that the numbers stand still while they change */
+/* The slider for the vertical exaggeration of the surface, in the toolbar */
+.zoomable-map-exaggeration {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    .form-range {
+        width: 6rem;
+    }
+}
+
 .zoomable-map-readout {
     display: inline-flex;
     flex-wrap: wrap;
