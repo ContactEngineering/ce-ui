@@ -396,7 +396,6 @@ async function load() {
         return;
     }
 
-    _naturalExaggeration.value = engine.verticalExaggerationFor(SURFACE_HEIGHT);
     createController();
     engine.on("view", () => {
         updateScaleBar();
@@ -465,6 +464,12 @@ function setSurface(surface: boolean) {
     if (engine == null || _surface.value === surface) {
         return;
     }
+    if (surface) {
+        // Asked for here, not when the map opens: only this mode needs it, and
+        // by now the map knows the unit of its heights also where only its
+        // tiles state it
+        _naturalExaggeration.value = engine.verticalExaggerationFor(SURFACE_HEIGHT);
+    }
     _surface.value = surface;
     createController();
     applyExaggeration();
@@ -528,7 +533,11 @@ async function download() {
     }
 }
 
-const _canvasLabel = computed(() => `${props.label}. Drag or use the arrow keys to move, scroll or press + and - to `
+const _canvasLabel = computed(() => `${props.label}. `
+    + (_surface.value
+        ? "Shown as a surface. Drag to turn and tilt it; drag with Shift or the right mouse button, or use the "
+            + "arrow keys, to move it; scroll or press + and - to "
+        : "Drag or use the arrow keys to move, scroll or press + and - to ")
     + (props.colorbar
         ? "zoom. Click, or press Enter for the center, to show cross-sections; press Escape to remove them."
         : "zoom."));
@@ -588,7 +597,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
                title="How many times larger than they are heights are drawn">
             <span>Height ×{{ _exaggerationLabel }}</span>
             <input v-model.number="_exaggerationStep" type="range" class="form-range" min="-3" max="3" step="0.25"
-                   aria-label="Vertical exaggeration">
+                   aria-label="Vertical exaggeration" :aria-valuetext="`${_exaggerationLabel} times`">
         </label>
         <BButton v-if="colorbar"
                  variant="outline-secondary"
