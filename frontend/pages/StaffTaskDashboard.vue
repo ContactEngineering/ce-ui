@@ -84,6 +84,9 @@ function loadWorkers(force: boolean = false, quiet: boolean = false) {
     workersLoading.value = !quiet;
     axios.get(force ? `${props.workerApiUrl}?refresh=1` : props.workerApiUrl)
         .then(response => {
+            if (quiet && isUserBusy()) {
+                return;  // the user started on the page meanwhile
+            }
             workerState.value = response.data;
         })
         .catch(error => {
@@ -111,7 +114,9 @@ function loadSummary() {
 function refreshAll(force: boolean = false, quiet: boolean = false) {
     loadWorkers(force, quiet);
     loadSummary();
-    refresh({quiet});
+    // The user may start on the rows while a poll is under way: its answer is
+    // then dropped, and the next poll catches up
+    refresh({quiet, discard: isUserBusy});
 }
 
 function startAutoRefresh() {
@@ -141,12 +146,16 @@ onMounted(() => {
     // A button released outside the page is released all the same
     document.addEventListener("pointerup", interaction.release);
     document.addEventListener("pointercancel", interaction.release);
+    // Scrolling by other means than the wheel (the scrollbar, the keyboard, a
+    // touch), of the document or anything in it; scroll events do not bubble
+    document.addEventListener("scroll", interaction.touch, {capture: true, passive: true});
 });
 
 onBeforeUnmount(() => {
     stopAutoRefresh();
     document.removeEventListener("pointerup", interaction.release);
     document.removeEventListener("pointercancel", interaction.release);
+    document.removeEventListener("scroll", interaction.touch, {capture: true});
 });
 
 /** Drop any explicit column sort and fall back to the server's ordering. */

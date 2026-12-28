@@ -58,29 +58,42 @@ describe("interactionTracker", () => {
 });
 
 describe("hasSelectionWithin", () => {
-    const inside = {};
-    const outside = {};
-    const root = {contains: (node: any) => node === inside} as unknown as Node;
+    const root = {} as unknown as Node;
+    const elsewhere = {} as unknown as Node;
 
-    function selection(anchorNode: any, focusNode: any, isCollapsed: boolean = false) {
-        return {anchorNode, focusNode, isCollapsed} as unknown as Selection;
+    /** A selection of ranges, each given by the nodes it intersects. */
+    function selection(ranges: Node[][], isCollapsed: boolean = false) {
+        return {
+            isCollapsed,
+            rangeCount: ranges.length,
+            getRangeAt: (i: number) => ({intersectsNode: (node: Node) => ranges[i].includes(node)})
+        } as unknown as Selection;
     }
 
-    it("finds a selection that starts or ends in the part of the page", () => {
-        expect(hasSelectionWithin(root, selection(inside, outside))).toBe(true);
-        expect(hasSelectionWithin(root, selection(outside, inside))).toBe(true);
+    it("finds a selection that reaches into the part of the page", () => {
+        expect(hasSelectionWithin(root, selection([[root]]))).toBe(true);
+    });
+
+    it("finds a selection that starts before the part of the page and ends after it", () => {
+        // Neither end is inside, but the range covers it
+        expect(hasSelectionWithin(root, selection([[elsewhere, root]]))).toBe(true);
+    });
+
+    it("looks at every range of the selection", () => {
+        expect(hasSelectionWithin(root, selection([[elsewhere], [root]]))).toBe(true);
     });
 
     it("ignores a selection elsewhere on the page", () => {
-        expect(hasSelectionWithin(root, selection(outside, outside))).toBe(false);
+        expect(hasSelectionWithin(root, selection([[elsewhere]]))).toBe(false);
     });
 
     it("ignores a caret, which selects nothing", () => {
-        expect(hasSelectionWithin(root, selection(inside, inside, true))).toBe(false);
+        expect(hasSelectionWithin(root, selection([[root]], true))).toBe(false);
     });
 
     it("finds nothing without a selection or without the part of the page", () => {
         expect(hasSelectionWithin(root, null)).toBe(false);
-        expect(hasSelectionWithin(null, selection(inside, inside))).toBe(false);
+        expect(hasSelectionWithin(root, selection([]))).toBe(false);
+        expect(hasSelectionWithin(null, selection([[root]]))).toBe(false);
     });
 });

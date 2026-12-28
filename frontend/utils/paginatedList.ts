@@ -66,9 +66,10 @@ export function usePaginatedList(apiUrl: string, options: {
        order, in place of the list or at its end. If the first rows of a new
        query (`restart`) cannot be fetched, the list is emptied: the rows shown
        belong to the previous query, and more of the new one must not be
-       appended to them. A `quiet` request does not show as loading. */
+       appended to them. A `quiet` request does not show as loading, and its
+       answer is dropped if `discard` says so when it arrives. */
     function fetch(requests: [number, number][], append: boolean, restart: boolean = false,
-                   quiet: boolean = false) {
+                   quiet: boolean = false, discard: (() => boolean) | null = null) {
         const requestId = ++requestSequence;
         if (abortController != null) {
             abortController.abort();
@@ -84,6 +85,9 @@ export function usePaginatedList(apiUrl: string, options: {
             .then(responses => {
                 if (requestId !== requestSequence) {
                     return;  // superseded by a newer request
+                }
+                if (discard?.()) {
+                    return;  // the rows shown stay; the next refresh catches up
                 }
                 const rows = responses.flatMap(response => response.data.results);
                 items.value = append ? [...items.value, ...rows] : rows;
@@ -124,14 +128,17 @@ export function usePaginatedList(apiUrl: string, options: {
      *
      * With `quiet`, for a page that polls, the list does not show as loading
      * and the rows are replaced in place. A quiet refresh gives way to any
-     * request the user is waiting for: it would abort it.
+     * request the user is waiting for: it would abort it. Its answer is dropped
+     * if `discard` returns true when it arrives: the user may have started on
+     * the rows while the request was under way.
      */
-    function refresh(refreshOptions: { quiet?: boolean } = {}) {
+    function refresh(refreshOptions: { quiet?: boolean, discard?: () => boolean } = {}) {
         const quiet = refreshOptions.quiet ?? false;
         if (isLoadingMore.value || (quiet && isLoading.value)) {
             return;  // would abort it; the next refresh catches up
         }
-        fetch(refreshRequests(Math.max(items.value.length, pageSize), MAX_LIMIT), false, false, quiet);
+        fetch(refreshRequests(Math.max(items.value.length, pageSize), MAX_LIMIT), false, false, quiet,
+              quiet ? refreshOptions.discard ?? null : null);
     }
 
     function sortBy(field: string) {

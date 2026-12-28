@@ -151,6 +151,45 @@ describe("usePaginatedList", () => {
         expect(list.isLoading.value).toBe(false);
     });
 
+    it("drops the answer to a quiet refresh that arrives at a bad moment", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        // Free when the request starts, busy when its answer arrives
+        let busy = false;
+        const again = deferred();
+        mockGet.mockReturnValueOnce(again.promise);
+        list.refresh({quiet: true, discard: () => busy});
+        busy = true;
+        again.resolve({data: {results: [{id: 2}], count: 7}});
+        await settled(again.promise);
+
+        expect(list.items.value).toEqual([{id: 1}]);
+        expect(list.count.value).toBe(1);
+        expect(list.isLoading.value).toBe(false);
+    });
+
+    it("refreshes again after an answer was dropped", async () => {
+        const list = usePaginatedList("/api/things");
+        const dropped = deferred();
+        mockGet.mockReturnValueOnce(dropped.promise);
+        list.refresh({quiet: true, discard: () => true});
+        dropped.resolve({data: {results: [{id: "dropped"}], count: 1}});
+        await settled(dropped.promise);
+
+        const next = deferred();
+        mockGet.mockReturnValueOnce(next.promise);
+        list.refresh({quiet: true, discard: () => false});
+        next.resolve({data: {results: [{id: "next"}], count: 1}});
+        await settled(next.promise);
+
+        expect(list.items.value).toEqual([{id: "next"}]);
+    });
+
     it("shows as loading when refreshed on request", () => {
         const list = usePaginatedList("/api/things");
 

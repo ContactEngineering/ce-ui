@@ -33,10 +33,18 @@ export function interactionTracker(quietPeriod: number = 3000, now: () => number
     };
 }
 
-/** Whether text within `root` is selected (for copying, say). */
+/**
+ * Whether text within `root` is selected (for copying, say): a selection that
+ * starts or ends in it, or one that starts before it and ends after it.
+ */
 export function hasSelectionWithin(root: Node | null, selection: Selection | null): boolean {
     if (root == null || selection == null || selection.isCollapsed) {
         return false;
     }
-    return root.contains(selection.anchorNode) || root.contains(selection.focusNode);
+    for (let i = 0; i < selection.rangeCount; i++) {
+        if (selection.getRangeAt(i).intersectsNode(root)) {
+            return true;
+        }
+    }
+    return false;
 }
