@@ -67,7 +67,8 @@ export function usePaginatedList(apiUrl: string, options: {
        query (`restart`) cannot be fetched, the list is emptied: the rows shown
        belong to the previous query, and more of the new one must not be
        appended to them. A `quiet` request does not show as loading, and its
-       answer is dropped if `discard` says so when it arrives. */
+       answer, an error included, is dropped if `discard` says so when it
+       arrives. */
     function fetch(requests: [number, number][], append: boolean, restart: boolean = false,
                    quiet: boolean = false, discard: (() => boolean) | null = null) {
         const requestId = ++requestSequence;
@@ -99,6 +100,9 @@ export function usePaginatedList(apiUrl: string, options: {
             .catch(error => {
                 if (requestId !== requestSequence || axios.isCancel(error)) {
                     return;
+                }
+                if (discard?.()) {
+                    return;  // an alert would move the rows the user is on
                 }
                 errorMessage.value = error.response?.data?.detail ?? String(error);
                 if (restart) {

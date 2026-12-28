@@ -65,6 +65,7 @@ const {
 });
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let workerRequestSequence = 0;
 
 // The page is left alone while its user is busy with it: polling goes on once
 // they have not touched it for a few seconds and have no text of it selected
@@ -81,15 +82,27 @@ function loadWorkers(force: boolean = false, quiet: boolean = false) {
     if (quiet && workersLoading.value) {
         return;  // the user asked for the workers; that answer is on its way
     }
-    workersLoading.value = !quiet;
+    // Only the answer to the latest request counts, and only a request the
+    // user waits for shows as loading: a poll that settles after the user
+    // asked again must neither publish its answer nor end that spinner
+    const requestId = ++workerRequestSequence;
+    if (!quiet) {
+        workersLoading.value = true;
+    }
+    // A poll's answer is dropped, also if it is an error, when it is not the
+    // latest or the user started on the page meanwhile
+    const isDropped = () => requestId !== workerRequestSequence || (quiet && isUserBusy());
     axios.get(force ? `${props.workerApiUrl}?refresh=1` : props.workerApiUrl)
         .then(response => {
-            if (quiet && isUserBusy()) {
-                return;  // the user started on the page meanwhile
+            if (isDropped()) {
+                return;
             }
             workerState.value = response.data;
         })
         .catch(error => {
+            if (isDropped()) {
+                return;
+            }
             workerState.value = {
                 available: false,
                 reason: error.response?.data?.detail ?? String(error),
@@ -97,7 +110,9 @@ function loadWorkers(force: boolean = false, quiet: boolean = false) {
             };
         })
         .finally(() => {
-            workersLoading.value = false;
+            if (!quiet && requestId === workerRequestSequence) {
+                workersLoading.value = false;
+            }
         });
 }
 
@@ -149,6 +164,8 @@ onMounted(() => {
     // Scrolling by other means than the wheel (the scrollbar, the keyboard, a
     // touch), of the document or anything in it; scroll events do not bubble
     document.addEventListener("scroll", interaction.touch, {capture: true, passive: true});
+    // A button released in another window sends no pointer event here
+    window.addEventListener("blur", interaction.release);
 });
 
 onBeforeUnmount(() => {
@@ -156,6 +173,7 @@ onBeforeUnmount(() => {
     document.removeEventListener("pointerup", interaction.release);
     document.removeEventListener("pointercancel", interaction.release);
     document.removeEventListener("scroll", interaction.touch, {capture: true});
+    window.removeEventListener("blur", interaction.release);
 });
 
 /** Drop any explicit column sort and fall back to the server's ordering. */

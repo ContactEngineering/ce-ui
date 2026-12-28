@@ -173,6 +173,30 @@ describe("usePaginatedList", () => {
         expect(list.isLoading.value).toBe(false);
     });
 
+    it("drops the error of a quiet refresh that arrives at a bad moment", async () => {
+        const list = usePaginatedList("/api/things");
+        const failing = deferred();
+        mockGet.mockReturnValueOnce(failing.promise);
+
+        list.refresh({quiet: true, discard: () => true});
+        failing.reject({response: {data: {detail: "Server is down"}}});
+        await settled(failing.promise);
+
+        expect(list.errorMessage.value).toBeNull();
+    });
+
+    it("reports the error of a quiet refresh while the user is not busy", async () => {
+        const list = usePaginatedList("/api/things");
+        const failing = deferred();
+        mockGet.mockReturnValueOnce(failing.promise);
+
+        list.refresh({quiet: true, discard: () => false});
+        failing.reject({response: {data: {detail: "Server is down"}}});
+        await settled(failing.promise);
+
+        expect(list.errorMessage.value).toBe("Server is down");
+    });
+
     it("refreshes again after an answer was dropped", async () => {
         const list = usePaginatedList("/api/things");
         const dropped = deferred();
