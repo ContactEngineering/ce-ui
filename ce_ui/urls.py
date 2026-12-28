@@ -1,4 +1,3 @@
-import notifications.urls
 # Plugin URLs
 import topobank_contact.urls
 import topobank_publication.urls
@@ -140,11 +139,12 @@ urlpatterns = [
     #
     path(settings.ADMIN_URL, admin.site.urls),
     #
-    # Notifications - see package django-notifications
+    # Notifications - see `topobank.notifications`
     # Note: plugin's may provided optimized wrapper views that take precedence
     #
     re_path(
-        "^inbox/notifications/", include(notifications.urls, namespace="notifications")
+        "^inbox/notifications/",
+        include("topobank.notifications.urls", namespace="notifications"),
     ),
     #
     # Watchman - see package django-watchman

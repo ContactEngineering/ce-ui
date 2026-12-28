@@ -10,6 +10,7 @@ import environ
 import topobank
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
+from topobank.notifications import NOTIFICATIONS_APP
 from watchman import constants as watchman_constants
 
 import ce_ui
@@ -129,7 +130,7 @@ THIRD_PARTY_APPS = [
     "rest_framework",  # REST API
     "django_filters",
     "storages",  # S3 storage
-    "notifications",
+    NOTIFICATIONS_APP,
     "tagulous",  # tag-model with hierarchies
     "watchman",  # system status report
     "request_profiler",  # keep track of response times for selected routes
