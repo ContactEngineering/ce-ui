@@ -286,6 +286,12 @@ numbered pages.
   (`limit`/`offset`; `utils/paginatedList.ts` for the staff dashboards).
   Searching, filtering or sorting starts the list over. A list that refreshes
   itself fetches as many rows as it shows, so it keeps its length.
+- A list that refreshes itself does so quietly: no overlay, no disabled
+  control, the rows replaced in place. It waits while the user is busy with the
+  page (`utils/interaction.ts`: a pointer button held, anything done in the
+  last few seconds, scrolling included, or text of the page selected), since
+  its rows may reorder. An answer that arrives while the user is busy is
+  dropped.
 - Lists held in the browser (the measurement table) render 50 rows and add 50,
   and also offer **Show all**.
 - There is no page-size setting.

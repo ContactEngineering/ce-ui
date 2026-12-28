@@ -20,6 +20,7 @@ import TaskStateBadge from "@/components/staff/TaskStateBadge.vue";
 import WorkerStatusCard from "@/components/staff/WorkerStatusCard.vue";
 import SortableTh from "@/components/staff/SortableTh.vue";
 import {formatDuration} from "@/utils/formatting";
+import {hasSelectionWithin, interactionTracker} from "@/utils/interaction";
 import {
     formatBytes,
     formatTimestamp,
@@ -64,14 +65,44 @@ const {
 });
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let workerRequestSequence = 0;
 
-function loadWorkers(force: boolean = false) {
-    workersLoading.value = true;
+// The page is left alone while its user is busy with it: polling goes on once
+// they have not touched it for a few seconds and have no text of it selected
+const root = ref<HTMLElement | null>(null);
+const interaction = interactionTracker();
+
+function isUserBusy(): boolean {
+    return interaction.isBusy() || hasSelectionWithin(root.value, document.getSelection());
+}
+
+/* `quiet` is a poll: nothing shows as loading, so that no control is disabled
+   and no row covered while the user works with the page. */
+function loadWorkers(force: boolean = false, quiet: boolean = false) {
+    if (quiet && workersLoading.value) {
+        return;  // the user asked for the workers; that answer is on its way
+    }
+    // Only the answer to the latest request counts, and only a request the
+    // user waits for shows as loading: a poll that settles after the user
+    // asked again must neither publish its answer nor end that spinner
+    const requestId = ++workerRequestSequence;
+    if (!quiet) {
+        workersLoading.value = true;
+    }
+    // A poll's answer is dropped, also if it is an error, when it is not the
+    // latest or the user started on the page meanwhile
+    const isDropped = () => requestId !== workerRequestSequence || (quiet && isUserBusy());
     axios.get(force ? `${props.workerApiUrl}?refresh=1` : props.workerApiUrl)
         .then(response => {
+            if (isDropped()) {
+                return;
+            }
             workerState.value = response.data;
         })
         .catch(error => {
+            if (isDropped()) {
+                return;
+            }
             workerState.value = {
                 available: false,
                 reason: error.response?.data?.detail ?? String(error),
@@ -79,7 +110,9 @@ function loadWorkers(force: boolean = false) {
             };
         })
         .finally(() => {
-            workersLoading.value = false;
+            if (!quiet && requestId === workerRequestSequence) {
+                workersLoading.value = false;
+            }
         });
 }
 
@@ -93,18 +126,21 @@ function loadSummary() {
         });
 }
 
-function refreshAll(force: boolean = false) {
-    loadWorkers(force);
+function refreshAll(force: boolean = false, quiet: boolean = false) {
+    loadWorkers(force, quiet);
     loadSummary();
-    refresh();
+    // The user may start on the rows while a poll is under way: its answer is
+    // then dropped, and the next poll catches up
+    refresh({quiet, discard: isUserBusy});
 }
 
 function startAutoRefresh() {
     stopAutoRefresh();
     refreshTimer = setInterval(() => {
-        // Do not poll while the tab is in the background.
-        if (!document.hidden) {
-            refreshAll();
+        // Do not poll while the tab is in the background, nor while the user
+        // is busy with the page: the rows reorder as tasks start and finish
+        if (!document.hidden && !isUserBusy()) {
+            refreshAll(false, true);
         }
     }, props.refreshInterval);
 }
@@ -122,9 +158,23 @@ watch(stateFilter, () => load());
 onMounted(() => {
     refreshAll();
     startAutoRefresh();
+    // A button released outside the page is released all the same
+    document.addEventListener("pointerup", interaction.release);
+    document.addEventListener("pointercancel", interaction.release);
+    // Scrolling by other means than the wheel (the scrollbar, the keyboard, a
+    // touch), of the document or anything in it; scroll events do not bubble
+    document.addEventListener("scroll", interaction.touch, {capture: true, passive: true});
+    // A button released in another window sends no pointer event here
+    window.addEventListener("blur", interaction.release);
 });
 
-onBeforeUnmount(stopAutoRefresh);
+onBeforeUnmount(() => {
+    stopAutoRefresh();
+    document.removeEventListener("pointerup", interaction.release);
+    document.removeEventListener("pointercancel", interaction.release);
+    document.removeEventListener("scroll", interaction.touch, {capture: true});
+    window.removeEventListener("blur", interaction.release);
+});
 
 /** Drop any explicit column sort and fall back to the server's ordering. */
 function resetOrdering() {
@@ -164,10 +214,19 @@ function subjectHref(subject: any): string | null {
 </script>
 
 <template>
+    <div ref="root"
+         @pointerdown="interaction.press"
+         @pointermove="interaction.touch"
+         @keydown="interaction.touch"
+         @input="interaction.touch"
+         @wheel.passive="interaction.touch">
     <div class="d-flex align-items-center mb-3">
         <BFormCheckbox v-model="autoRefresh" switch>
             Auto-refresh
         </BFormCheckbox>
+        <span v-if="autoRefresh" class="small text-body-secondary ms-3">
+            Pauses while you use the page
+        </span>
     </div>
 
     <WorkerStatusCard :is-loading="workersLoading" :state="workerState"
@@ -190,8 +249,7 @@ function subjectHref(subject: any): string | null {
                 </BFormInput>
             </BInputGroup>
             <BInputGroup size="sm" prepend="State" class="w-auto">
-                <BFormSelect v-model="stateFilter" :disabled="isLoading"
-                             :options="stateFilterChoices">
+                <BFormSelect v-model="stateFilter" :options="stateFilterChoices">
                 </BFormSelect>
             </BInputGroup>
             <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
@@ -296,4 +354,5 @@ function subjectHref(subject: any): string | null {
         <ShowMore :shown="items.length" :total="count" :step="pageSize"
                   :loading="isLoadingMore" @more="loadMore"/>
     </BOverlay>
+    </div>
 </template>

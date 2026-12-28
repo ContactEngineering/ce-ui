@@ -131,6 +131,130 @@ describe("usePaginatedList", () => {
         expect(list.count.value).toBe(2);
     });
 
+    it("refreshes quietly without showing as loading", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        const again = deferred();
+        mockGet.mockReturnValueOnce(again.promise);
+        list.refresh({quiet: true});
+        expect(mockGet).toHaveBeenCalledTimes(2);
+        expect(list.isLoading.value).toBe(false);
+
+        again.resolve({data: {results: [{id: 2}], count: 1}});
+        await settled(again.promise);
+        expect(list.items.value).toEqual([{id: 2}]);
+        expect(list.isLoading.value).toBe(false);
+    });
+
+    it("drops the answer to a quiet refresh that arrives at a bad moment", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        // Free when the request starts, busy when its answer arrives
+        let busy = false;
+        const again = deferred();
+        mockGet.mockReturnValueOnce(again.promise);
+        list.refresh({quiet: true, discard: () => busy});
+        busy = true;
+        again.resolve({data: {results: [{id: 2}], count: 7}});
+        await settled(again.promise);
+
+        expect(list.items.value).toEqual([{id: 1}]);
+        expect(list.count.value).toBe(1);
+        expect(list.isLoading.value).toBe(false);
+    });
+
+    it("drops the error of a quiet refresh that arrives at a bad moment", async () => {
+        const list = usePaginatedList("/api/things");
+        const failing = deferred();
+        mockGet.mockReturnValueOnce(failing.promise);
+
+        list.refresh({quiet: true, discard: () => true});
+        failing.reject({response: {data: {detail: "Server is down"}}});
+        await settled(failing.promise);
+
+        expect(list.errorMessage.value).toBeNull();
+    });
+
+    it("reports the error of a quiet refresh while the user is not busy", async () => {
+        const list = usePaginatedList("/api/things");
+        const failing = deferred();
+        mockGet.mockReturnValueOnce(failing.promise);
+
+        list.refresh({quiet: true, discard: () => false});
+        failing.reject({response: {data: {detail: "Server is down"}}});
+        await settled(failing.promise);
+
+        expect(list.errorMessage.value).toBe("Server is down");
+    });
+
+    it("refreshes again after an answer was dropped", async () => {
+        const list = usePaginatedList("/api/things");
+        const dropped = deferred();
+        mockGet.mockReturnValueOnce(dropped.promise);
+        list.refresh({quiet: true, discard: () => true});
+        dropped.resolve({data: {results: [{id: "dropped"}], count: 1}});
+        await settled(dropped.promise);
+
+        const next = deferred();
+        mockGet.mockReturnValueOnce(next.promise);
+        list.refresh({quiet: true, discard: () => false});
+        next.resolve({data: {results: [{id: "next"}], count: 1}});
+        await settled(next.promise);
+
+        expect(list.items.value).toEqual([{id: "next"}]);
+    });
+
+    it("shows as loading when refreshed on request", () => {
+        const list = usePaginatedList("/api/things");
+
+        list.refresh();
+
+        expect(list.isLoading.value).toBe(true);
+    });
+
+    it("does not refresh quietly over a request the user waits for", () => {
+        const list = usePaginatedList("/api/things");
+        list.load();
+
+        list.refresh({quiet: true});
+
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(list.isLoading.value).toBe(true);
+    });
+
+    it("lets a new query replace a quiet refresh under way", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        const quiet = deferred();
+        const query = deferred();
+        mockGet.mockReturnValueOnce(quiet.promise).mockReturnValueOnce(query.promise);
+        list.refresh({quiet: true});
+        list.load();
+        expect(list.isLoading.value).toBe(true);
+
+        query.resolve({data: {results: [{id: "new"}], count: 1}});
+        await settled(query.promise);
+        quiet.resolve({data: {results: [{id: "stale"}], count: 1}});
+        await settled(quiet.promise);
+        expect(list.items.value).toEqual([{id: "new"}]);
+        expect(list.isLoading.value).toBe(false);
+    });
+
     it("publishes the rows and the total from the response", async () => {
         const request = deferred();
         mockGet.mockReturnValue(request.promise);
