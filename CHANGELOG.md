@@ -21,6 +21,12 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.38.1 (28Dec26)
+-----------------
+
+- BUG: The profile of a user can only be opened by users who share a dataset
+  with them; a published dataset opened every profile to every signed-in user
+
 v1.38.0 (27Dec26)
 -----------------
 
