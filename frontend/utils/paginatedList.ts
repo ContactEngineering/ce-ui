@@ -11,7 +11,8 @@ const MAX_LIMIT = 100;
  * Shared fetch logic for the searchable staff dashboards, whose lists grow in
  * place: `load` starts a list over, `loadMore` appends the next rows and
  * `refresh` fetches the rows shown once more (docs/ui-design.md, "Long
- * lists").
+ * lists"). A page that polls refreshes quietly: `isLoading` stays false, so
+ * that nothing the user is working with is disabled or covered meanwhile.
  *
  * Search boxes fire a request per keystroke unless they are throttled, and the
  * responses can come back out of order. This debounces the query, aborts the
@@ -65,16 +66,19 @@ export function usePaginatedList(apiUrl: string, options: {
        order, in place of the list or at its end. If the first rows of a new
        query (`restart`) cannot be fetched, the list is emptied: the rows shown
        belong to the previous query, and more of the new one must not be
-       appended to them. */
-    function fetch(requests: [number, number][], append: boolean, restart: boolean = false) {
+       appended to them. A `quiet` request does not show as loading. */
+    function fetch(requests: [number, number][], append: boolean, restart: boolean = false,
+                   quiet: boolean = false) {
         const requestId = ++requestSequence;
         if (abortController != null) {
             abortController.abort();
         }
         abortController = new AbortController();
         const signal = abortController.signal;
-        isLoading.value = true;
-        isLoadingMore.value = append;
+        if (!quiet) {
+            isLoading.value = true;
+            isLoadingMore.value = append;
+        }
 
         Promise.all(requests.map(([offset, limit]) => axios.get(queryUrl(offset, limit), {signal})))
             .then(responses => {
@@ -115,12 +119,19 @@ export function usePaginatedList(apiUrl: string, options: {
         fetch([[items.value.length, pageSize]], true);
     }
 
-    /** Fetch the rows shown once more, so that the list keeps its length. */
-    function refresh() {
-        if (isLoadingMore.value) {
+    /**
+     * Fetch the rows shown once more, so that the list keeps its length.
+     *
+     * With `quiet`, for a page that polls, the list does not show as loading
+     * and the rows are replaced in place. A quiet refresh gives way to any
+     * request the user is waiting for: it would abort it.
+     */
+    function refresh(refreshOptions: { quiet?: boolean } = {}) {
+        const quiet = refreshOptions.quiet ?? false;
+        if (isLoadingMore.value || (quiet && isLoading.value)) {
             return;  // would abort it; the next refresh catches up
         }
-        fetch(refreshRequests(Math.max(items.value.length, pageSize), MAX_LIMIT), false);
+        fetch(refreshRequests(Math.max(items.value.length, pageSize), MAX_LIMIT), false, false, quiet);
     }
 
     function sortBy(field: string) {

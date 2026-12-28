@@ -20,6 +20,7 @@ import TaskStateBadge from "@/components/staff/TaskStateBadge.vue";
 import WorkerStatusCard from "@/components/staff/WorkerStatusCard.vue";
 import SortableTh from "@/components/staff/SortableTh.vue";
 import {formatDuration} from "@/utils/formatting";
+import {hasSelectionWithin, interactionTracker} from "@/utils/interaction";
 import {
     formatBytes,
     formatTimestamp,
@@ -65,8 +66,22 @@ const {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
-function loadWorkers(force: boolean = false) {
-    workersLoading.value = true;
+// The page is left alone while its user is busy with it: polling goes on once
+// they have not touched it for a few seconds and have no text of it selected
+const root = ref<HTMLElement | null>(null);
+const interaction = interactionTracker();
+
+function isUserBusy(): boolean {
+    return interaction.isBusy() || hasSelectionWithin(root.value, document.getSelection());
+}
+
+/* `quiet` is a poll: nothing shows as loading, so that no control is disabled
+   and no row covered while the user works with the page. */
+function loadWorkers(force: boolean = false, quiet: boolean = false) {
+    if (quiet && workersLoading.value) {
+        return;  // the user asked for the workers; that answer is on its way
+    }
+    workersLoading.value = !quiet;
     axios.get(force ? `${props.workerApiUrl}?refresh=1` : props.workerApiUrl)
         .then(response => {
             workerState.value = response.data;
@@ -93,18 +108,19 @@ function loadSummary() {
         });
 }
 
-function refreshAll(force: boolean = false) {
-    loadWorkers(force);
+function refreshAll(force: boolean = false, quiet: boolean = false) {
+    loadWorkers(force, quiet);
     loadSummary();
-    refresh();
+    refresh({quiet});
 }
 
 function startAutoRefresh() {
     stopAutoRefresh();
     refreshTimer = setInterval(() => {
-        // Do not poll while the tab is in the background.
-        if (!document.hidden) {
-            refreshAll();
+        // Do not poll while the tab is in the background, nor while the user
+        // is busy with the page: the rows reorder as tasks start and finish
+        if (!document.hidden && !isUserBusy()) {
+            refreshAll(false, true);
         }
     }, props.refreshInterval);
 }
@@ -122,9 +138,16 @@ watch(stateFilter, () => load());
 onMounted(() => {
     refreshAll();
     startAutoRefresh();
+    // A button released outside the page is released all the same
+    document.addEventListener("pointerup", interaction.release);
+    document.addEventListener("pointercancel", interaction.release);
 });
 
-onBeforeUnmount(stopAutoRefresh);
+onBeforeUnmount(() => {
+    stopAutoRefresh();
+    document.removeEventListener("pointerup", interaction.release);
+    document.removeEventListener("pointercancel", interaction.release);
+});
 
 /** Drop any explicit column sort and fall back to the server's ordering. */
 function resetOrdering() {
@@ -164,10 +187,19 @@ function subjectHref(subject: any): string | null {
 </script>
 
 <template>
+    <div ref="root"
+         @pointerdown="interaction.press"
+         @pointermove="interaction.touch"
+         @keydown="interaction.touch"
+         @input="interaction.touch"
+         @wheel.passive="interaction.touch">
     <div class="d-flex align-items-center mb-3">
         <BFormCheckbox v-model="autoRefresh" switch>
             Auto-refresh
         </BFormCheckbox>
+        <span v-if="autoRefresh" class="small text-body-secondary ms-3">
+            Pauses while you use the page
+        </span>
     </div>
 
     <WorkerStatusCard :is-loading="workersLoading" :state="workerState"
@@ -190,8 +222,7 @@ function subjectHref(subject: any): string | null {
                 </BFormInput>
             </BInputGroup>
             <BInputGroup size="sm" prepend="State" class="w-auto">
-                <BFormSelect v-model="stateFilter" :disabled="isLoading"
-                             :options="stateFilterChoices">
+                <BFormSelect v-model="stateFilter" :options="stateFilterChoices">
                 </BFormSelect>
             </BInputGroup>
             <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
@@ -296,4 +327,5 @@ function subjectHref(subject: any): string | null {
         <ShowMore :shown="items.length" :total="count" :step="pageSize"
                   :loading="isLoadingMore" @more="loadMore"/>
     </BOverlay>
+    </div>
 </template>

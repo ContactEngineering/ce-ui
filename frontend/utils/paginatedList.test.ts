@@ -131,6 +131,67 @@ describe("usePaginatedList", () => {
         expect(list.count.value).toBe(2);
     });
 
+    it("refreshes quietly without showing as loading", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        const again = deferred();
+        mockGet.mockReturnValueOnce(again.promise);
+        list.refresh({quiet: true});
+        expect(mockGet).toHaveBeenCalledTimes(2);
+        expect(list.isLoading.value).toBe(false);
+
+        again.resolve({data: {results: [{id: 2}], count: 1}});
+        await settled(again.promise);
+        expect(list.items.value).toEqual([{id: 2}]);
+        expect(list.isLoading.value).toBe(false);
+    });
+
+    it("shows as loading when refreshed on request", () => {
+        const list = usePaginatedList("/api/things");
+
+        list.refresh();
+
+        expect(list.isLoading.value).toBe(true);
+    });
+
+    it("does not refresh quietly over a request the user waits for", () => {
+        const list = usePaginatedList("/api/things");
+        list.load();
+
+        list.refresh({quiet: true});
+
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(list.isLoading.value).toBe(true);
+    });
+
+    it("lets a new query replace a quiet refresh under way", async () => {
+        const first = deferred();
+        mockGet.mockReturnValueOnce(first.promise);
+        const list = usePaginatedList("/api/things");
+        list.load();
+        first.resolve({data: {results: [{id: 1}], count: 1}});
+        await settled(first.promise);
+
+        const quiet = deferred();
+        const query = deferred();
+        mockGet.mockReturnValueOnce(quiet.promise).mockReturnValueOnce(query.promise);
+        list.refresh({quiet: true});
+        list.load();
+        expect(list.isLoading.value).toBe(true);
+
+        query.resolve({data: {results: [{id: "new"}], count: 1}});
+        await settled(query.promise);
+        quiet.resolve({data: {results: [{id: "stale"}], count: 1}});
+        await settled(quiet.promise);
+        expect(list.items.value).toEqual([{id: "new"}]);
+        expect(list.isLoading.value).toBe(false);
+    });
+
     it("publishes the rows and the total from the response", async () => {
         const request = deferred();
         mockGet.mockReturnValue(request.promise);
