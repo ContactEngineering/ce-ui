@@ -27,6 +27,33 @@ def test_migration_keeps_notifications_of_existing_models():
 
 
 @pytest.mark.django_db
+@pytest.mark.skipif(
+    not hasattr(Notification, "actor_content_type"),
+    reason="the notification model has no generic relations",
+)
+@pytest.mark.parametrize("relation", ["actor", "target", "action_object"])
+def test_migration_deletes_notifications_of_removed_models(relation):
+    removed = ContentType.objects.create(
+        app_label="analysis", model="analysiscollection"
+    )
+    user = UserFactory()
+    (kept, broken) = (
+        notify(user, "dataset", description, actor=user)[0]
+        for description in ("Kept", "Broken")
+    )
+    Notification.objects.filter(pk=broken.pk).update(
+        **{f"{relation}_content_type": removed, f"{relation}_object_id": "1"}
+    )
+    migration = importlib.import_module(
+        "ce_ui.migrations.0002_delete_notifications_of_removed_models"
+    )
+
+    migration.delete_notifications(apps, None)
+
+    assert list(Notification.objects.values_list("pk", flat=True)) == [kept.pk]
+
+
+@pytest.mark.django_db
 def test_notify_users_command(client):
     user, other = UserFactory(), UserFactory()
 
