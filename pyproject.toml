@@ -34,7 +34,6 @@ dependencies = [
     # email/password accounts all live in `ce_ui.users` (previously the
     # separate `topobank-orcid` distribution, which brought these along)
     'django-allauth[socialaccount]',
-    'django-notifications-hq',
     'django-termsandconditions>=2.0.8',
     'celery[redis]',
     # 5.7 drops a BRPOP connection whose reply is overdue, which is what
