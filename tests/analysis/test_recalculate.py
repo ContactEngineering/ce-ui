@@ -1,8 +1,18 @@
 import pytest
 from rest_framework.reverse import reverse
-from topobank.analysis.models import WorkflowResult
+from topobank.analysis.models import WorkflowResult, dispatch_workflow
 from topobank.testing.factories import (SurfaceFactory, Topography1DFactory,
                                         TopographyAnalysisFactory, UserFactory)
+
+
+def dispatches(callbacks):
+    """The on-commit callbacks that submit a workflow. A refresh also deletes
+    the files of the result it replaces, each in a callback of its own."""
+    return [
+        callback
+        for callback in callbacks
+        if getattr(callback, "func", None) is dispatch_workflow
+    ]
 
 
 @pytest.mark.django_db
@@ -29,7 +39,7 @@ def test_refresh_analyses_api(
             format="json",
         )
         assert response.status_code == 201
-    assert len(callbacks) == 1
+    assert len(dispatches(callbacks)) == 1
 
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         response = api_client.put(
@@ -37,7 +47,7 @@ def test_refresh_analyses_api(
             format="json",
         )
         assert response.status_code == 201
-    assert len(callbacks) == 1
+    assert len(dispatches(callbacks)) == 1
 
     #
     # New Analysis objects should be there and marked for the user
