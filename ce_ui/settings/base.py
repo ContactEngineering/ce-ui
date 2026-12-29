@@ -130,7 +130,7 @@ THIRD_PARTY_APPS = [
     "django_filters",
     "storages",  # S3 storage
     "notifications",
-    "tagulous",  # tag-model with hierarchies
+    "django_tagulous",  # tag-model with hierarchies
     "watchman",  # system status report
     "request_profiler",  # keep track of response times for selected routes
     "drf_spectacular",  # API documentation
@@ -681,10 +681,10 @@ DJANGO_NOTIFICATIONS_CONFIG = {"USE_JSONFIELD": True}
 # Settings for django-tagulous (tagging)
 #
 SERIALIZATION_MODULES = {
-    "xml": "tagulous.serializers.xml_serializer",
-    "json": "tagulous.serializers.json",
-    "python": "tagulous.serializers.python",
-    "yaml": "tagulous.serializers.pyyaml",
+    "xml": "django_tagulous.serializers.xml_serializer",
+    "json": "django_tagulous.serializers.json",
+    "python": "django_tagulous.serializers.python",
+    "yaml": "django_tagulous.serializers.pyyaml",
 }
 
 # TAGULOUS_AUTOCOMPLETE_JS = (
