@@ -673,12 +673,6 @@ TRACKED_DEPENDENCIES += [
 ]
 
 #
-# Settings for notifications package
-#
-DJANGO_NOTIFICATIONS_CONFIG = {"USE_JSONFIELD": True}
-# I would like to pass the target url to a notification
-
-#
 # Settings for django-tagulous (tagging)
 #
 SERIALIZATION_MODULES = {
