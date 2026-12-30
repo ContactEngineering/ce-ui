@@ -139,12 +139,11 @@ urlpatterns = [
     #
     path(settings.ADMIN_URL, admin.site.urls),
     #
-    # Notifications - see `topobank.notifications`
-    # Note: plugin's may provided optimized wrapper views that take precedence
+    # Notifications of the user, for the panel
     #
-    re_path(
-        "^inbox/notifications/",
-        include("topobank.notifications.urls", namespace="notifications"),
+    path(
+        "inbox/notifications/",
+        include("topobank_rest_api.notifications.urls", namespace="notifications"),
     ),
     #
     # Watchman - see package django-watchman
