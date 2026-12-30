@@ -21,6 +21,16 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.39.0 (30Dec26)
+-----------------
+
+- ENH: The staff task dashboard refreshes without closing an open dropdown or
+  covering the table, and waits while the page is being used
+- MAINT: The list of unread notifications comes from the REST API package
+- MAINT: Notifications no longer depend directly on an unmaintained package
+- MAINT: Prepares for notifications without the unmaintained package that stored
+  them so far
+
 v1.38.1 (28Dec26)
 -----------------
 
