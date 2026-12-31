@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     BAlert,
@@ -26,6 +26,7 @@ import {
     formatTimestamp,
     usePaginatedList
 } from "@/utils/paginatedList";
+import {queueFilterChoices} from "@/utils/taskQueues";
 
 const props = defineProps({
     taskApiUrl: {type: String, default: "/staff/api/task/"},
@@ -48,10 +49,15 @@ const stateFilterChoices = [
 ];
 
 const stateFilter = ref<string>("");
+const queueFilter = ref<string>("");
 const autoRefresh = ref<boolean>(true);
 const workerState = ref<any>(null);
 const workersLoading = ref<boolean>(false);
 const summary = ref<any>(null);
+
+const queueChoices = computed(
+    () => queueFilterChoices(summary.value?.queues, queueFilter.value)
+);
 
 const {
     items, count, pageSize, isLoading, isLoadingMore, errorMessage,
@@ -61,7 +67,10 @@ const {
     // Leave the ordering unset so the server default applies: running tasks
     // first, so the table reads as a picture of the current load.
     ordering: null,
-    extraParams: () => stateFilter.value === "" ? {} : {state: stateFilter.value}
+    extraParams: () => ({
+        ...(stateFilter.value === "" ? {} : {state: stateFilter.value}),
+        ...(queueFilter.value === "" ? {} : {queue: queueFilter.value})
+    })
 });
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -153,7 +162,7 @@ function stopAutoRefresh() {
 }
 
 watch(autoRefresh, enabled => enabled ? startAutoRefresh() : stopAutoRefresh());
-watch(stateFilter, () => load());
+watch([stateFilter, queueFilter], () => load());
 
 onMounted(() => {
     refreshAll();
@@ -244,12 +253,18 @@ function subjectHref(subject: any): string | null {
                     <span class="input-group-text"><i class="fa-solid fa-search"></i></span>
                 </template>
                 <BFormInput v-model="searchTerm"
-                            placeholder="Search by workflow, subject, user, error or task ID"
+                            placeholder="Search by workflow, name, user, error or task ID"
                             type="search">
                 </BFormInput>
             </BInputGroup>
             <BInputGroup size="sm" prepend="State" class="w-auto">
                 <BFormSelect v-model="stateFilter" :options="stateFilterChoices">
+                </BFormSelect>
+            </BInputGroup>
+            <BInputGroup v-if="queueChoices.length > 1" size="sm" prepend="Queue"
+                         class="w-auto">
+                <BFormSelect v-model="queueFilter" :options="queueChoices"
+                             aria-label="Queue">
                 </BFormSelect>
             </BInputGroup>
             <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
@@ -270,9 +285,9 @@ function subjectHref(subject: any): string | null {
                     <SortableTh :ordering="ordering" field="task_state" @sort="sortBy">
                         State
                     </SortableTh>
-                    <SortableTh :ordering="ordering" field="workflow_name"
+                    <SortableTh :ordering="ordering" field="label"
                                 @sort="sortBy">
-                        Workflow
+                        Task
                     </SortableTh>
                     <th scope="col">Subject</th>
                     <th scope="col">User</th>
@@ -293,7 +308,8 @@ function subjectHref(subject: any): string | null {
                 </tr>
                 </thead>
                 <tbody>
-                <tr v-for="task in items" :key="task.id"
+                <!-- Keys are unique within a kind of task only -->
+                <tr v-for="task in items" :key="`${task.kind}-${task.id}`"
                     :class="{'table-primary': task.is_running,
                              'table-danger': task.task_state === 'fa'}">
                     <td>
@@ -301,8 +317,9 @@ function subjectHref(subject: any): string | null {
                                         :state="task.task_state"></TaskStateBadge>
                     </td>
                     <td>
-                        <span class="font-monospace small">
-                            {{ task.workflow_name }}
+                        <span :class="{'font-monospace': task.workflow_name != null}"
+                              class="small">
+                            {{ task.label }}
                         </span>
                         <div v-if="task.name" class="small text-muted">
                             {{ task.name }}
