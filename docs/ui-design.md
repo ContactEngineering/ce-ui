@@ -118,9 +118,15 @@ A zoomable map (`ZoomableMap.vue`) is as wide as its panel and no higher than
 fits the window, down to a least height below which the page scrolls. It brings its own toolbar, the same wherever the map is
 shown: an ⓘ and the position and value under the pointer on the
 left, the colormap, "Show the whole map" and the download on the right. Only
-the scale bar and the crosshair lie on the map itself. The color bar is a
+the scale bar, the crosshair and the note that the map is loading lie on the
+map itself. The color bar is a
 strip above the map, which leaves the map the width of its panel.
 
+- The map shows what it has and gets sharper as its data arrives. While it
+  waits for data for longer than a moment, "Loading…" with a small spinner
+  shows in its bottom right corner, in the manner of the scale bar: what the
+  map shows is about to change. Nothing is disabled meanwhile, and nothing
+  shows for data that arrives at once.
 - The colormap is a view setting, one for all maps and remembered by the
   browser, so that maps stay comparable.
 - The menu offers a few colormaps that differ clearly. The diverging one,

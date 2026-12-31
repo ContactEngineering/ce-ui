@@ -15,10 +15,14 @@
  * Where there is no such file, the slot `missing` is shown instead, for the
  * page to say what can be done about it. It gets `error`, why the file could
  * not be created, or null if that was not attempted.
+ *
+ * The map shows what it has at once and gets sharper as its data arrives.
+ * While it waits for data for longer than a moment, a note in its corner
+ * says so: what it shows is about to change.
  */
 
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import {BAlert, BButton, BDropdown, BDropdownItemButton} from "bootstrap-vue-next";
+import {BAlert, BButton, BDropdown, BDropdownItemButton, BSpinner} from "bootstrap-vue-next";
 import {
     CrossSections,
     DefaultController,
@@ -30,6 +34,7 @@ import {
     ZoomEngine
 } from "zoomdata";
 
+import {useLasting} from "@/composables/lasting";
 import {useToast} from "@/composables/toast";
 import {useColormap} from "@/stores/maps";
 import {fitColorbarTicks} from "@/utils/colorbar";
@@ -127,6 +132,15 @@ const _error = ref<string | null>(null);
 // Parts of the map could not be loaded
 const _incomplete = ref(false);
 const _saving = ref(false);
+// Data of the map on display is on its way: for the part in view at the
+// level it is drawn at, or for the cross-sections
+const _tilesLoading = ref(false);
+// Another map is on its way to take the place of the one on display
+const _replacing = ref(false);
+/** How long, in ms, the map waits for data before it says so: most arrives sooner */
+const BUSY_DELAY = 300;
+// What the map shows is about to change
+const _busy = useLasting(() => _state.value === "ready" && (_tilesLoading.value || _replacing.value), BUSY_DELAY);
 
 const _canvas = ref<HTMLCanvasElement | null>(null);
 // On top of the canvas, for the crosshair
@@ -226,6 +240,7 @@ function dispose(releaseContext = true) {
     // to that one, and its picture on the canvas until the other is drawn.
     engine?.dispose({releaseContext});
     engine = null;
+    _tilesLoading.value = false;
 }
 
 function updateScaleBar() {
@@ -441,11 +456,24 @@ function reset(state: State) {
    through maps of the same area, such as the steps of a contact calculation,
    keeps a feature in sight. */
 async function load(keep = false) {
+    const generation = _generation.value + 1;
+    try {
+        await loadMap(keep);
+    } finally {
+        // Unless a later load is under way, which says so itself
+        if (generation === _generation.value) {
+            _replacing.value = false;
+        }
+    }
+}
+
+async function loadMap(keep: boolean) {
     const generation = ++_generation.value;
     const isOutdated = () => generation !== _generation.value;
     // Also a map that is itself replaced before it is there
     const replaced = keep === true && (engine != null || handover != null) && _state.value === "ready";
     _error.value = null;
+    _replacing.value = replaced;
     if (!replaced) {
         reset("loading");
     }
@@ -545,6 +573,10 @@ async function load(keep = false) {
     engine.on("error", () => {
         _incomplete.value = true;
     });
+    engine.on("loading", loading => {
+        _tilesLoading.value = loading;
+    });
+    _tilesLoading.value = engine.isLoading();
     if (kept?.crosshair != null && crossSections != null) {
         crossSections.place(kept.crosshair.x, kept.crosshair.y);
         if (fromPageBefore && kept.fitted && _canvas.value != null) {
@@ -835,6 +867,7 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
         <div class="zoomable-map-view">
             <canvas :key="_canvasKey" ref="_canvas" class="zoomable-map-canvas"
                     :aria-label="_canvasLabel"
+                    :aria-busy="_busy"
                     @keydown="onKeyDown"
                     @pointercancel="event => taps.cancel(event)"
                     @pointerdown="event => taps.down(event)"
@@ -844,6 +877,11 @@ const _hasMap = computed(() => _state.value === "loading" || _state.value === "r
             <canvas v-if="colorbar" :key="`overlay-${_canvasKey}`" ref="_overlay" class="zoomable-map-overlay"
                     aria-hidden="true"></canvas>
             <LoadingIndicator v-if="_state === 'loading'" class="zoomable-map-loading"/>
+            <!-- Not announced: it comes and goes as the map is moved. The canvas is marked busy instead -->
+            <div v-if="_busy" class="zoomable-map-busy" aria-hidden="true">
+                <BSpinner small/>
+                Loading…
+            </div>
             <div v-if="_scaleBar != null" class="zoomable-map-scalebar">
                 {{ _scaleBar.label }}
                 <div :style="{width: `${_scaleBar.width}px`}"></div>
