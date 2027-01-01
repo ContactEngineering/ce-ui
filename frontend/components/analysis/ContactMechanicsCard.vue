@@ -18,6 +18,7 @@ import {useToast} from "@/composables/toast";
 import { useActiveTab } from "@/stores/tabs";
 
 import { subjectsToBase64 } from "@/utils/api";
+import { orderStepsByPressure } from "@/utils/contactDownload";
 import { contactStepGroups, findContactStep, stepAreaLabel, stepLoadLabel } from "@/utils/contactSteps";
 import {
     canShowDimensional,
@@ -455,18 +456,20 @@ const hasData = computed(() => {
 });
 
 /* Columns of the summary data, i.e. of what the two plots of this card show, in the displayed units; one entry per
-   calculation step. */
+   calculation step, in order of increasing pressure (see `orderStepsByPressure`). */
 const PASSTHROUGH_COLUMNS = [
     { key: "converged", title: "Converged" },
-    { key: "data_paths", title: "Directory of the detailed results" }
+    { key: "data_paths", title: "Directory of the detailed results in the ZIP download" },
+    { key: "computation_steps", title: "Step in order of computation" }
 ];
 
 function summaryColumns() {
     return [...Object.values(summaryQuantities.value), ...PASSTHROUGH_COLUMNS].map(({key, title}) => ({key, title}));
 }
 
-/* The columns of one result.json, converted to the displayed units */
-function summaryData(data) {
+/* The columns of one result.json, converted to the displayed units, with the steps numbered as in the ZIP download */
+function summaryData(result) {
+    const data = orderStepsByPressure(result);
     return {
         ...Object.fromEntries(Object.values(summaryQuantities.value).map(q => [q.key, q.values(data)])),
         ...Object.fromEntries(PASSTHROUGH_COLUMNS.map(({key}) => [key, data[key]]))
