@@ -90,9 +90,9 @@ const connectionsUrl = appProps?.connectionsUrl ?? "/accounts/3rdparty/";
 <template>
     <div class="container py-4">
         <div class="card shadow border-0 rounded-4 overflow-hidden">
+            <!-- The breadcrumb names the page; this says what it does -->
             <div class="card-header bg-primary text-white p-4">
-                <h2 class="h4 fw-bold mb-1"><i class="fa-solid fa-layer-group me-2"></i>Publish a Collection</h2>
-                <p class="mb-0 text-white-50 small">Bundle multiple published datasets into a cited collection release under CC0 1.0.</p>
+                <p class="mb-0"><i class="fa-solid fa-layer-group me-2"></i>Bundle multiple published datasets into a cited collection release under CC0 1.0.</p>
             </div>
 
             <div class="card-body p-4 p-md-5">
@@ -111,7 +111,7 @@ const connectionsUrl = appProps?.connectionsUrl ?? "/accounts/3rdparty/";
                 <div v-else-if="validSelection">
                     <BAlert :model-value="true" variant="warning" class="border-warning-subtle bg-warning-subtle text-warning-emphasis mb-4 shadow-sm">
                         <h5 class="alert-heading fw-bold mb-2">
-                            <i class="fa-solid fa-triangle-exclamation me-2"></i>Publication Collection Agreement
+                            <i class="fa-solid fa-circle-exclamation me-2"></i>Publication Collection Agreement
                         </h5>
                         <p class="mb-2">
                             A publication collection bundles 2 or more already published datasets into a single collection object.<br>
@@ -160,10 +160,10 @@ const connectionsUrl = appProps?.connectionsUrl ?? "/accounts/3rdparty/";
                     </div>
 
                     <div class="d-flex justify-content-end pt-3 border-top">
-                        <BButton v-if="pending_request" disabled variant="success" size="lg" class="px-4">
+                        <BButton v-if="pending_request" disabled variant="primary" size="lg" class="px-4">
                             <BSpinner small class="me-2" /> Publishing Collection...
                         </BButton>
-                        <BButton v-else @click="publish()" variant="success" size="lg" class="px-4 fw-bold shadow-sm">
+                        <BButton v-else @click="publish()" variant="primary" size="lg" class="px-4 fw-bold shadow-sm">
                             Publish Collection 🚀
                         </BButton>
                     </div>

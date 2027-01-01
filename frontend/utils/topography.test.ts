@@ -1,16 +1,23 @@
 import {describe, expect, it} from "vitest";
 
 import {
+    channelChoices,
     DATA_HISTORY_CHOICES,
     DATA_HISTORY_NOT_SPECIFIED,
     dataHistoryDiffersFromDetected,
     dataHistoryLabel,
     describeAppliedBy,
     describeDetrend,
+    describeMeasurementResolution,
+    describeMeasurementSize,
     describeProcessingParameters,
     describeProcessingSteps,
+    describeRequestError,
+    DETREND_CHOICES,
+    detrendChoices,
     emptyTopography,
     filterTopographyForPatchRequest,
+    isLineScan,
     MAX_PARAMETERS_LENGTH
 } from "@/utils/topography";
 
@@ -225,5 +232,88 @@ describe("processing steps", () => {
         expect(describeProcessingSteps(null)).toEqual([]);
         expect(describeProcessingSteps(undefined)).toEqual([]);
         expect(describeProcessingSteps("plane fit")).toEqual([]);
+    });
+});
+
+describe("scan line detrend modes", () => {
+    const map = {url: "/manager/api/topography/1/", resolution_x: 10, resolution_y: 12};
+    const lineScan = {url: "/manager/api/topography/2/", resolution_x: 10, resolution_y: null};
+
+    it("knows a line scan once its file has been read", () => {
+        expect(isLineScan(lineScan)).toBe(true);
+        expect(isLineScan(map)).toBe(false);
+        // Not read yet: unknown, so not a line scan
+        expect(isLineScan({...lineScan, resolution_x: null})).toBe(false);
+        // The template of a batch edit
+        expect(isLineScan(emptyTopography())).toBe(false);
+    });
+
+    it("are offered for maps but not for line scans", () => {
+        expect(detrendChoices(map)).toEqual(DETREND_CHOICES);
+        expect(detrendChoices(map).map(c => c.value)).toContain("scan-line-x");
+        expect(detrendChoices(lineScan).map(c => c.value)).toEqual(["center", "height", "curvature"]);
+    });
+
+    it("are sent for maps and batch edits", () => {
+        expect(filterTopographyForPatchRequest({...map, detrend_mode: "scan-line-y"}))
+            .toEqual({detrend_mode: "scan-line-y"});
+        expect(filterTopographyForPatchRequest({...emptyTopography(), detrend_mode: "scan-line-x"}))
+            .toEqual({detrend_mode: "scan-line-x", tags: []});
+    });
+
+    it("are left out for line scans, other modes are not", () => {
+        expect(filterTopographyForPatchRequest({...lineScan, name: "line", detrend_mode: "scan-line-x"}))
+            .toEqual({name: "line"});
+        expect(filterTopographyForPatchRequest({...lineScan, detrend_mode: "height"}))
+            .toEqual({detrend_mode: "height"});
+    });
+});
+
+describe("describeRequestError", () => {
+    it("gives the server's reasons", () => {
+        const error = {response: {data: {detrend_mode: ['"scan-line-x" is not a valid choice.']}}};
+        expect(describeRequestError(error)).toBe('detrend_mode: "scan-line-x" is not a valid choice.');
+        expect(describeRequestError({response: {data: {detail: "Not found."}}})).toBe("Not found.");
+    });
+
+    it("falls back to the error itself", () => {
+        expect(describeRequestError(new Error("Network Error"))).toBe("Error: Network Error");
+        expect(describeRequestError({response: {data: "<html>"}, toString: () => "AxiosError"}))
+            .toBe("AxiosError");
+    });
+});
+
+describe("channelChoices", () => {
+    it("offers each channel of the file by its index", () => {
+        expect(channelChoices({channel_names: [["Height", "nm"], ["Phase", null]]})).toEqual([
+            {value: 0, text: "Height", description: "Unit: nm"},
+            {value: 1, text: "Phase", description: "No unit given"}
+        ]);
+    });
+
+    it("offers nothing for a measurement whose file has not been read", () => {
+        expect(channelChoices({channel_names: null})).toEqual([]);
+        expect(channelChoices(null)).toEqual([]);
+    });
+});
+
+describe("describeMeasurementSize", () => {
+    it("names both sides of a map and the length of a line scan", () => {
+        expect(describeMeasurementSize({size_x: 10, size_y: 5.123456, unit: "µm"})).toBe("10 \u00d7 5.12 µm");
+        expect(describeMeasurementSize({size_x: 100, size_y: null, unit: "nm"})).toBe("100 nm");
+        expect(describeMeasurementSize({size_x: 2, size_y: 2, unit: null})).toBe("2 \u00d7 2");
+    });
+
+    it("has nothing to say without a size", () => {
+        expect(describeMeasurementSize({size_x: null, unit: "m"})).toBeNull();
+        expect(describeMeasurementSize(null)).toBeNull();
+    });
+});
+
+describe("describeMeasurementResolution", () => {
+    it("counts the points of a map and of a line scan", () => {
+        expect(describeMeasurementResolution({resolution_x: 512, resolution_y: 256})).toBe("512 \u00d7 256 points");
+        expect(describeMeasurementResolution({resolution_x: 1000, resolution_y: null})).toBe("1000 points");
+        expect(describeMeasurementResolution({resolution_x: null})).toBeNull();
     });
 });

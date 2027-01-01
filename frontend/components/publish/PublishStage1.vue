@@ -3,6 +3,7 @@
 import { BButton, BCard, BSpinner } from 'bootstrap-vue-next';
 import { inject, ref } from 'vue';
 import axios from "axios";
+import { descriptionText } from "@/utils/html";
 
 const props = defineProps({
     stage: Number,
@@ -71,7 +72,7 @@ Promise.all([
                         <h5 class="mb-0 fw-semibold text-primary">
                             <i class="fa-solid fa-layer-group me-2"></i>Dataset Overview
                         </h5>
-                        <span class="badge bg-secondary">ID: {{ surface.id }}</span>
+                        <span class="badge text-bg-secondary">ID: {{ surface.id }}</span>
                     </div>
                 </template>
                 <div class="row g-3">
@@ -83,9 +84,9 @@ Promise.all([
                         <strong class="text-muted d-block small">Category</strong>
                         <span>{{ surface.category }}</span>
                     </div>
-                    <div class="col-12" v-if="surface.description">
+                    <div class="col-12" v-if="descriptionText(surface.description)">
                         <strong class="text-muted d-block small">Description</strong>
-                        <span>{{ surface.description }}</span>
+                        <span>{{ descriptionText(surface.description) }}</span>
                     </div>
                     <div class="col-md-6" v-if="surface.tags && surface.tags.length">
                         <strong class="text-muted d-block small mb-1">Tags</strong>

@@ -12,6 +12,8 @@ import pytest
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.mail.backends.base import BaseEmailBackend
 from django.urls import reverse
 
 CONNECTIONS = "socialaccount_connections"
@@ -101,6 +103,36 @@ def test_a_rejected_address_is_reported_on_the_page(client, researcher):
     assert response.redirect_chain[-1][0] == reverse(CONNECTIONS)
     assert addresses(researcher) == {"work@example.org"}
     assert [str(m) for m in response.context["messages"]]
+
+
+class TimeoutBackend(BaseEmailBackend):
+    """A mail server that does not respond."""
+
+    def send_messages(self, email_messages):
+        raise TimeoutError("timed out")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("action", ["action_add", "action_send"])
+def test_a_confirmation_that_cannot_be_sent_is_reported(
+    client, researcher, settings, action
+):
+    """The address is stored by then, so this must not be an error page."""
+    cache.clear()  # Confirmations are rate-limited per address
+    if action == "action_send":
+        EmailAddress.objects.create(user=researcher, email="new@example.org")
+    settings.EMAIL_BACKEND = f"{__name__}.TimeoutBackend"
+    client.force_login(researcher)
+    response = client.post(
+        reverse("account_email"), {"email": "new@example.org", action: ""}, follow=True
+    )
+    cache.clear()
+
+    assert response.redirect_chain[-1][0] == reverse(CONNECTIONS)
+    assert "new@example.org" in addresses(researcher)
+    (message,) = response.context["messages"]
+    assert message.level_tag == "error"
+    assert "could not be sent" in str(message)
 
 
 #

@@ -154,14 +154,14 @@ const nbFailed = computed(() => {
 </script>
 
 <template>
-    <BButton variant="primary"
+    <BButton variant="outline-secondary"
              size="sm"
              @click="_modalVisible = !_modalVisible">
         <span v-if="nbRunningOrPending > 0" class="spinner"></span>
         Tasks
-        <span v-if="nbRunningOrPending > 0" class="badge bg-secondary ms-1">{{ nbRunningOrPending }}</span>
-        <span v-if="nbSuccess > 0" class="badge bg-success ms-1">{{ nbSuccess }}</span>
-        <span v-if="nbFailed > 0" class="badge bg-danger ms-1">{{ nbFailed }}</span>
+        <span v-if="nbRunningOrPending > 0" class="badge text-bg-secondary ms-1">{{ nbRunningOrPending }}</span>
+        <span v-if="nbSuccess > 0" class="badge text-bg-success ms-1">{{ nbSuccess }}</span>
+        <span v-if="nbFailed > 0" class="badge text-bg-danger ms-1">{{ nbFailed }}</span>
     </BButton>
     <TaskStatesModal v-model:visible="_modalVisible"
                      v-model:analyses="analyses">

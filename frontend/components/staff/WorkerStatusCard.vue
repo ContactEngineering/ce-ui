@@ -47,13 +47,13 @@ function formatUptime(seconds: number | null): string {
                 <BSpinner v-if="isLoading" small class="ms-2"></BSpinner>
             </h5>
             <BButton size="sm" variant="outline-secondary" @click="emit('refresh')">
-                <i class="fa fa-rotate-right me-1"></i>Refresh
+                <i class="fa-solid fa-arrows-rotate me-1"></i>Refresh
             </BButton>
         </div>
 
         <BAlert v-if="state != null && !state.available" :model-value="true"
                 variant="warning" class="mb-0">
-            <i class="fa fa-triangle-exclamation me-1"></i>
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>
             {{ state.reason }}
         </BAlert>
 
@@ -72,7 +72,7 @@ function formatUptime(seconds: number | null): string {
                         </div>
                         <div class="staff-stat-label">
                             Parallel slots
-                            <i class="fa fa-circle-info text-muted ms-1"
+                            <i class="fa-solid fa-circle-info text-muted ms-1"
                                title="Sum of every worker's pool size: the number of tasks that can run at the same time."></i>
                         </div>
                     </div>

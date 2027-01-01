@@ -172,8 +172,61 @@ export function describeProcessingSteps(steps: any): ProcessingStepDescription[]
 }
 
 /**
+ * The detrend modes (`detrend_mode`). The scan line modes align the scan lines
+ * of a map, running along x or y: each line loses its offset and tilt, and
+ * neighbouring lines are aligned; then the mean height is subtracted.
+ */
+export const DETREND_CHOICES = [
+    {value: 'center', text: 'No detrending, but subtract mean height'},
+    {value: 'height', text: 'Remove tilt'},
+    {value: 'curvature', text: 'Remove curvature and tilt'},
+    {value: 'scan-line-x', text: 'Align scan lines along x (remove offset and tilt of each line)'},
+    {value: 'scan-line-y', text: 'Align scan lines along y (remove offset and tilt of each line)'}
+];
+
+/** Detrend modes for maps only: a line scan has a single scan line. */
+export const MAP_ONLY_DETREND_MODES = ['scan-line-x', 'scan-line-y'];
+
+/**
+ * Whether a measurement is known to be a line scan. Only once its file has been
+ * read (it has a resolution); never for the template of a batch edit, which has
+ * no `url`.
+ */
+export function isLineScan(topography: any): boolean {
+    return topography.url != null && topography.resolution_x != null
+        && topography.resolution_y == null;
+}
+
+/** The detrend modes a measurement can have: no scan line modes for line scans. */
+export function detrendChoices(topography: any): {value: string, text: string}[] {
+    return isLineScan(topography)
+        ? DETREND_CHOICES.filter(c => !MAP_ONLY_DETREND_MODES.includes(c.value))
+        : DETREND_CHOICES;
+}
+
+/**
+ * A message for a failed request: the server's reasons where it gives them
+ * (e.g. "detrend_mode: ..." for a value it refuses), else the error itself.
+ */
+export function describeRequestError(error: any): string {
+    const data = error?.response?.data;
+    if (data != null && typeof data === 'object' && !Array.isArray(data)) {
+        const parts = Object.entries(data).map(([key, value]) => {
+            const text = Array.isArray(value) ? value.join(' ') : String(value);
+            return key === 'non_field_errors' || key === 'detail' ? text : `${key}: ${text}`;
+        });
+        if (parts.length > 0) {
+            return parts.join('; ');
+        }
+    }
+    return String(error);
+}
+
+/**
  * Reduce a topography object to the subset of non-null entries that may be
- * sent in a PATCH request, honoring the server-side editability flags.
+ * sent in a PATCH request, honoring the server-side editability flags. A detrend
+ * mode for maps only is left out for line scans, which the server refuses it
+ * for, so that a batch edit that chooses one leaves them alone.
  */
 export function filterTopographyForPatchRequest(topography: any): any {
     const writeableEntries: string[] = [
@@ -198,6 +251,9 @@ export function filterTopographyForPatchRequest(topography: any): any {
         if (topography[e] != null) {
             patch[e] = topography[e];
         }
+    }
+    if (MAP_ONLY_DETREND_MODES.includes(patch.detrend_mode) && isLineScan(topography)) {
+        delete patch.detrend_mode;
     }
     return patch;
 }
@@ -241,4 +297,100 @@ export function describeDetrend(parameters: any, unit: string | null | undefined
    into a row of zeros, which is where the site's exponential notation takes over. */
 function formatQuantity(value: number): string {
     return Math.abs(value) >= 1e-3 ? formatSignificant(value, 3) : formatExponential(value, 2);
+}
+
+/** An option of a `ChoiceList`: a value, its label and an optional explanation. */
+export interface Choice {
+    value: any;
+    text: string;
+    description?: string;
+}
+
+/** The lateral units a measurement can be given in. */
+export const LENGTH_UNITS: Choice[] = ['km', 'm', 'mm', 'µm', 'nm', 'Å', 'pm'].map(unit => ({value: unit, text: unit}));
+
+/** The kinds of instrument (`instrument_type`), and what each means for reliability. */
+export const INSTRUMENT_TYPE_CHOICES: Choice[] = [
+    {
+        value: 'undefined',
+        text: 'Unknown type',
+        description: 'All length scales of the data are considered reliable.'
+    },
+    {
+        value: 'microscope-based',
+        text: 'Microscope',
+        description: 'Features smaller than the lateral resolution of the instrument are unreliable.'
+    },
+    {
+        value: 'contact-based',
+        text: 'Contact-based (stylus or AFM)',
+        description: 'Features sharper than the tip of the probe are unreliable.'
+    }
+];
+
+/** How undefined data points are treated (`fill_undefined_data_mode`). */
+export const UNDEFINED_DATA_CHOICES: Choice[] = [
+    {
+        value: 'do-not-fill',
+        text: 'Leave undefined',
+        description: 'Data points without a measured value stay undefined.'
+    },
+    {
+        value: 'harmonic',
+        text: 'Interpolate',
+        description: 'Gaps are filled with a smooth (harmonic) interpolation of the data around them.'
+    }
+];
+
+/**
+ * The data channels of a measurement's file (`channel_names`, a list of
+ * `[name, unit]`), as choices for its `data_source`, which is the index of the
+ * channel. A channel without a unit holds data whose unit the file does not
+ * give.
+ */
+export function channelChoices(topography: any): Choice[] {
+    const channels = topography?.channel_names;
+    if (!Array.isArray(channels)) {
+        return [];
+    }
+    return channels.map(([name, unit]: [string, string | null], index: number) => ({
+        value: index,
+        text: name,
+        description: unit == null ? 'No unit given' : `Unit: ${unit}`
+    }));
+}
+
+/**
+ * The physical size of a measurement for a tile of the grid view, e.g.
+ * "10 × 5 µm" for a map or "100 µm" for a line scan.
+ *
+ * @returns The size, or null if the measurement has none yet.
+ */
+export function describeMeasurementSize(topography: any): string | null {
+    const sizeX = topography?.size_x;
+    if (typeof sizeX !== "number") {
+        return null;
+    }
+    const sizeY = topography.size_y;
+    const extent = typeof sizeY === "number"
+        ? `${formatSignificant(sizeX, 3)} × ${formatSignificant(sizeY, 3)}`
+        : formatSignificant(sizeX, 3);
+    return topography.unit == null ? extent : `${extent} ${topography.unit}`;
+}
+
+/**
+ * The number of data points of a measurement for a tile of the grid view, e.g.
+ * "512 × 512 points" for a map or "1000 points" for a line scan.
+ *
+ * @returns The resolution, or null if the measurement has none yet.
+ */
+export function describeMeasurementResolution(topography: any): string | null {
+    const resolutionX = topography?.resolution_x;
+    if (typeof resolutionX !== "number") {
+        return null;
+    }
+    const resolutionY = topography.resolution_y;
+    return typeof resolutionY === "number"
+        ? `${resolutionX} × ${resolutionY} points`
+        : `${resolutionX} points`;
 }

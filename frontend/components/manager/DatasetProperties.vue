@@ -4,9 +4,7 @@ import axios from "axios";
 import { computed, ref } from 'vue';
 
 import {
-    BAlert,
     BButton,
-    BButtonGroup,
     BFormInput,
     BSpinner,
     BTableSimple,
@@ -18,6 +16,8 @@ import {
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
 
+import {useUnsavedChanges} from "@/composables/unsavedChanges";
+import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import Toolbar from "@/components/ui/Toolbar.vue";
 
 const toast = useToast();
@@ -69,6 +69,7 @@ function propertiesArrayToObject(propertiesArray) {
 const _isEditing = ref(false);
 // Is a save operation running?
 const _isSaving = ref(false);
+useUnsavedChanges(() => _isEditing.value);
 // This array holds the edited properties
 const _properties = ref(propertiesObjectToArray(properties.value));
 
@@ -162,32 +163,31 @@ propertyCount.value = Object.keys(properties.value).length // Update the propert
 
 <template>
     <div>
-        <Toolbar v-if="isEditable">
-            <BButton size="sm" v-if="!_isEditing" @click="enterEditMode" variant="primary">
-                <i class="fa fa-pen me-1"></i>Edit
-            </BButton>
-            <BButtonGroup v-else size="sm">
-                <BButton v-if="_isEditing && !_isSaving" @click="discardChanges" variant="danger">
+        <Toolbar>
+            <template #start>
+                <HelpTooltip label="About properties" placement="right">
+                    Properties are custom key–value pairs that describe this digital
+                    surface twin (e.g. <i>material</i>, <i>applied load</i>). A value
+                    that is a number can carry a unit; any other value is treated as
+                    categorical (text).
+                </HelpTooltip>
+            </template>
+            <template v-if="isEditable && (_isEditing || _isSaving)">
+                <BButton v-if="!_isSaving" size="sm" variant="outline-danger" @click="discardChanges">
                     Discard
                 </BButton>
-                <BButton :disabled="!formIsValid" @click="save" variant="success">
-                    <BSpinner v-if="_isSaving" small />
-                    Save
+                <BButton size="sm" variant="primary" :disabled="!formIsValid || _isSaving" @click="save">
+                    <BSpinner v-if="_isSaving" small class="me-1"/>Save
                 </BButton>
-            </BButtonGroup>
+            </template>
+            <BButton v-else-if="isEditable" size="sm" variant="outline-primary" @click="enterEditMode">
+                <i class="fa-solid fa-pen me-1" aria-hidden="true"></i>Edit
+            </BButton>
         </Toolbar>
-        <BAlert v-if="!isEditable && _properties.length === 0"
-                :model-value="true" variant="secondary">
-            <i class="fa-solid fa-circle-info me-2"></i>This digital surface twin does not have properties.
-        </BAlert>
-        <BAlert v-if="isEditable"
-                :model-value="true" variant="secondary">
-            <i class="fa-solid fa-circle-info me-2"></i>Properties are custom key–value pairs that describe this
-            digital surface twin (e.g. <i>material</i>, <i>applied load</i>). A
-            value that is a number can carry a unit; any other value is treated
-            as categorical (text).
-        </BAlert>
-        <BTableSimple>
+        <p v-if="!isEditable && _properties.length === 0" class="text-body-secondary">
+            This digital surface twin has no properties.
+        </p>
+        <BTableSimple v-else>
                 <colgroup>
                     <col />
                     <col />
@@ -205,11 +205,10 @@ propertyCount.value = Object.keys(properties.value).length // Update the propert
                 <BTbody>
                     <BTr v-for="(property, index) in _properties">
                         <BTd>
-                            <BButton v-if="_isEditing" @click="deleteProperty(index)" size="sm" variant="danger"
-                                title="remove property">
-                                <i class="fa fa-minus"></i>
+                            <BButton v-if="_isEditing" @click="deleteProperty(index)" size="sm" variant="outline-danger"
+                                title="Remove property" aria-label="Remove property">
+                                <i class="fa-solid fa-trash" aria-hidden="true"></i>
                             </BButton>
-                            <i v-else class="fa fa-bars"></i>
                         </BTd>
                         <BTd>
                             <BFormInput v-if="_isEditing" placeholder="Property name" v-model="property.name">
@@ -246,7 +245,7 @@ propertyCount.value = Object.keys(properties.value).length // Update the propert
             </BTableSimple>
             <div v-if="isEditable" @click="addProperty" class="d-flex highlight-on-hover rounded-3">
                 <div class="p-2 flex-shrink-1">
-                    <i class="fa fa-plus"></i>
+                    <i class="fa-solid fa-plus"></i>
                 </div>
                 <div class="w-25 p-2">
                     Add property

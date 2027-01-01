@@ -7,6 +7,7 @@ https://github.com/ContactEngineering/topobank-publication/issues/21.
 
 import json
 import re
+from html import unescape
 
 import pytest
 from django.urls import NoReverseMatch, reverse
@@ -173,6 +174,147 @@ def test_description_of_the_dataset_is_linked(client, published):
     assert _links(html, "describedby")[0].endswith(
         reverse("publication:metadata", kwargs={"short_url": published.short_url})
     )
+
+
+def _visible_text(html):
+    """Text of a page as a client that does not run JavaScript reads it.
+
+    Mirrors the check F-UJI applies before it trusts a landing page: scripts,
+    styles, the title and `noscript` content do not count.
+    """
+    html = re.sub(
+        r"<(script|style|title|noscript)\b.*?</\1>", "", html, flags=re.S | re.I
+    )
+    # Character references are decoded before counting: `&nbsp;` is one
+    # character of white space to a reader, not six visible ones
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+# F-UJI takes a page with no more visible text than this for an app shell,
+# renders it in a headless browser instead and, if that fails, ignores it.
+APP_SHELL_TEXT_LIMIT = 150
+
+
+@pytest.mark.django_db
+def test_summary_of_the_dataset_is_readable_without_javascript(client, published):
+    text = _visible_text(_get(client, published.surface))
+
+    assert "Microcrystalline Diamond" in text
+    assert "Harry Potter, Hermione Granger" in text
+    assert "MCD surface topography measured using TEM, AFM and Stylus." in text
+    assert "https://doi.org/10.12345/ce-abcde" in text
+    assert "Creative Commons Attribution 4.0 International Public License" in text
+    assert "Loading..." not in text
+
+
+@pytest.mark.django_db
+def test_page_is_not_mistaken_for_an_app_shell(client, published):
+    """Even a dataset with a short name and no description has enough text."""
+    published.surface.name = "A"
+    published.surface.description = ""
+    published.surface.save()
+    published.doi_name = ""
+    published.save()
+
+    text = _visible_text(_get(client, published.surface))
+
+    assert len(text) > APP_SHELL_TEXT_LIMIT
+
+
+@pytest.mark.django_db
+def test_rich_text_description_is_readable(client, published):
+    """The dataset editor stores HTML, which must not show up as markup."""
+    published.surface.description = (
+        "<p>Measured with <strong>AFM</strong> &amp; stylus.</p>"
+        "<ul><li><p>First scan</p></li><li><p>Second scan</p></li></ul>"
+    )
+    published.surface.save()
+
+    html = _get(client, published.surface)
+    summary = html.split("<article")[1].split("</article>")[0]
+
+    assert "Measured with AFM & stylus. First scan Second scan" in _visible_text(html)
+    # No markup of the description survives, neither rendered nor spelled out
+    assert "<strong>" not in summary and "&lt;" not in summary
+    # One paragraph per block of the description
+    assert "<p>Measured with AFM &amp; stylus.</p>" in summary
+    assert "<p>First scan</p>" in summary
+    assert [unescape(value) for value in _meta(html, "description")] == [
+        "Measured with AFM & stylus. First scan Second scan"
+    ]
+
+
+@pytest.mark.django_db
+def test_plain_text_description_keeps_its_paragraphs(client, published):
+    published.surface.description = "First paragraph,\nstill the first.\n\nSecond."
+    published.surface.save()
+
+    html = _get(client, published.surface)
+
+    assert "<p>First paragraph, still the first.</p>" in html
+    assert "<p>Second.</p>" in html
+
+
+@pytest.mark.django_db
+def test_plain_text_description_keeps_angle_brackets(client, published):
+    """A description without HTML tags is plain text, not markup to drop."""
+    # "<a-b>" and "<b:c>" start like tags of the editor, but are not
+    published.surface.description = (
+        "Mean height <h> = 3 nm & rms < 1 nm, see <a-b> and <b:c>."
+    )
+    published.surface.save()
+
+    html = _get(client, published.surface)
+
+    expected = "Mean height <h> = 3 nm & rms < 1 nm, see <a-b> and <b:c>."
+    assert (
+        "<p>Mean height &lt;h&gt; = 3 nm &amp; rms &lt; 1 nm, "
+        "see &lt;a-b&gt; and &lt;b:c&gt;.</p>"
+    ) in html
+    assert [unescape(value) for value in _meta(html, "description")] == [expected]
+
+
+@pytest.mark.django_db
+def test_summary_does_not_render_markup_of_the_description(client, published):
+    published.surface.description = (
+        "Trouble: <b>bold</b> <script>alert(1)</script> 1 < 2 &lt;i&gt;"
+    )
+    published.surface.save()
+
+    html = _get(client, published.surface)
+    summary = html.split("<article")[1].split("</article>")[0]
+
+    # Markup is dropped, scripts with their content, and what remains is text
+    assert "<b>" not in summary and "<script" not in summary
+    assert "alert(1)" not in summary
+    assert "<p>Trouble: bold 1 &lt; 2 &lt;i&gt;</p>" in summary
+
+
+@requires_schema_org
+@pytest.mark.django_db
+def test_typed_links_are_sent_as_a_header_too(client, published):
+    """The short link only redirects here; its headers are lost on the way."""
+    response = client.get(
+        reverse("ce_ui:surface-detail", kwargs={"pk": published.surface.pk})
+    )
+
+    link = response["Link"]
+    assert '<https://doi.org/10.12345/ce-abcde>; rel="cite-as"' in link
+    assert 'rel="describedby"; type="application/ld+json"' in link
+    assert 'rel="item"; type="application/zip"' in link
+
+
+@pytest.mark.django_db
+def test_unpublished_dataset_sends_no_typed_links(client, unpublished):
+    unpublished.grant_permission(unpublished.created_by, "view")
+    client.force_login(unpublished.created_by)
+
+    response = client.get(
+        reverse("ce_ui:surface-detail", kwargs={"pk": unpublished.pk})
+    )
+
+    assert "Link" not in response
+    assert "Loading..." in response.content.decode()
 
 
 @pytest.mark.django_db

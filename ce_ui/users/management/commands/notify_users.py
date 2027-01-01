@@ -2,9 +2,8 @@ import logging
 import sys
 
 from django.contrib.auth import get_user_model
-from django.contrib.sites.models import Site
 from django.core.management.base import BaseCommand
-from notifications.signals import notify
+from topobank.notifications import notify
 
 _log = logging.getLogger(__name__)
 
@@ -42,15 +41,7 @@ class Command(BaseCommand):
                     "No users with username '{}' exist.".format(options['recipient'])))
                 sys.exit(1)
 
-        message = options['message']
-
-        actor = Site.objects.first()
-
-        # The changelog is not shipped to users. Each component's version in the
-        # side panel links to its repository, where the changelog is published.
-        href = '#'
-
-        notify.send(sender=actor, recipient=recipients, verb="notifies all about", description=message, href=href)
+        notify(recipients, "announcement", options['message'])
 
         self.stdout.write(self.style.SUCCESS(
             f"Send notification to {recipients.count()} recipients."))

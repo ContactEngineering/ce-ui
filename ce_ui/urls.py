@@ -1,4 +1,3 @@
-import notifications.urls
 # Plugin URLs
 import topobank_contact.urls
 import topobank_publication.urls
@@ -140,11 +139,11 @@ urlpatterns = [
     #
     path(settings.ADMIN_URL, admin.site.urls),
     #
-    # Notifications - see package django-notifications
-    # Note: plugin's may provided optimized wrapper views that take precedence
+    # Notifications of the user, for the panel
     #
-    re_path(
-        "^inbox/notifications/", include(notifications.urls, namespace="notifications")
+    path(
+        "inbox/notifications/",
+        include("topobank_rest_api.notifications.urls", namespace="notifications"),
     ),
     #
     # Watchman - see package django-watchman
@@ -272,6 +271,12 @@ ui_urlpatterns = [
         r"analysis-detail/<str:slug>/",
         view=views.AnalysisDetailView.as_view(),
         name="results-detail",
+    ),
+    path("citations/", view=views.citations, name="citations"),
+    path(
+        "recycle-bin/",
+        view=login_required(views.RecycleBinView.as_view()),
+        name="recycle-bin",
     ),
     #
     # Staff dashboards. `staff_member_required` gates them on exactly the flag

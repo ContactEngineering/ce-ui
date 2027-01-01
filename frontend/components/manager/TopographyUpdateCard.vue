@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import {cloneDeep} from "lodash";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {
     BAlert,
@@ -27,6 +27,9 @@ import {
     dataHistoryLabel,
     describeDetrend,
     describeProcessingSteps,
+    describeRequestError,
+    DETREND_CHOICES,
+    detrendChoices,
     filterTopographyForPatchRequest
 } from "@/utils/topography";
 import {formatSignificant} from "@/utils/formatting";
@@ -59,11 +62,12 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-    'delete:topography',
+    'request:delete',
     'update:topography',
     'update:selected',
     'save:edit',
-    'discard:edit'
+    'discard:edit',
+    'update:editing'
 ]);
 
 const selectedModel = computed({
@@ -111,6 +115,18 @@ const _showDeleteModal = ref(false);
 // Old topography data (used to restore data when "Discard" is clicked)
 let _savedTopography = null;
 
+// Tell the parent while there are unsaved edits or a save is in flight: the
+// rollback snapshot and the editing flag live only here, so the card must not
+// be unmounted until then (the dataset's grid view keeps such cards as cards).
+// Reported from the start, too: a save that triggers reprocessing replaces this
+// card with the pending one before the save settles, and the card that comes
+// back once processing is done has to clear the flag that was left behind.
+if (!props.batchEdit) {
+    watch(() => _editing.value || _saving.value, (busy) => {
+        emit('update:editing', busy);
+    }, {immediate: true});
+}
+
 // Choices for select form components
 const _units = [
     {value: "km", text: 'km'},
@@ -152,11 +168,10 @@ const processingSteps = computed(() => {
     return describeProcessingSteps(props.topography?.data_processing_steps);
 });
 
-const _detrendChoices = [
-    {value: 'center', text: 'No detrending, but subtract mean height'},
-    {value: 'height', text: 'Remove tilt'},
-    {value: 'curvature', text: 'Remove curvature and tilt'}
-];
+/* A line scan has no scan lines to align */
+const _detrendChoices = computed(() => {
+    return props.batchEdit ? DETREND_CHOICES : detrendChoices(props.topography);
+});
 const _undefinedDataChoices = [
     {value: 'do-not-fill', text: 'Do not fill undefined data points'},
     {
@@ -176,7 +191,7 @@ function saveEdits() {
         }).catch(error => {
             toast.create({
                 title: "Failed to save changes",
-                body: error,
+                body: describeRequestError(error),
                 variant: 'danger'
             })?.show();
             emit('update:topography', _savedTopography);
@@ -198,19 +213,9 @@ function discardEdits() {
 }
 
 function deleteTopography() {
-    axios.delete(props.topographyUrl).then(response => {
-        emit('delete:topography', props.topographyUrl);
-    }).catch(error => {
-        if (error.response && error.response.status === 404) {
-            emit('delete:topography', props.topographyUrl);
-        } else {
-            toast.create({
-                title: "Failed to delete measurement",
-                body: error,
-                variant: 'danger'
-            })?.show();
-        }
-    });
+    // TopographyCard sends the request; this card may be replaced before it
+    // completes
+    emit('request:delete');
 }
 
 function forceInspect() {
@@ -342,9 +347,8 @@ const sizeYModel = croppedSizeModel('size_y');
         <!-- Action toolbar: a framed card when shown standalone (the topography
              Details page); a bare row inside the measurement card otherwise.
              Hidden entirely when the batch controls live in the modal header. -->
-        <Toolbar v-if="!(batchEdit && hideBatchControls)"
-                 justify="between">
-                <div class="d-flex align-items-center gap-2">
+        <Toolbar v-if="!(batchEdit && hideBatchControls)">
+                <template #start>
                     <template v-if="!batchEdit && topography != null">
                         <BFormCheckbox v-if="selectable" v-model="selectedModel"
                                        :disabled="_editing"
@@ -359,7 +363,6 @@ const sizeYModel = croppedSizeModel('size_y');
                                 size="sm">
                             </BFormSelect>
                             <HelpTooltip
-                                icon="fa-solid fa-circle-question"
                                 label="What is a data channel?"
                                 text="A measurement file can contain several data channels — for example height, deflection/error, phase, or separate forward and backward scans. This selects which channel provides the surface-height data for this measurement."/>
                         </template>
@@ -367,78 +370,77 @@ const sizeYModel = croppedSizeModel('size_y');
                     <div v-if="batchEdit && !hideBatchControls" class="fs-5 fw-bold">
                         Batch edit
                     </div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
+                </template>
                     <BButtonGroup
                         v-if="!batchEdit && topography != null && !_editing && !_saving && !saving && !enlarged"
                         size="sm">
                         <BButton v-if="!selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Open this measurement in full view"
                                  :href="`/ui/topography/${topography.id}/`">
-                            <i class="fa fa-expand"></i>
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
                         </BButton>
                         <BButton v-if="selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  disabled>
-                            <i class="fa fa-expand"></i>
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
                         </BButton>
                     </BButtonGroup>
                     <BButtonGroup
                         v-if="!batchEdit && topography != null && !_editing && !_saving && !saving"
                         size="sm">
                         <BButton v-if="!disabled"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Edit metadata"
                                  :disabled="selected"
                                  @click="_savedTopography = cloneDeep(topography); _editing = true">
-                            <i class="fa fa-pen"></i>
+                            <i class="fa-solid fa-pen"></i>
                         </BButton>
                         <BButton v-if="!enlarged && !selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Download the original data file"
                                  :href="topography.datafile?.file">
-                            <i class="fa fa-download"></i>
+                            <i class="fa-solid fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled && selected"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  disabled>
-                            <i class="fa fa-download"></i>
+                            <i class="fa-solid fa-download"></i>
                         </BButton>
                         <BButton v-if="!disabled"
-                                 variant="primary"
+                                 variant="outline-secondary"
                                  title="Re-inspect the data file (re-read metadata and regenerate previews)"
                                  :disabled="selected">
-                            <i class="fa fa-refresh"
+                            <i class="fa-solid fa-rotate-right"
                                @click="forceInspect"></i>
                         </BButton>
                         <BButton v-if="!disabled && !enlarged"
                                  :disabled="selected"
-                                 variant="danger"
+                                 variant="outline-danger"
                                  title="Delete this measurement"
                                  @click="_showDeleteModal = true">
-                            <i class="fa fa-trash"></i>
+                            <i class="fa-solid fa-trash"></i>
                         </BButton>
                     </BButtonGroup>
-                    <BButtonGroup v-if="(_editing || _saving || saving) && !hideBatchControls" size="sm">
+                    <template v-if="(_editing || _saving || saving) && !hideBatchControls">
                         <BButton v-if="_editing"
-                                 variant="danger"
+                                 size="sm"
+                                 variant="outline-danger"
                                  @click="discardEdits">
                             Discard
                         </BButton>
-                        <BButton variant="success"
+                        <BButton size="sm"
+                                 variant="primary"
                                  @click="saveEdits">
-                            <BSpinner small v-if="_saving || saving"></BSpinner>
-                            Save
+                            <BSpinner small v-if="_saving || saving" class="me-1"></BSpinner>Save
                         </BButton>
-                    </BButtonGroup>
+                    </template>
                     <BButtonGroup v-if="!batchEdit" size="sm">
-                        <BButton variant="primary"
+                        <BButton variant="outline-primary"
                                  :href="`/ui/analysis-list/?subjects=${subjectsToBase64({topography: [topography.id]})}`">
                             Analyze
                         </BButton>
                     </BButtonGroup>
-                </div>
             </Toolbar>
 
             <!-- Sub-tabs for the metadata sections. -->
@@ -696,7 +698,7 @@ const sizeYModel = croppedSizeModel('size_y');
                     <div class="col-6 mt-1">
                         <label for="input-detrending">Detrending
                             <HelpTooltip
-                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape."
+                                text="Removes an overall trend before analysis: subtract the mean height, a tilt (best-fit plane), or curvature and tilt. Use this to separate roughness from the sample's overall shape. For maps, scan line alignment instead removes the offset and tilt of each scan line (along x or y) and aligns neighbouring lines, like Gwyddion's row alignment; use it for the stripes that drift or feedback errors leave in AFM images. It also removes real height variations across the lines."
                                 :link-url="paperSection('as3-2')"
                                 link-text="Preprocessing (§3.2)"/>
                         </label>

@@ -62,13 +62,24 @@ def cache(monkeypatch):
     return recording
 
 
-def make_storage(location="media", querystring_expire=ONE_DAY, querystring_auth=True):
+def make_storage(
+    location="media",
+    querystring_expire=ONE_DAY,
+    querystring_auth=True,
+    endpoint_url="http://localhost:9000",
+    bucket_name="topobank",
+    access_key="key-1",
+):
     """A storage instance configured without touching S3 or the settings.
 
-    Only `url()` is under test and it reads exactly these three attributes, so
-    the instance is built without running the boto3-backed constructor.
+    Only `url()` is under test and it reads exactly these attributes, so the
+    instance is built without running the boto3-backed constructor.
     """
     storage = CachedPresignedUrlStorage.__new__(CachedPresignedUrlStorage)
+    storage.endpoint_url = endpoint_url
+    storage.bucket_name = bucket_name
+    storage.access_key = access_key
+    storage.custom_domain = None
     storage.location = location
     storage.querystring_expire = querystring_expire
     storage.querystring_auth = querystring_auth
@@ -111,15 +122,28 @@ def test_url_is_cached_for_half_its_lifetime(signatures, cache):
     assert timeout == ONE_DAY // 2
 
 
-def test_very_short_lived_urls_are_still_cached_briefly(signatures, cache):
-    storage = make_storage(querystring_expire=10)
+@pytest.mark.parametrize("querystring_expire", [10, 2])
+def test_short_lived_urls_are_cached_for_half_their_lifetime(
+    signatures, cache, querystring_expire
+):
+    storage = make_storage(querystring_expire=querystring_expire)
 
     storage.url("thumbnails/1.png")
 
     (timeout,) = cache.timeouts.values()
-    # A floor keeps the cache useful when the signature lifetime is tiny; the
-    # URL may then outlive its own validity, which is why the floor is low.
-    assert timeout == 60
+    # Never longer than half: a URL served from the cache must still be valid
+    assert timeout == querystring_expire // 2
+
+
+def test_urls_too_short_lived_to_memoize_are_signed_fresh(signatures, cache):
+    storage = make_storage(querystring_expire=1)
+
+    storage.url("thumbnails/1.png")
+    storage.url("thumbnails/1.png")
+
+    # Half of a second rounds to nothing, so nothing is memoized
+    assert cache.values == {}
+    assert len(signatures) == 2
 
 
 @pytest.mark.parametrize(
@@ -178,4 +202,28 @@ def test_two_prefixes_do_not_share_a_url(signatures, cache):
     # Same name under a different prefix is a different object; if the cache key
     # ignored the prefix, one would be served the other's URL.
     assert from_media != from_other
+    assert len(signatures) == 2
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"bucket_name": "other-bucket"},
+        {"endpoint_url": "http://other:9000"},
+        {"access_key": "key-2"},
+        {"querystring_expire": 2},
+    ],
+    ids=["bucket", "endpoint", "access_key", "querystring_expire"],
+)
+def test_changed_settings_do_not_reuse_a_url(signatures, cache, other):
+    first = make_storage()
+    second = make_storage(**other)
+
+    from_first = first.url("thumbnails/1.png")
+    from_second = second.url("thumbnails/1.png")
+
+    # Pointing the settings at another store, rotating the key or changing the
+    # lifetime while keeping the cache must not hand out a URL signed under the
+    # previous settings.
+    assert from_first != from_second
     assert len(signatures) == 2

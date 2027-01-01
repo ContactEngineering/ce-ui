@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {computeColorbarTicks} from "@/utils/colorbar";
+import {computeColorbarTicks, fitColorbarTicks} from "@/utils/colorbar";
 
 describe("computeColorbarTicks", () => {
     it("produces at most maxTicks ticks", () => {
@@ -37,5 +37,30 @@ describe("computeColorbarTicks", () => {
     it("handles ranges not starting at zero", () => {
         const ticks = computeColorbarTicks(-0.5, 0.5);
         expect(ticks.some(t => t.label === "0.0")).toBe(true);
+    });
+});
+
+describe("fitColorbarTicks", () => {
+    // Seven pixels per character
+    const labelWidth = (label: string) => 7 * label.length;
+    const overlap = (ticks: {relpos: number, label: string}[], width: number) => ticks.some((tick, i) => i > 0
+        && Math.abs(tick.relpos - ticks[i - 1].relpos) / 100 * width
+        < (labelWidth(tick.label) + labelWidth(ticks[i - 1].label)) / 2);
+
+    it("keeps the ticks of a wide bar", () => {
+        expect(fitColorbarTicks(-70, 75, 380, labelWidth)).toEqual(computeColorbarTicks(-70, 75, 8));
+    });
+
+    it("leaves ticks out where long labels would overlap", () => {
+        // Pressures in Pa on a narrow map
+        expect(overlap(computeColorbarTicks(0, 7e6, 8), 190)).toBe(true);
+        const ticks = fitColorbarTicks(0, 7e6, 190, labelWidth);
+        expect(ticks.length).toBeGreaterThan(0);
+        expect(ticks.length).toBeLessThan(computeColorbarTicks(0, 7e6, 8).length);
+        expect(overlap(ticks, 190)).toBe(false);
+    });
+
+    it("still returns what it has for a bar without room", () => {
+        expect(fitColorbarTicks(0, 7e6, 10, labelWidth).length).toBeLessThanOrEqual(1);
     });
 });

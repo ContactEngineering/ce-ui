@@ -1,6 +1,7 @@
 const path = require("path");
 const webpack = require("webpack");
 const { VueLoaderPlugin } = require("vue-loader");
+const TerserPlugin = require("terser-webpack-plugin");
 
 module.exports = env => {
     return {
@@ -38,12 +39,13 @@ module.exports = env => {
             alias: {
                 "@": path.resolve(__dirname, "frontend")
             }, extensions: [".js", ".ts", ".scss", ".vue"]
-        }, externals: {
-            // Do not bundle BokehJS. Webpack re-transpiling the @bokeh/bokehjs
-            // source breaks it for Bokeh >= 3.1.0 (class-field init order); use
-            // the prebuilt bundle exposed as the global `Bokeh` instead. The
-            // matching bokeh-*.min.js scripts are loaded in app.html.
-            "@bokeh/bokehjs": "Bokeh"
+        }, optimization: {
+            // Minify with Terser rather than webpack's built-in minifier. As of
+            // webpack 5.114 the built-in one inlines a function into an arrow
+            // function and reuses the arrow's parameter name for the inlined
+            // `let`, producing `.then(n=>{let n=...` (in TopographyUploadCard):
+            // the whole bundle fails to parse and the app never starts.
+            minimizer: [new TerserPlugin({ extractComments: false })]
         }, plugins: [
             new VueLoaderPlugin(),
             new webpack.DefinePlugin({

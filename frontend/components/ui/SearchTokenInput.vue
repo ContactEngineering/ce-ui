@@ -64,6 +64,8 @@ const _suggestions = ref<any[]>([]);
 const _highlighted = ref<number>(-1);
 let suggestionTimer: any = null;
 let suggestionSequence = 0;
+// Commits the chip being typed shortly after the input lost the focus
+let blurTimer: ReturnType<typeof setTimeout> | undefined;
 
 const _inputElement = ref<HTMLInputElement | null>(null);
 
@@ -77,6 +79,20 @@ function emitText() {
     // Free text only applies when no chip is being typed
     text.value = _activeType.value == null ? _input.value : "";
 }
+
+/* Start another search, in place of the current one and of whatever is being
+   typed. Setting the models alone would leave a chip that is being typed, which
+   the pending blur then adds to the new search. */
+function replaceSearch(newTokens: {type: string, value: string}[]) {
+    clearTimeout(blurTimer);
+    clearSuggestions();
+    _activeType.value = null;
+    _input.value = "";
+    text.value = "";
+    tokens.value = newTokens;
+}
+
+defineExpose({replaceSearch});
 
 function onInput() {
     if (_activeType.value == null) {
@@ -164,7 +180,8 @@ function onKeydown(event: KeyboardEvent) {
 function onBlur() {
     // Commit a chip value typed so far; drop an empty active chip. Delay so a
     // click on a suggestion is processed first.
-    setTimeout(() => {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
         if (_activeType.value != null) {
             if (_input.value.trim().length > 0) {
                 commitToken();

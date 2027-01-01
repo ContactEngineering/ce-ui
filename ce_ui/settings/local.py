@@ -115,11 +115,9 @@ LOGGING = {
     },
 }
 
-# Bokeh output backend. Possibilities are:
-# - 'canvas': The default
-# - 'svg': Render using SVG. Plot will download as SVG if this is enabled while they download as PNG in the 'canvas'
-#   backend. SVG has problems with zooming plots.
-# - 'webgl': Accelerates some plots using WebGL
+# Obsolete: plots are drawn by the frontend as SVG and no longer by Bokeh. Kept
+# only because topobank-rest-api and topobank-contact read this setting up to the
+# releases that still report it to the frontend; remove it once those are gone.
 BOKEH_OUTPUT_BACKEND = "svg"
 
 # Settings for watchman
@@ -129,7 +127,9 @@ BOKEH_OUTPUT_BACKEND = "svg"
 # ------------------------------------------------------------------------------
 USE_S3_STORAGE = True
 STORAGES = {
-    "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage"},
+    # As in production, so that the browser caches files between page loads
+    # here too (see ce_ui.storage)
+    "default": {"BACKEND": "ce_ui.storage.CachedPresignedUrlStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 

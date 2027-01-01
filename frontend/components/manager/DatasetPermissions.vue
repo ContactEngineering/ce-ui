@@ -4,9 +4,7 @@ import axios from "axios";
 import {computed, onMounted, ref} from "vue";
 
 import {
-    BAlert,
     BButton,
-    BButtonGroup,
     BSpinner
 } from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
@@ -14,6 +12,8 @@ import {useToast} from "@/composables/toast";
 import SearchUserModal from "@/components/ui/SearchUserModal.vue";
 import PermissionRow from "@/components/manager/PermissionRow.vue";
 import {rowForNewUser, rowFromUserPermission} from "@/utils/permissions";
+import {useUnsavedChanges} from "@/composables/unsavedChanges";
+import HelpTooltip from "@/components/ui/HelpTooltip.vue";
 import Toolbar from "@/components/ui/Toolbar.vue";
 import LoadingIndicator from '@/components/ui/LoadingIndicator.vue';
 
@@ -26,6 +26,7 @@ const props = defineProps({
 
 const isEditing = ref(false);
 const isSaving = ref(false);
+useUnsavedChanges(() => isEditing.value);
 const searchUser = ref(false);
 
 /* Rows in the shape PermissionRow works on (see utils/permissions.ts).
@@ -96,44 +97,41 @@ function addUser(user) {
 <template>
     <LoadingIndicator v-if="currentUser == null"/>
     <div v-if="currentUser != null">
-        <Toolbar v-if="hasFullAccess">
-            <BButtonGroup v-if="isEditing || isSaving"
-                          class="me-2"
-                          size="sm">
+        <Toolbar>
+            <template #start>
+                <HelpTooltip label="About access levels" placement="right">
+                    <b>View</b> can see the data; <b>Edit</b> can also add, remove and
+                    modify measurements; <b>Full</b> can additionally publish and manage
+                    who has access.
+                </HelpTooltip>
+            </template>
+            <template v-if="hasFullAccess && (isEditing || isSaving)">
                 <BButton v-if="isEditing"
-                         variant="primary"
+                         size="sm"
+                         variant="outline-secondary"
                          @click="searchUser = !searchUser">
-                    Add user (share dataset)
+                    <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Add user
                 </BButton>
-            </BButtonGroup>
-            <BButtonGroup
-                v-if="!isEditing && !isSaving"
-                size="sm">
-                <BButton variant="primary"
-                         @click="savedOtherUsers = JSON.parse(JSON.stringify(otherUsers)); isEditing = true">
-                    <i class="fa fa-pen me-1"></i>Edit
-                </BButton>
-            </BButtonGroup>
-            <BButtonGroup v-if="isEditing || isSaving"
-                          size="sm">
                 <BButton v-if="isEditing"
-                         variant="danger"
+                         size="sm"
+                         variant="outline-danger"
                          @click="isEditing = false; otherUsers = savedOtherUsers">
                     Discard
                 </BButton>
-                <BButton variant="success"
+                <BButton size="sm"
+                         variant="primary"
+                         :disabled="isSaving"
                          @click="saveCard">
-                    <BSpinner small v-if="isSaving"></BSpinner>
-                    Save
+                    <BSpinner small v-if="isSaving" class="me-1"></BSpinner>Save
                 </BButton>
-            </BButtonGroup>
+            </template>
+            <BButton v-else-if="hasFullAccess"
+                     size="sm"
+                     variant="outline-primary"
+                     @click="savedOtherUsers = JSON.parse(JSON.stringify(otherUsers)); isEditing = true">
+                <i class="fa-solid fa-pen me-1" aria-hidden="true"></i>Edit
+            </BButton>
         </Toolbar>
-        <BAlert v-if="isEditing" :model-value="true" variant="secondary">
-            <i class="fa-solid fa-circle-info me-2"></i>Access levels:
-            <b>View</b> can see the data; <b>Edit</b> can also add, remove and
-            modify measurements; <b>Full</b> can additionally publish and manage
-            who has access.
-        </BAlert>
         <PermissionRow :user-permission="currentUser"
                        :disabled="true">
         </PermissionRow>

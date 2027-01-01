@@ -20,6 +20,8 @@ import { BButton, BModal } from "bootstrap-vue-next";
 
 import { describeRequestError, fetchArchiveUrl, TASK_FAILURE } from "@/utils/download";
 
+import HelpTooltip from "@/components/ui/HelpTooltip.vue";
+import Notice from "@/components/ui/Notice.vue";
 import ProgressIndicator from "@/components/ui/ProgressIndicator.vue";
 
 const _visible = ref(false);
@@ -117,13 +119,12 @@ defineExpose({
                 <span v-else>Preparing the archive...</span>
             </p>
             <ProgressIndicator :value="_progress" :state="_taskState"></ProgressIndicator>
-            <p class="text-body-secondary mt-3 mb-0">
-                <small>
-                    The archive is assembled on the server and the download starts automatically once it is ready.
-                    Please leave this page open until then &mdash; navigating away or cancelling abandons the archive,
-                    and it has to be prepared again from scratch.
-                </small>
-            </p>
+            <Notice class="mt-3 mb-0 small">
+                Please leave this page open until the download starts: navigating away or
+                cancelling abandons the archive, and it has to be prepared again from scratch.
+                <HelpTooltip label="About the archive"
+                             text="The archive is assembled on the server and the download starts automatically once it is ready."/>
+            </Notice>
         </div>
         <div v-else class="alert alert-danger mb-0">
             <i class="fa-solid fa-triangle-exclamation me-2"></i>

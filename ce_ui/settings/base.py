@@ -10,6 +10,7 @@ import environ
 import topobank
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
+from topobank.notifications import NOTIFICATIONS_APP
 from watchman import constants as watchman_constants
 
 import ce_ui
@@ -129,8 +130,8 @@ THIRD_PARTY_APPS = [
     "rest_framework",  # REST API
     "django_filters",
     "storages",  # S3 storage
-    "notifications",
-    "tagulous",  # tag-model with hierarchies
+    NOTIFICATIONS_APP,
+    "django_tagulous",  # tag-model with hierarchies
     "watchman",  # system status report
     "request_profiler",  # keep track of response times for selected routes
     "drf_spectacular",  # API documentation
@@ -274,7 +275,6 @@ TEMPLATES = [
                 "django.template.context_processors.static",
                 "django.template.context_processors.tz",
                 "django.contrib.messages.context_processors.messages",
-                "ce_ui.context_processors.bokehjs_processor",
                 "ce_ui.context_processors.fixed_tabs_processor",
             ],
         },
@@ -292,6 +292,10 @@ FIXTURE_DIRS = ()
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
 )
+# https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
+# Seconds. Mails are sent within the request, and without a timeout a mail server
+# that does not respond holds the request until the operating system gives up.
+EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=10)
 
 # ADMIN
 # ------------------------------------------------------------------------------
@@ -541,9 +545,9 @@ AWS_S3_FILE_OVERWRITE = False
 # stable, publicly cacheable URLs).
 AWS_QUERYSTRING_EXPIRE = env.int("AWS_QUERYSTRING_EXPIRE", default=86400)
 
-# Stored on every uploaded object and echoed by S3 in GET responses. Files in
-# the data lake are immutable (replacing one means a new manifest under a new
-# path), so browsers may cache them; 'private' keeps shared proxies out of it.
+# Stored on every uploaded object and echoed by S3 in GET responses. TopoBank
+# never stores other bytes under a key it has used (a replaced file gets a key
+# of its own), so browsers may cache them; 'private' keeps shared proxies out of it.
 # The max-age matches the presigned-URL memoization window (half the URL
 # lifetime, see ce_ui.storage.CachedPresignedUrlStorage) — beyond that the URL
 # changes and the cache entry would never be hit again anyway.
@@ -669,19 +673,13 @@ TRACKED_DEPENDENCIES += [
 ]
 
 #
-# Settings for notifications package
-#
-DJANGO_NOTIFICATIONS_CONFIG = {"USE_JSONFIELD": True}
-# I would like to pass the target url to a notification
-
-#
 # Settings for django-tagulous (tagging)
 #
 SERIALIZATION_MODULES = {
-    "xml": "tagulous.serializers.xml_serializer",
-    "json": "tagulous.serializers.json",
-    "python": "tagulous.serializers.python",
-    "yaml": "tagulous.serializers.pyyaml",
+    "xml": "django_tagulous.serializers.xml_serializer",
+    "json": "django_tagulous.serializers.json",
+    "python": "django_tagulous.serializers.python",
+    "yaml": "django_tagulous.serializers.pyyaml",
 }
 
 # TAGULOUS_AUTOCOMPLETE_JS = (
@@ -823,6 +821,12 @@ TOPOBANK_CELERY_BEAT_SCHEDULE_EXTRA = {
         "schedule": crontab(hour=3, minute=30),
         "options": {"queue": TOPOBANK_MANAGER_QUEUE},
     },
+    # Citations of the DOIs that analyses report (see ce_ui.citations)
+    "fetch-citations": {
+        "task": "ce_ui.tasks.fetch_citations",
+        "schedule": crontab(hour=4, minute=0),
+        "options": {"queue": TOPOBANK_MANAGER_QUEUE},
+    },
 }
 
 # Upload method
@@ -841,9 +845,17 @@ DELETE_EXISTING_FILES = env.bool("TOPOBANK_DELETE_EXISTING_FILES", default=False
 # ------------------------------------------------------------------------------
 TOPOBANK_THUMBNAIL_FORMAT = "jpeg"  # File format for thumbnails
 # The files derived from each measurement's data file: the squeezed datafile
-# (analyses, downloads, the line scan plot), the thumbnail, and the JPEG deep
-# zoom images of maps (`ce_ui.steps`)
-TOPOBANK_PROCESSING_STEPS = ["squeezed", "thumbnail", "ce_ui.steps.DeepZoomStep"]
+# (analyses, downloads, the line scan plot), the thumbnail, the height pyramid of
+# maps (`pyramid.ozx`, a zipped OME-Zarr that the zoomable map on the
+# measurement page, `ZoomableMap.vue`, reads by range requests), and the
+# metadata in the header of the data file (`metadata.json`, the measurement
+# page's "File metadata")
+TOPOBANK_PROCESSING_STEPS = [
+    "squeezed",
+    "thumbnail",
+    "pyramid",
+    "metadata",
+]
 TOPOBANK_DELETE_DELAY = timedelta(days=7)  # Hold deleted datasets this long
 
 # Memory budget for a single analysis, in bytes. An analysis predicted to need

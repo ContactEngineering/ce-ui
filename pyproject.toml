@@ -34,13 +34,13 @@ dependencies = [
     # email/password accounts all live in `ce_ui.users` (previously the
     # separate `topobank-orcid` distribution, which brought these along)
     'django-allauth[socialaccount]',
-    'django-notifications-hq',
     'django-termsandconditions>=2.0.8',
     'celery[redis]',
     # 5.7 drops a BRPOP connection whose reply is overdue, which is what
     # detects a dead broker route (see CELERY_BROKER_TRANSPORT_OPTIONS)
     'kombu>=5.7.0',
     'boto3',
+    'requests',
     'argon2-cffi',
     'servestatic',
     'psycopg[binary]',
@@ -82,19 +82,14 @@ source = "vcs"
 # directory at the repository root and for `staticfiles/`. It also matches this
 # package's own static directory, and hatchling honours VCS ignore files when
 # selecting files for a distribution. Without this override the app's static
-# assets (favicon, logos, Creative Commons images, terms & conditions, the
-# vendored OpenSeadragon viewer) are absent from the built wheel, so Django's
-# `AppDirectoriesFinder` cannot find them and `collectstatic` silently omits
+# assets (favicon, logos, Creative Commons images, terms & conditions) are
+# absent from the built wheel, so Django's `AppDirectoriesFinder` cannot find them and `collectstatic` silently omits
 # them. `ManifestStaticFilesStorage` then raises `ValueError: Missing staticfiles
 # manifest entry for ...` on the first `{% static %}` lookup.
 artifacts = ["ce_ui/static/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["ce_ui"]
-# `ce_ui.bokehjs` reads the pinned BokehJS version from here, so that the version
-# loaded from the CDN cannot drift from the one the app was compiled against. The
-# file lives at the repository root, which is outside the package.
-force-include = { "package.json" = "ce_ui/package.json" }
 
 [tool.coverage.run]
 omit = [

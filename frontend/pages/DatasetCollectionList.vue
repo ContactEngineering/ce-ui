@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watchEffect } from "vue";
+import { onMounted, ref } from "vue";
 import axios from "axios";
 
-import {BBadge, BPagination} from "bootstrap-vue-next";
+import {BBadge} from "bootstrap-vue-next";
 import {useToast} from "@/composables/toast";
+
+import ShowMore from "@/components/ui/ShowMore.vue";
 
 const toast = useToast();
 const props = defineProps({
@@ -13,18 +15,20 @@ const props = defineProps({
     },
 });
 const collections = ref([]);
-const itemsPerPage = 7;
-let page = ref(1);
-let collectionsCount = ref(0);
+// How many collections the list starts with, and how many "Show more" adds
+const STEP = 25;
+const collectionsCount = ref(0);
+const loading = ref(false);
 
-watchEffect(() => {
+function showMore() {
+    if (loading.value) {
+        return;
+    }
+    loading.value = true;
     axios
-        .get(
-            props.apiUrl +
-                `/?limit=${itemsPerPage}&offset=${(page.value - 1) * itemsPerPage}`,
-        )
+        .get(`${props.apiUrl}/?limit=${STEP}&offset=${collections.value.length}`)
         .then((result) => {
-            collections.value = result.data.results;
+            collections.value = [...collections.value, ...result.data.results];
             collectionsCount.value = result.data.count;
         })
         .catch((err) => {
@@ -37,8 +41,13 @@ watchEffect(() => {
                 "Error while fetching publication collections:\n",
                 err,
             );
+        })
+        .finally(() => {
+            loading.value = false;
         });
-});
+}
+
+onMounted(showMore);
 
 function openDetailView(id: number) {
     window.location.href = `/ui/dataset-collection/${id}/`;
@@ -92,17 +101,8 @@ function copyToClipboard(text) {
                 It contains {{ collection.publications.length }} datasets.</span
             >
         </div>
-        <div class="d-flex justify-content-center">
-            <BPagination
-                v-if="collectionsCount > itemsPerPage"
-                v-model="page"
-                :limit="9"
-                :per-page="itemsPerPage"
-                :total-rows="collectionsCount"
-                class="me-2 mb-0"
-            >
-            </BPagination>
-        </div>
+        <ShowMore :shown="collections.length" :total="collectionsCount" :step="STEP"
+                  :loading="loading" @more="showMore"/>
     </div>
 </template>
 

@@ -201,27 +201,6 @@ td.ellipsis {
     }
 }
 
-/** Checkboxes in analyses plot */
-.topobank-subject-checkbox div.bk-input-group {
-    overflow: hidden;
-    text-overflow: ellipsis; /** this does not work here, don't know why */
-}
-
-.topobank-surface-checkbox div.bk-input-group span {
-    font-weight: bold;
-}
-
-/** bokeh's "primary" color should be same as bootstrap's */
-div.bk-btn-group button.bk-btn-primary {
-    background-color: $primary;
-    border-color: $primary;
-}
-
-div.bk-btn-group button.bk-btn-primary:hover {
-    background-color: $primary;
-    border-color: $primary;
-}
-
 /** Extra (dynamic) tabs */
 .nav-tabs {
     z-index: 1000;
@@ -314,50 +293,101 @@ section[title="Terms and Conditions"] div.toc-container, #tc-terms-html {
     font-size: large;
 }
 
-/** Vertical navigation (the <BTabs pills vertical class="nav-pills-custom">).
- *  All selectors are qualified with `.nav-pills` so they only style this
- *  vertical pills nav — NOT other navs nested in the tab content (e.g. the
- *  `.nav-tabs` inside a TopographyUpdateCard), which previously inherited the
- *  full-width pill look and an extra bottom margin. */
+/** Side tabs: `<BTabs pills vertical fill class="side-tabs">`, the tabs of a
+ *  dataset and of a measurement (docs/ui-design.md, "Tabs").
+ *
+ *  The tab body is a panel, and the selected tab is part of it: same
+ *  background, same hairline, and no line between the two. The tab reaches one
+ *  pixel into the panel to cover its left border there. Everything is
+ *  qualified with the child combinator so that navs inside a tab body keep
+ *  their own look. */
 
-.nav-pills-custom .nav-pills .nav-item {
-    margin-bottom: 0.5rem;
-}
+$side-tabs-bg: $white;
 
-.nav-pills-custom .nav-pills.nav-fill {
+.side-tabs > div > .nav {
     width: 15rem;
+    flex-shrink: 0;
+    // bootstrap-vue-next sets a gap (`me-3`) between tabs and body
+    margin-right: 0 !important;
 }
 
-.nav-pills-custom .nav-pills .nav-link {
-    width: 100%;
-    background: $white;
+.side-tabs > div > .nav > .nav-item {
+    margin-bottom: 0.25rem;
+}
+
+.side-tabs > div > .nav > .nav-item > .nav-link {
     position: relative;
-    border: 1px solid $primary-border-subtle;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: calc(100% + 1px);
+    text-align: left;
+    color: $body-color;
+    background: transparent;
+    border: 1px solid transparent;
+    border-right: 0;
+    border-radius: $border-radius 0 0 $border-radius;
 }
 
-.nav-pills-custom .nav-pills .nav-link.active {
-    background: $primary;
-    border: 1px solid $primary;
+.side-tabs > div > .nav > .nav-item > .nav-link:hover:not(.active) {
+    background: $light;
 }
 
-/* Add indicator arrow for the active tab */
-@media (min-width: 992px) {
-    .nav-pills-custom .nav-pills .nav-link::before {
-        content: '';
-        display: block;
-        border-top: 8px solid transparent;
-        border-left: 10px solid $primary;
-        border-bottom: 8px solid transparent;
-        position: absolute;
-        top: 50%;
-        right: -8px;
-        transform: translateY(-50%);
-        opacity: 0;
+.side-tabs > div > .nav > .nav-item > .nav-link.active {
+    color: $primary;
+    font-weight: 600;
+    background: $side-tabs-bg;
+    border-color: $border-color;
+    // The accent marks the selected tab on its outer edge
+    box-shadow: inset 3px 0 0 $ce-amber;
+}
+
+.side-tabs > .tab-content {
+    min-width: 0; // lets wide tables scroll instead of widening the page
+    min-height: 20rem;
+    padding: 1.25rem;
+    background: $side-tabs-bg;
+    border: 1px solid $border-color;
+    // Square where the tabs attach
+    border-radius: 0 $border-radius $border-radius 0;
+}
+
+/* The first tab of a second group of tabs, whose bodies depend on what the
+   tabs above it select: the results of one step of a contact calculation */
+.side-tabs > div > .nav > .nav-item.side-tabs-group {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid $border-color;
+    // The hairline ends where that of `.side-tabs-aside` does
+    margin-right: 1rem;
+
+    > .nav-link {
+        width: calc(100% + 1rem + 1px);
     }
 }
 
-.nav-pills-custom .nav-pills .nav-link.active::before {
-    opacity: 1;
+/* The steps of a contact calculation: a long menu scrolls */
+.contact-step-menu {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+/* What sits below the tabs in their column: the actions on the whole object
+   and its badges. Kept clear of the panel, which the tabs alone touch. */
+.side-tabs-aside {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.75rem 1rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid $border-color;
+}
+
+/* A search box in a toolbar (components/ui/Toolbar.vue) */
+.toolbar .toolbar-search {
+    width: 24rem;
+    max-width: 100%;
 }
 
 /* lined tabs */
@@ -391,59 +421,181 @@ section[title="Terms and Conditions"] div.toc-container, #tc-terms-html {
 }
 
 
-/** Container for deep zoom images */
+/** Zoomable maps, `ZoomableMap.vue` */
 
-.dzi-container {
-    display: flex;
-    align-items: stretch;
-    flex-direction: row;
+.zoomable-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
-.dzi-view {
-    float: left;
-    width: calc(100% - 1em);
+.zoomable-map-view {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
     aspect-ratio: 4 / 3;
-}
-
-.dzi-colorbar {
-    width: 8em;
-    margin-left: 5px;
-    float: right;
-}
-
-
-/** Color bars for deep zoom image views */
-
-.dzi-colorbar-column {
-    margin-left: 5px;
-    width: 20px;
-    height: 300px;
-    float: left;
+    // In a wide panel the map stays within the window, with room for its
+    // toolbar and the cross-sections. It keeps the width of the panel: the
+    // limit makes it flatter, not narrower. Lower than 12rem a map shows too
+    // little to be of use: in a window that short the page scrolls instead.
+    width: 100%;
+    max-height: max(12rem, calc(100vh - 22rem));
     position: relative;
 }
 
-.background-viridis {
-    background: linear-gradient(to top, #440154, #48186a, #472d7b, #424086, #3b528b, #33638d, #2c728e, #26818e, #21908c, #1f9f88, #28ae80, #3ebc74, #5dc963, #82d34c, #abdc32, #d5e21a, #fde725);
-}
-
-.dzi-colorbar-tick {
-    background: black;
-    height: 1px;
-    width: 5px;
-    right: 0px;
+/* The viewer sizes the drawing buffer of the canvas to its layout size */
+.zoomable-map-canvas {
     position: absolute;
-    transform: translateY(-50%);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
-.dzi-colorbar-text {
-    justify-content: center;
+/* Lets the pointer through to the map */
+.zoomable-map-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Side by side where there is room */
+.zoomable-map-profiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 1rem;
+
+    > div {
+        min-width: 0;
+    }
+}
+
+.zoomable-map-loading {
+    position: absolute;
+    inset: 0;
+}
+
+/* Digits of equal width, so that the numbers stand still while they change */
+/* The slider for the vertical exaggeration of the surface, in the toolbar */
+.zoomable-map-exaggeration {
+    display: inline-flex;
     align-items: center;
-    position: absolute;
-    transform: translateY(-50%);
+    gap: 0.5rem;
+    margin: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    .form-range {
+        width: 6rem;
+    }
 }
 
-.dzi-colorbar-title {
-    align-content: center;
+.zoomable-map-readout {
+    display: inline-flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.zoomable-map-scalebar {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    padding: 2px 6px 6px;
+    background: rgba(255, 255, 255, 0.7);
+    color: black;
+    text-align: center;
+    pointer-events: none;
+
+    div {
+        height: 2px;
+        margin: 0 auto;
+        background: black;
+    }
+}
+
+/* Says that the map is about to change, in the corner the scale bar leaves free */
+.zoomable-map-busy {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 2px 8px;
+    background: rgba(255, 255, 255, 0.7);
+    color: black;
+    font-size: $font-size-sm;
+    pointer-events: none;
+}
+
+/* The color bar, in a row of its own above the map. Its height is what the
+   panel beside the map expects (`PANEL_TOP` in `utils/mapPanels`). */
+.zoomable-map-colorbar {
+    grid-column: 1;
+    grid-row: 1;
+    height: 36px;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1;
+}
+
+.zoomable-map-colorbar-title {
+    flex: none;
+}
+
+.zoomable-map-colorbar-scale {
+    flex: 1 1 0;
+    max-width: 24rem;
+    position: relative;
+}
+
+.zoomable-map-colorbar-strip {
+    height: 10px;
+    border: 1px solid $border-color;
+}
+
+.zoomable-map-colorbar-tick {
+    position: absolute;
+    top: 10px;
+    padding-top: 5px;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        width: 1px;
+        height: 4px;
+        background: $body-color;
+    }
+}
+
+/* Cross-sections lined up with the map: along y to its right, from the row
+   of the color bar down, and along x below it, reaching into the column on
+   the right, where it labels its values */
+.zoomable-map-panel-y {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.zoomable-map-panel-x {
+    grid-column: 1 / span 2;
+    grid-row: 3;
+}
+
+.zoomable-map-panel-x,
+.zoomable-map-panel-y {
+    min-width: 0;
+
+    svg {
+        display: block;
+    }
 }
 
 .dot {

@@ -4,14 +4,16 @@ from html import unescape
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Prefetch, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.urls import reverse
+from django.views.decorators.http import require_GET
 from django.views.generic import (DetailView, ListView, RedirectView,
                                   TemplateView, UpdateView)
 from termsandconditions.models import TermsAndConditions
 from termsandconditions.views import (AcceptTermsView, GetTermsViewMixin,
                                       TermsView)
 from topobank.analysis.models import Workflow
+from topobank.authorization import get_anonymous_user
 from topobank.analysis.registry import get_implementation, get_workflow_names
 from topobank.manager.models import Surface, Topography
 from topobank.manager.utils import (get_reader_infos, subjects_from_base64,
@@ -30,7 +32,10 @@ except ImportError:  # topobank-rest-api reads the deprecated `thumbnail` field
     prefetch_derived_files = None
 
 from ce_ui import breadcrumb
-from ce_ui.publication_metadata import publication_metadata
+from ce_ui.citations import format_citation, normalize_doi
+from ce_ui.models import Citation
+from ce_ui.publication_metadata import (add_signposting_header,
+                                        publication_metadata)
 from ce_ui.users.models import User
 
 ORDER_BY_CHOICES = {"name": "name", "-creation_datetime": "date"}
@@ -158,6 +163,14 @@ class DatasetDetailView(AppDetailView):
         context.update(publication_metadata(self.object, self.request))
 
         return context
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        # The same typed links as in the head of the page, for clients that
+        # read headers only
+        return add_signposting_header(
+            response, context.get("publication"), self.request
+        )
 
 
 class DatasetCollectionPublishView(AppView):
@@ -294,24 +307,22 @@ def extra_tabs_if_single_item_selected(context, subjects):
             context,
             {
                 "title": f"{topo.surface.label}",
-                "icon": "gem",
-                "icon_style_prefix": "far",
+                **breadcrumb.SURFACE_ICON,
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=topo.surface.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of surface '{topo.surface.label}'",
+                "tooltip": f"Digital surface twin '{topo.surface.label}'",
             },
         )
         breadcrumb.add_generic(
             context,
             {
                 "title": f"{topo.name}",
-                "icon": "file",
-                "icon_style_prefix": "far",
+                **breadcrumb.TOPOGRAPHY_ICON,
                 "href": f"{reverse('ce_ui:topography-detail', kwargs=dict(pk=topo.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of measurement '{topo.name}'",
+                "tooltip": f"Measurement '{topo.name}'",
             },
         )
     elif len(surfaces) == 1 and all(t.surface == surfaces[0] for t in topographies):
@@ -321,12 +332,11 @@ def extra_tabs_if_single_item_selected(context, subjects):
             context,
             {
                 "title": f"{surface.label}",
-                "icon": "gem",
-                "icon_style_prefix": "far",
+                **breadcrumb.SURFACE_ICON,
                 "href": f"{reverse('ce_ui:surface-detail', kwargs=dict(pk=surface.pk))}",
                 "active": False,
                 "login_required": False,
-                "tooltip": f"Properties of surface '{surface.label}'",
+                "tooltip": f"Digital surface twin '{surface.label}'",
             },
         )
 
@@ -475,6 +485,29 @@ class StaffTaskDashboardView(StaffDashboardView):
     breadcrumb_tooltip = "Analysis tasks and Celery worker status"
 
 
+class RecycleBinView(AppView):
+    """Deleted datasets and measurements, which can be restored until they are
+    removed for good (topobank#1024)."""
+
+    vue_component = "RecycleBin"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        breadcrumb.add_generic(
+            context,
+            {
+                "title": "Recycle bin",
+                "icon": "trash-can",
+                "icon_style_prefix": "fas",
+                "href": self.request.path,
+                "active": True,
+                "login_required": True,
+                "tooltip": "Deleted digital surface twins and measurements",
+            },
+        )
+        return context
+
+
 class FileFormatsView(AppView):
     """Overview of the file formats supported for topography upload.
 
@@ -579,18 +612,26 @@ class TermsAcceptView(TabbedTermsMixin, AcceptTermsView):
 
 
 def _users_share_dataset(user_a, user_b):
-    """Return True if both users can view at least one common surface (dataset).
+    """Return True if a dataset is shared between the two users.
 
-    Two users are considered collaborating when there is at least one surface
-    that both of them are allowed to view (via user or organization
-    permissions). No reusable ``are_collaborating`` helper exists in topobank
-    core, so we implement the check here using the authorization-aware
-    ``Surface.objects.for_user`` queryset.
+    That is a dataset on which each of them has a permission of their own:
+    one of them created it and shared it with the other, or a third user shared
+    it with both. A published dataset is not shared between the users who can
+    read it, which is everybody: it is public through a permission of the
+    anonymous user, and that is not a permission of their own. Nor does anybody
+    share a dataset with the anonymous user.
+
+    Asks the permissions directly instead of `Surface.objects.for_user`, which
+    answers what a user may view and so includes every published dataset.
     """
-    surfaces_a = set(Surface.objects.for_user(user_a).values_list("pk", flat=True))
-    if not surfaces_a:
+    anonymous_user = get_anonymous_user()
+    if anonymous_user is not None and anonymous_user in (user_a, user_b):
         return False
-    return Surface.objects.for_user(user_b).filter(pk__in=surfaces_a).exists()
+    return (
+        Surface.objects.filter(permissions__user_permissions__user=user_a)
+        .filter(permissions__user_permissions__user=user_b)
+        .exists()
+    )
 
 
 class UserDetailView(LoginRequiredMixin, DetailView):
@@ -685,3 +726,32 @@ class UserListView(LoginRequiredMixin, ListView):
     # These next two lines tell the view to index lookups by username
     slug_field = "username"
     slug_url_kwarg = "username"
+
+
+# A bibliography lists a handful of DOIs; this bounds the query
+MAX_CITATIONS_PER_REQUEST = 100
+
+
+@require_GET
+def citations(request):
+    """
+    Return the citations of the DOIs given as `?doi=...&doi=...`.
+
+    The response maps each DOI, as given, to the parts of its citation (see
+    `ce_ui.citations.format_citation`), or to null if it has not been looked up
+    (yet) or the lookup failed. Only reads what `ce_ui.tasks.fetch_citations`
+    stored; it never asks doi.org itself. Public, like the bibliography.
+    """
+    dois = request.GET.getlist("doi")[:MAX_CITATIONS_PER_REQUEST]
+    normalized = {doi: normalize_doi(doi) for doi in dois}
+    stored = dict(
+        Citation.objects.filter(
+            doi__in=[d for d in normalized.values() if d], csl__isnull=False
+        ).values_list("doi", "csl")
+    )
+    return JsonResponse(
+        {
+            doi: format_citation(stored[key]) if key in stored else None
+            for doi, key in normalized.items()
+        }
+    )

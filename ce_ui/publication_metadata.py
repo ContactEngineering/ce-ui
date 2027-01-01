@@ -14,6 +14,8 @@ described: an unpublished one is not public and has nothing to advertise.
 
 import json
 import logging
+import re
+from html.parser import HTMLParser
 
 from django.conf import settings
 from django.urls import NoReverseMatch, reverse
@@ -61,9 +63,107 @@ def _reverse_absolute(request, view_name, **kwargs):
         return None
 
 
+# Elements that start a new paragraph in the text of a description
+_BLOCK_ELEMENTS = frozenset(
+    [
+        "blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+        "li", "ol", "p", "pre", "ul",
+    ]
+)  # fmt: skip
+# Elements whose content is not text to be read
+_HIDDEN_ELEMENTS = frozenset(["script", "style"])
+# A tag of an element the dataset editor writes, or that must not be shown as
+# text. Descriptions that contain none of these were written as plain text, from
+# before the editor stored HTML or through the API, and may use angle brackets
+# literally, as in "<h>" for a mean height. A tag name ends at white space, a
+# slash or the closing bracket, so "<a-b>" is not a link.
+_HTML_TAG = re.compile(
+    r"</?(?:%s)(?=[\s/>])[^>]*>"
+    % "|".join(
+        sorted(
+            _BLOCK_ELEMENTS
+            | _HIDDEN_ELEMENTS
+            | {
+                "a", "b", "code", "em", "i", "mark", "s", "span", "strong",
+                "sub", "sup", "u",
+            }
+        )
+    ),
+    re.IGNORECASE,
+)  # fmt: skip
+
+
+class _ParagraphExtractor(HTMLParser):
+    """Collects the text of an HTML fragment, paragraph by paragraph."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.paragraphs = [[]]
+        self._hidden = 0
+
+    def _break(self):
+        if self.paragraphs[-1]:
+            self.paragraphs.append([])
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _HIDDEN_ELEMENTS:
+            self._hidden += 1
+        elif tag in _BLOCK_ELEMENTS:
+            self._break()
+
+    def handle_endtag(self, tag):
+        if tag in _HIDDEN_ELEMENTS:
+            self._hidden = max(0, self._hidden - 1)
+        elif tag in _BLOCK_ELEMENTS:
+            self._break()
+
+    def handle_data(self, data):
+        if self._hidden:
+            return
+        # A blank line separates paragraphs in a description that was written
+        # as plain text
+        for index, part in enumerate(re.split(r"\n\s*\n", data)):
+            if index > 0:
+                self._break()
+            self.paragraphs[-1].append(part)
+
+
+def description_paragraphs(surface):
+    """
+    The description of a dataset as paragraphs of plain text.
+
+    The dataset editor stores descriptions as HTML. A page that shows the
+    stored string escaped would display its markup, and one that shows it
+    unescaped would trust user input; reducing it to text avoids both. What is
+    returned is plain text that still has to be escaped when rendered.
+
+    A description without any HTML tags is taken as plain text and not parsed,
+    so that notation like "<h>" and literal entities survive.
+
+    Parameters
+    ----------
+    surface : Surface
+        The dataset.
+
+    Returns
+    -------
+    list of str
+        The non-empty paragraphs, each on a single line.
+    """
+    description = surface.description or ""
+    extractor = _ParagraphExtractor()
+    if _HTML_TAG.search(description):
+        extractor.feed(description)
+        extractor.close()
+    else:
+        extractor.handle_data(description)
+    paragraphs = (" ".join("".join(parts).split()) for parts in extractor.paragraphs)
+    return [paragraph for paragraph in paragraphs if paragraph]
+
+
 def _description(surface):
     """Single-line, length-limited description of a dataset."""
-    description = " ".join((surface.description or "").split())
+    description = " ".join(description_paragraphs(surface))
     if len(description) > MAX_DESCRIPTION_LENGTH:
         description = description[: MAX_DESCRIPTION_LENGTH - 1].rstrip() + "…"
     return description
@@ -92,10 +192,13 @@ def publication_metadata(surface, request):
     if publication is None:
         return {"publication": None}
 
+    license_infos = settings.CC_LICENSE_INFOS[publication.license]
+
     return {
         "publication": publication,
         "dataset_name": surface.name,
         "dataset_description": _description(surface),
+        "dataset_description_paragraphs": description_paragraphs(surface),
         "dataset_authors": publication.get_authors_string(),
         "landing_page_url": request.build_absolute_uri(
             publication.get_absolute_url()
@@ -108,8 +211,44 @@ def publication_metadata(surface, request):
         "metadata_url": _reverse_absolute(
             request, "publication:metadata", short_url=publication.short_url
         ),
-        "license_url": settings.CC_LICENSE_INFOS[publication.license][
-            "legal_code_url"
-        ],
+        "license_url": license_infos["legal_code_url"],
+        "license_title": license_infos["title"],
         "schema_org_jsonld": _jsonld(publication, request),
     }
+
+
+def add_signposting_header(response, publication, request):
+    """
+    Add the signposting typed links of a published dataset to its landing page.
+
+    The short link of a publication carries these links already, but it only
+    redirects here, and a client that follows the redirect reads the headers of
+    the page it ends up on.
+
+    Parameters
+    ----------
+    response : HttpResponse
+        Response to add the `Link` header to. Returned for convenience.
+    publication : Publication or None
+        The publication the page is about; None for an unpublished dataset,
+        which gets no header.
+    request : HttpRequest
+        Request used to turn routes into absolute URLs.
+
+    Returns
+    -------
+    HttpResponse
+        The same response.
+    """
+    if publication is None:
+        return response
+
+    try:
+        from topobank_publication.signposting import add_signposting
+    except ImportError:
+        # As for the schema.org description: an older plugin must not break
+        # the page.
+        _log.debug("Installed topobank-publication provides no signposting.")
+        return response
+
+    return add_signposting(response, publication, request)

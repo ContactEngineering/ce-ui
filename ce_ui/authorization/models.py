@@ -9,9 +9,8 @@ import logging
 
 from django.core.exceptions import PermissionDenied
 from django.db import models
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from django.http import Http404 as NotFound
-from notifications.signals import notify
 from topobank.authorization import get_anonymous_user
 from topobank.authorization.models import (ACCESS_LEVELS, PERMISSION_CHOICES,
                                            AbstractPermissionSet, ViewEditFull,
@@ -195,20 +194,6 @@ class PermissionSet(AbstractPermissionSet):
             raise PermissionDenied(
                 f"User '{user}' has permission '{perm}', cannot elevate to "
                 f"permission '{access_level}'."
-            )
-
-    def notify_users(self, sender, verb, description):
-        """Notify all users with permissions except sender (and anonymous, if any)"""
-        anonymous_user = get_anonymous_user()
-        exclude_q = Q(user=sender)
-        if anonymous_user is not None:
-            exclude_q |= Q(user=anonymous_user)
-        for permission in self.user_permissions.exclude(exclude_q):
-            notify.send(
-                sender=sender,
-                recipient=permission.user,
-                verb=verb,
-                description=description,
             )
 
     def get_users(self):

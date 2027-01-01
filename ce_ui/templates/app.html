@@ -3,11 +3,15 @@
 
 {% block body %}
     <div id="app">
-        <div class="loading-container">
-            <div class="spinner-border text-primary loading-spinner" role="status">
-                <span class="visually-hidden">Loading...</span>
+        {# Shown until Vue mounts the app here, which replaces it #}
+        {% block app_placeholder %}
+            <div class="loading-container">
+                <div class="spinner-border text-primary loading-spinner"
+                     role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
             </div>
-        </div>
+        {% endblock app_placeholder %}
     </div>
     {% block appcontent %}{% endblock appcontent %}
 {% endblock body %}
@@ -22,14 +26,6 @@
     {% if serialized_object %}
         {{ serialized_object|json_script:"object" }}
     {% endif %}
-    {# Prebuilt BokehJS bundle, exposed as the global `Bokeh`. The app bundle #}
-    {# references it via webpack `externals` (see webpack.config.js), so these #}
-    {# must load before app.bundle.js. The version is the one pinned for #}
-    {# @bokeh/bokehjs in package.json, read by `ce_ui.bokehjs`. #}
-    <script src="https://cdn.bokeh.org/bokeh/release/bokeh-{{ bokehjs_version }}.min.js"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.bokeh.org/bokeh/release/bokeh-api-{{ bokehjs_version }}.min.js"
-            crossorigin="anonymous"></script>
     <script src="{% static 'js/app.bundle.js' %}"></script>
     <script>
         /**
@@ -46,39 +42,53 @@
             {% endfor %}
         {% endif %}
 
+        // Names are the users': `escapejs`, not the escaping for HTML, which
+        // would show as `&#x27;` in a tooltip
         const breadcrumbs = [];
         {% for breadcrumb in fixed_tabs %}
             breadcrumbs.push({
-                title: '{{ breadcrumb.title }}',
-                icon: '{{ breadcrumb.icon }}',
-                icon_style_prefix: '{{ breadcrumb.icon_style }}',
-                href: '{{ breadcrumb.href }}',
+                title: '{{ breadcrumb.title|escapejs }}',
+                icon: '{{ breadcrumb.icon|escapejs }}',
+                icon_style_prefix: '{{ breadcrumb.icon_style|escapejs }}',
+                href: '{{ breadcrumb.href|escapejs }}',
                 {%  if breadcrumb.href_next %}
-                    href_next: '{{ breadcrumb.href_next }}',
+                    href_next: '{{ breadcrumb.href_next|escapejs }}',
+                    tooltip_next: '{{ breadcrumb.tooltip_next|escapejs }}',
                 {% endif %}
                 {%  if breadcrumb.href_previous %}
-                    href_previous: '{{ breadcrumb.href_previous }}',
+                    href_previous: '{{ breadcrumb.href_previous|escapejs }}',
+                    tooltip_previous: '{{ breadcrumb.tooltip_previous|escapejs }}',
                 {% endif %}
                 active: {{ breadcrumb.active|yesno:'true,false' }},
                 login_required: {{ breadcrumb.login_required|yesno:'true,false' }},
-                tooltip: '{{ breadcrumb.tooltip }}'
+                tooltip: '{{ breadcrumb.tooltip|escapejs }}'
             });
         {% endfor %}
         {% for breadcrumb in extra_tabs %}
             breadcrumbs.push({
-                title: '{{ breadcrumb.title }}',
-                icon: '{{ breadcrumb.icon }}',
-                icon_style_prefix: '{{ breadcrumb.icon_style }}',
-                href: '{{ breadcrumb.href }}',
+                title: '{{ breadcrumb.title|escapejs }}',
+                icon: '{{ breadcrumb.icon|escapejs }}',
+                icon_style_prefix: '{{ breadcrumb.icon_style|escapejs }}',
+                href: '{{ breadcrumb.href|escapejs }}',
                 {%  if breadcrumb.href_next %}
-                    href_next: '{{ breadcrumb.href_next }}',
+                    href_next: '{{ breadcrumb.href_next|escapejs }}',
+                    tooltip_next: '{{ breadcrumb.tooltip_next|escapejs }}',
                 {% endif %}
                 {%  if breadcrumb.href_previous %}
-                    href_previous: '{{ breadcrumb.href_previous }}',
+                    href_previous: '{{ breadcrumb.href_previous|escapejs }}',
+                    tooltip_previous: '{{ breadcrumb.tooltip_previous|escapejs }}',
+                {% endif %}
+                {% if breadcrumb.version_label %}
+                    version: {
+                        label: '{{ breadcrumb.version_label|escapejs }}',
+                        state: '{{ breadcrumb.version_state|escapejs }}',
+                        number: {{ breadcrumb.version_number|default:'null' }},
+                        versionsUrl: '{{ breadcrumb.versions_url|escapejs }}'
+                    },
                 {% endif %}
                 active: {{ breadcrumb.active|yesno:'true,false' }},
                 login_required: {{ breadcrumb.login_required|yesno:'true,false' }},
-                tooltip: '{{ breadcrumb.tooltip }}'
+                tooltip: '{{ breadcrumb.tooltip|escapejs }}'
             });
         {% endfor %}
 

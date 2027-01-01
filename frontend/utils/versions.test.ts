@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {describeVersions, publicationDate} from "@/utils/versions";
+import {describeVersions, draftHref, publicationDate} from "@/utils/versions";
 
 function publication(version: number, surfaceId: number, datetime: string | null = "2024-03-04T05:06:07Z") {
     return {
@@ -59,5 +59,28 @@ describe("publicationDate", () => {
         expect(publicationDate(null)).toBeNull();
         expect(publicationDate(undefined)).toBeNull();
         expect(publicationDate("whenever")).toBeNull();
+    });
+});
+
+describe("draftHref", () => {
+    const publication = {
+        version: 1,
+        surface: "http://localhost/manager/api/surface/6/",
+        original_surface: "http://localhost/manager/api/surface/4/",
+        has_access_to_original_surface: true
+    };
+
+    it("links to the original the versions were published from", () => {
+        expect(draftHref([publication])).toBe("/ui/dataset-detail/4/");
+    });
+
+    it("offers no draft to who may not see it", () => {
+        expect(draftHref([{...publication, has_access_to_original_surface: false}])).toBeNull();
+    });
+
+    it("offers no draft when the original is gone or nothing is known", () => {
+        expect(draftHref([{...publication, original_surface: null}])).toBeNull();
+        expect(draftHref([])).toBeNull();
+        expect(draftHref(null)).toBeNull();
     });
 });

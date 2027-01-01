@@ -1,72 +1,118 @@
 /**
- * Order of the calculation steps of a contact mechanics result in downloads.
+ * The steps of contact mechanics calculations, as a list to choose from.
  *
- * The steps of a calculation are stored in the order they were computed, in
- * directories `step-0`, `step-1`, ... numbered in that order, which need not be
- * the order of their pressures. Downloads present them in order of increasing
- * mean pressure, numbered consecutively in that order. The ZIP archive, which
- * is bundled on the server, renames the step directories alike, so the CSV and
- * the archive agree on the number of each step.
+ * A calculation is a series of steps, one per load, and each step has results
+ * of its own: maps of the contact, the pressure, the displacement and the gap,
+ * and their distributions. The card shows the results of one step at a time.
+ * A step is picked as a point of the summary plots or from a menu, which this
+ * module describes.
  */
 
-/** Entries of a result.json that hold one value per calculation step. */
-const PER_STEP_KEYS = [
-    "mean_pressures",
-    "mean_forces",
-    "total_contact_areas",
-    "mean_displacements",
-    "mean_gaps",
-    "converged",
-    "data_paths"
-];
+import {formatExponential, formatPercentage, formatSignificant} from "@/utils/formatting";
+import type {ContactResult, SummaryQuantity} from "@/utils/contactUnits";
 
-const STEP_DIRECTORY = /^step-(\d+)$/;
+/** One step of one calculation. */
+export interface ContactStep {
+    /** Name of the data source of the calculation, "analysis-<id>". */
+    sourceName: string;
+    /** Index of the step in the columns of the result. */
+    index: number;
+    /** Directory of the results of the step, below the folder of the analysis. */
+    dataPath: string;
+    /** Whether the solver converged. */
+    converged: boolean;
+    /** Fractional contact area; NaN if missing. */
+    area: number;
+    /** Load in the displayed unit; NaN if missing. */
+    load: number;
+}
 
-/** Position of a step in the order of computation, from the name of its directory. */
-function computationStep(dataPath: unknown, index: number): number {
-    const directory = String(dataPath).replace(/\/+$/, "").split("/").pop() ?? "";
-    const match = STEP_DIRECTORY.exec(directory);
-    return match ? parseInt(match[1], 10) : index;
+/** The steps of one calculation, i.e. of one measurement. */
+export interface ContactStepGroup {
+    sourceName: string;
+    /** Name of the measurement or digital surface twin. */
+    subjectName: string;
+    steps: ContactStep[];
+}
+
+interface StepDataSource {
+    sourceName: string;
+    subjectName?: string | null;
+    url?: string | null;
 }
 
 /**
- * Reorder the per-step entries of a result.json by increasing mean pressure.
+ * The steps of the calculations whose results have arrived, by calculation in
+ * the order of the data sources, each sorted by load.
  *
- * Steps without a finite mean pressure come last; steps of equal pressure keep
- * the order in which they were computed. `data_paths` is renumbered to the
- * directory names of the ZIP download, and `computation_steps` gives each
- * step's position in the order of computation.
+ * @param dataSources The data sources of the summary plots.
+ * @param results The `result.json` of the data sources, by URL.
+ * @param load The load quantity in the displayed unit.
+ * @param area The contact area quantity.
  */
-export function orderStepsByPressure(data: Record<string, any>): Record<string, any> {
-    const dataPaths = data?.data_paths;
-    if (!Array.isArray(dataPaths) || dataPaths.length === 0) {
-        return data;
-    }
-    const nbSteps = dataPaths.length;
-    const computationSteps = dataPaths.map(computationStep);
-    const pressure = (i: number): number | null => {
-        const value = data.mean_pressures?.[i];
-        return typeof value === "number" && Number.isFinite(value) ? value : null;
-    };
-    const order = Array.from({length: nbSteps}, (_, i) => i).sort((i, j) => {
-        const pi = pressure(i);
-        const pj = pressure(j);
-        if (pi !== pj) {
-            if (pi == null) return 1;
-            if (pj == null) return -1;
-            return pi - pj;
+export function contactStepGroups(dataSources: StepDataSource[],
+                                  results: Map<string, ContactResult>,
+                                  load: SummaryQuantity,
+                                  area: SummaryQuantity): ContactStepGroup[] {
+    const groups: ContactStepGroup[] = [];
+    for (const dataSource of dataSources) {
+        const data = dataSource.url == null ? undefined : results.get(dataSource.url);
+        const paths = data?.data_paths;
+        if (data == null || !Array.isArray(paths)) {
+            continue;
         }
-        return computationSteps[i] - computationSteps[j];
-    });
+        const loads = load.values(data);
+        const areas = area.values(data);
+        const converged = Array.isArray(data.converged) ? data.converged : [];
+        const steps: ContactStep[] = [];
+        for (const [index, dataPath] of paths.entries()) {
+            // A step that was not calculated has no directory
+            if (typeof dataPath !== "string") {
+                continue;
+            }
+            steps.push({
+                sourceName: dataSource.sourceName,
+                index,
+                dataPath,
+                converged: converged[index] !== false,
+                area: areas[index] ?? NaN,
+                load: loads[index] ?? NaN
+            });
+        }
+        // Steps without a load come last, in the order they were calculated
+        steps.sort((a, b) => (Number.isNaN(a.load) ? Infinity : a.load) - (Number.isNaN(b.load) ? Infinity : b.load)
+            || a.index - b.index);
+        groups.push({
+            sourceName: dataSource.sourceName,
+            subjectName: dataSource.subjectName ?? dataSource.sourceName,
+            steps
+        });
+    }
+    return groups;
+}
 
-    const ordered: Record<string, any> = {...data};
-    for (const key of PER_STEP_KEYS) {
-        const values = data[key];
-        if (Array.isArray(values) && values.length === nbSteps) {
-            ordered[key] = order.map(i => values[i]);
-        }
-    }
-    ordered.data_paths = order.map((_, k) => `step-${k}`);
-    ordered.computation_steps = order.map(i => computationSteps[i]);
-    return ordered;
+/** The step with the given data source and index, or null. */
+export function findContactStep(groups: ContactStepGroup[],
+                                sourceName: string | null | undefined,
+                                index: number | null | undefined): ContactStep | null {
+    return groups.find(group => group.sourceName === sourceName)?.steps.find(step => step.index === index) ?? null;
+}
+
+/** A value with its unit: plain where that is short, as a power of ten otherwise. */
+function formatValue(value: number, unit: string | null): string {
+    const magnitude = Math.abs(value);
+    const text = magnitude !== 0 && (magnitude < 0.01 || magnitude >= 10000)
+        ? formatExponential(value, 2)
+        : formatSignificant(value, 3);
+    return unit == null ? text : `${text} ${unit}`;
+}
+
+/** The contact area of a step, e.g. "Contact area 4.2%". */
+export function stepAreaLabel(step: ContactStep): string {
+    return `Contact area ${formatPercentage(step.area) ?? "unknown"}`;
+}
+
+/** The load of a step, e.g. "p/E* = 1.3×10⁻³" or "F = 2.5 N"; null if it is not known. */
+export function stepLoadLabel(step: ContactStep, load: SummaryQuantity): string | null {
+    return Number.isFinite(step.load) ? `${load.symbol} = ${formatValue(step.load, load.unit)}` : null;
 }

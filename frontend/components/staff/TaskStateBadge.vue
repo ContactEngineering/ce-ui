@@ -26,7 +26,7 @@ const badge = computed(() => presentation[props.state]
 
 <template>
     <BBadge :variant="badge.variant">
-        <i v-if="state === 'st'" class="fa fa-circle-notch fa-spin me-1"></i>
+        <i v-if="state === 'st'" class="fa-solid fa-circle-notch fa-spin me-1"></i>
         {{ badge.label }}
     </BBadge>
 </template>

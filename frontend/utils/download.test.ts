@@ -7,6 +7,7 @@ import {
     buildTableCsvRows,
     describeRequestError,
     fetchArchiveUrl,
+    fetchDataSourceData,
     pollUntilTerminal,
     quoteCsvField,
     seriesFromDataSource,
@@ -533,5 +534,20 @@ describe("triggerBrowserDownload", () => {
         expect(anchor.remove).toHaveBeenCalled();
         vi.advanceTimersByTime(DOWNLOAD_URL_LIFETIME_MS);
         expect(revokeObjectURL).toHaveBeenCalledWith("blob:test");
+    });
+});
+
+describe("fetchDataSourceData", () => {
+    it("uses the data that came with the data source", async () => {
+        const get = vi.fn();
+        const data = {x: [1], y: [2]};
+        expect(await fetchDataSourceData({url: "https://s3/series-0.json", data}, get)).toBe(data);
+        expect(get).not.toHaveBeenCalled();
+    });
+
+    it("fetches the data of a data source without them", async () => {
+        const get = vi.fn().mockResolvedValue({data: {x: [3], y: [4]}});
+        expect(await fetchDataSourceData({url: "https://s3/series-1.json"}, get)).toEqual({x: [3], y: [4]});
+        expect(get).toHaveBeenCalledWith("https://s3/series-1.json");
     });
 });

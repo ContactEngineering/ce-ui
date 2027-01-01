@@ -25,7 +25,7 @@ const contactModal = ref(false);
 <template>
     <BOffcanvas v-model="visible" placement="end">
         <template #title>
-            <i class="fa fa-user-circle fa-fw" aria-hidden="true"></i>
+            <i class="fa-solid fa-circle-user fa-fw" aria-hidden="true"></i>
             <span class="ms-2">{{ name }}</span>
         </template>
 
@@ -66,6 +66,7 @@ const contactModal = ref(false);
         </BNavbarNav>
         <BNavbarNav class="p-3 justify-content-end flex-grow-1">
             <BNavItem :href="connectionsUrl">Connected identities</BNavItem>
+            <BNavItem href="/ui/recycle-bin/">Recycle bin</BNavItem>
             <BNavItem href="/file-formats/">Supported file formats</BNavItem>
             <BNavItem href="/termsandconditions/">Terms &amp; conditions</BNavItem>
             <BNavItem href="https://github.com/ContactEngineering/TopoBank/discussions">

@@ -120,11 +120,11 @@ function checkAndPublish() {
                 <i class="fa-solid fa-arrow-left me-2"></i> Back
             </BButton>
             
-            <BButton v-if="pending_request" disabled variant="success" size="lg" class="px-4">
+            <BButton v-if="pending_request" disabled variant="primary" size="lg" class="px-4">
                 <BSpinner small class="me-2" />
                 Publishing Snapshot...
             </BButton>
-            <BButton v-else @click="checkAndPublish()" variant="success" size="lg" class="px-4 fw-bold shadow-sm">
+            <BButton v-else @click="checkAndPublish()" variant="primary" size="lg" class="px-4 fw-bold shadow-sm">
                 Publish Digital Twin 🚀
             </BButton>
         </div>

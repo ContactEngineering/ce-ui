@@ -5,10 +5,15 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import { BButton, BButtonGroup } from 'bootstrap-vue-next'
 
-// Props: modelValue for v-model, disabled for read-only
+// Props: modelValue for v-model, disabled for read-only, framed for a border
+// around the buttons and the text (without it, the editor lines up with the
+// other fields of a form), toolbar for the formatting buttons (a page that
+// shows the text for reading can leave them out until it is edited)
 const props = defineProps({
   modelValue: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+  framed: { type: Boolean, default: true },
+  toolbar: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -49,9 +54,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="editor" class="container">
+  <div v-if="editor" :class="{ container: framed }">
     <!-- Toolbar -->
-    <b-button-group class="toolbar mb-2" role="group">
+    <b-button-group v-if="toolbar" class="toolbar mb-2" role="group">
       <b-button
         size="sm"
         variant="light"
@@ -61,7 +66,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleBold().run()"
         title="Bold"
       >
-        <i class="fa fa-bold"></i>
+        <i class="fa-solid fa-bold"></i>
       </b-button>
 
       <b-button
@@ -73,7 +78,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleItalic().run()"
         title="Italic"
       >
-        <i class="fa fa-italic"></i>
+        <i class="fa-solid fa-italic"></i>
       </b-button>
 
       <b-button
@@ -85,7 +90,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleUnderline().run()"
         title="Underline"
       >
-        <i class="fa fa-underline"></i>
+        <i class="fa-solid fa-underline"></i>
       </b-button>
 
       <b-button
@@ -97,7 +102,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().toggleBulletList().run()"
         title="Bullet List"
       >
-        <i class="fa fa-list-ul"></i>
+        <i class="fa-solid fa-list-ul"></i>
       </b-button>
 
       <b-button
@@ -144,7 +149,7 @@ onBeforeUnmount(() => {
         @click="editor.chain().focus().clearNodes().unsetAllMarks().run()"
         title="Clear formatting"
       >
-        <i class="fa fa-eraser"></i>
+        <i class="fa-solid fa-eraser"></i>
       </b-button>
     </b-button-group>
 

@@ -1,29 +1,32 @@
 <script setup lang="ts">
 
 import axios from "axios";
-import {onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {
     BAlert,
     BButton,
-    BButtonToolbar,
     BFormCheckbox,
     BFormInput,
     BFormSelect,
     BInputGroup,
-    BOverlay,
-    BPagination
+    BOverlay
 } from "bootstrap-vue-next";
+
+import ShowMore from "@/components/ui/ShowMore.vue";
+import Toolbar from "@/components/ui/Toolbar.vue";
 
 import TaskStateBadge from "@/components/staff/TaskStateBadge.vue";
 import WorkerStatusCard from "@/components/staff/WorkerStatusCard.vue";
 import SortableTh from "@/components/staff/SortableTh.vue";
 import {formatDuration} from "@/utils/formatting";
+import {hasSelectionWithin, interactionTracker} from "@/utils/interaction";
 import {
     formatBytes,
     formatTimestamp,
     usePaginatedList
 } from "@/utils/paginatedList";
+import {queueFilterChoices} from "@/utils/taskQueues";
 
 const props = defineProps({
     taskApiUrl: {type: String, default: "/staff/api/task/"},
@@ -46,31 +49,69 @@ const stateFilterChoices = [
 ];
 
 const stateFilter = ref<string>("");
+const queueFilter = ref<string>("");
 const autoRefresh = ref<boolean>(true);
 const workerState = ref<any>(null);
 const workersLoading = ref<boolean>(false);
 const summary = ref<any>(null);
 
+const queueChoices = computed(
+    () => queueFilterChoices(summary.value?.queues, queueFilter.value)
+);
+
 const {
-    items, count, currentPage, pageSize, isLoading, errorMessage,
-    searchTerm, ordering, load, goToPage, sortBy
+    items, count, pageSize, isLoading, isLoadingMore, errorMessage,
+    searchTerm, ordering, load, loadMore, refresh, sortBy
 } = usePaginatedList(props.taskApiUrl, {
     pageSize: 25,
     // Leave the ordering unset so the server default applies: running tasks
     // first, so the table reads as a picture of the current load.
     ordering: null,
-    extraParams: () => stateFilter.value === "" ? {} : {state: stateFilter.value}
+    extraParams: () => ({
+        ...(stateFilter.value === "" ? {} : {state: stateFilter.value}),
+        ...(queueFilter.value === "" ? {} : {queue: queueFilter.value})
+    })
 });
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let workerRequestSequence = 0;
 
-function loadWorkers(force: boolean = false) {
-    workersLoading.value = true;
+// The page is left alone while its user is busy with it: polling goes on once
+// they have not touched it for a few seconds and have no text of it selected
+const root = ref<HTMLElement | null>(null);
+const interaction = interactionTracker();
+
+function isUserBusy(): boolean {
+    return interaction.isBusy() || hasSelectionWithin(root.value, document.getSelection());
+}
+
+/* `quiet` is a poll: nothing shows as loading, so that no control is disabled
+   and no row covered while the user works with the page. */
+function loadWorkers(force: boolean = false, quiet: boolean = false) {
+    if (quiet && workersLoading.value) {
+        return;  // the user asked for the workers; that answer is on its way
+    }
+    // Only the answer to the latest request counts, and only a request the
+    // user waits for shows as loading: a poll that settles after the user
+    // asked again must neither publish its answer nor end that spinner
+    const requestId = ++workerRequestSequence;
+    if (!quiet) {
+        workersLoading.value = true;
+    }
+    // A poll's answer is dropped, also if it is an error, when it is not the
+    // latest or the user started on the page meanwhile
+    const isDropped = () => requestId !== workerRequestSequence || (quiet && isUserBusy());
     axios.get(force ? `${props.workerApiUrl}?refresh=1` : props.workerApiUrl)
         .then(response => {
+            if (isDropped()) {
+                return;
+            }
             workerState.value = response.data;
         })
         .catch(error => {
+            if (isDropped()) {
+                return;
+            }
             workerState.value = {
                 available: false,
                 reason: error.response?.data?.detail ?? String(error),
@@ -78,7 +119,9 @@ function loadWorkers(force: boolean = false) {
             };
         })
         .finally(() => {
-            workersLoading.value = false;
+            if (!quiet && requestId === workerRequestSequence) {
+                workersLoading.value = false;
+            }
         });
 }
 
@@ -92,18 +135,21 @@ function loadSummary() {
         });
 }
 
-function refreshAll(force: boolean = false) {
-    loadWorkers(force);
+function refreshAll(force: boolean = false, quiet: boolean = false) {
+    loadWorkers(force, quiet);
     loadSummary();
-    load((currentPage.value - 1) * pageSize.value);
+    // The user may start on the rows while a poll is under way: its answer is
+    // then dropped, and the next poll catches up
+    refresh({quiet, discard: isUserBusy});
 }
 
 function startAutoRefresh() {
     stopAutoRefresh();
     refreshTimer = setInterval(() => {
-        // Do not poll while the tab is in the background.
-        if (!document.hidden) {
-            refreshAll();
+        // Do not poll while the tab is in the background, nor while the user
+        // is busy with the page: the rows reorder as tasks start and finish
+        if (!document.hidden && !isUserBusy()) {
+            refreshAll(false, true);
         }
     }, props.refreshInterval);
 }
@@ -116,14 +162,28 @@ function stopAutoRefresh() {
 }
 
 watch(autoRefresh, enabled => enabled ? startAutoRefresh() : stopAutoRefresh());
-watch(stateFilter, () => load());
+watch([stateFilter, queueFilter], () => load());
 
 onMounted(() => {
     refreshAll();
     startAutoRefresh();
+    // A button released outside the page is released all the same
+    document.addEventListener("pointerup", interaction.release);
+    document.addEventListener("pointercancel", interaction.release);
+    // Scrolling by other means than the wheel (the scrollbar, the keyboard, a
+    // touch), of the document or anything in it; scroll events do not bubble
+    document.addEventListener("scroll", interaction.touch, {capture: true, passive: true});
+    // A button released in another window sends no pointer event here
+    window.addEventListener("blur", interaction.release);
 });
 
-onBeforeUnmount(stopAutoRefresh);
+onBeforeUnmount(() => {
+    stopAutoRefresh();
+    document.removeEventListener("pointerup", interaction.release);
+    document.removeEventListener("pointercancel", interaction.release);
+    document.removeEventListener("scroll", interaction.touch, {capture: true});
+    window.removeEventListener("blur", interaction.release);
+});
 
 /** Drop any explicit column sort and fall back to the server's ordering. */
 function resetOrdering() {
@@ -163,10 +223,19 @@ function subjectHref(subject: any): string | null {
 </script>
 
 <template>
+    <div ref="root"
+         @pointerdown="interaction.press"
+         @pointermove="interaction.touch"
+         @keydown="interaction.touch"
+         @input="interaction.touch"
+         @wheel.passive="interaction.touch">
     <div class="d-flex align-items-center mb-3">
         <BFormCheckbox v-model="autoRefresh" switch>
             Auto-refresh
         </BFormCheckbox>
+        <span v-if="autoRefresh" class="small text-body-secondary ms-3">
+            Pauses while you use the page
+        </span>
     </div>
 
     <WorkerStatusCard :is-loading="workersLoading" :state="workerState"
@@ -177,36 +246,38 @@ function subjectHref(subject: any): string | null {
         {{ errorMessage }}
     </BAlert>
 
-    <BButtonToolbar class="mb-3 gap-2 flex-wrap">
-        <BInputGroup class="flex-grow-1" style="max-width: 28rem;">
-            <template #prepend>
-                <span class="input-group-text"><i class="fa fa-search"></i></span>
-            </template>
-            <BFormInput v-model="searchTerm"
-                        placeholder="Search by workflow, subject, user, error or task ID"
-                        type="search">
-            </BFormInput>
-        </BInputGroup>
-        <BInputGroup prepend="State" style="max-width: 20rem;">
-            <BFormSelect v-model="stateFilter" :disabled="isLoading"
-                         :options="stateFilterChoices">
-            </BFormSelect>
-        </BInputGroup>
-        <BInputGroup prepend="Page size" style="max-width: 14rem;">
-            <BFormSelect v-model="pageSize" :disabled="isLoading"
-                         :options="[10, 25, 50, 100]">
-            </BFormSelect>
-        </BInputGroup>
-        <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
-                 @click="resetOrdering">
-            <i class="fa fa-arrow-rotate-left me-1"></i>Running first
-        </BButton>
-        <div class="d-flex align-items-center text-muted ms-auto">
+    <Toolbar>
+        <template #start>
+            <BInputGroup size="sm" class="toolbar-search">
+                <template #prepend>
+                    <span class="input-group-text"><i class="fa-solid fa-search"></i></span>
+                </template>
+                <BFormInput v-model="searchTerm"
+                            placeholder="Search by workflow, name, user, error or task ID"
+                            type="search">
+                </BFormInput>
+            </BInputGroup>
+            <BInputGroup size="sm" prepend="State" class="w-auto">
+                <BFormSelect v-model="stateFilter" :options="stateFilterChoices">
+                </BFormSelect>
+            </BInputGroup>
+            <BInputGroup v-if="queueChoices.length > 1" size="sm" prepend="Queue"
+                         class="w-auto">
+                <BFormSelect v-model="queueFilter" :options="queueChoices"
+                             aria-label="Queue">
+                </BFormSelect>
+            </BInputGroup>
+            <BButton v-if="ordering != null" size="sm" variant="outline-secondary"
+                     @click="resetOrdering">
+                Running first
+            </BButton>
+        </template>
+        <span class="small text-body-secondary">
             {{ count }} task{{ count === 1 ? "" : "s" }}
-        </div>
-    </BButtonToolbar>
+        </span>
+    </Toolbar>
 
-    <BOverlay :show="isLoading">
+    <BOverlay :show="isLoading && !isLoadingMore">
         <div class="table-responsive">
             <table class="table table-sm table-hover align-middle">
                 <thead>
@@ -214,9 +285,9 @@ function subjectHref(subject: any): string | null {
                     <SortableTh :ordering="ordering" field="task_state" @sort="sortBy">
                         State
                     </SortableTh>
-                    <SortableTh :ordering="ordering" field="workflow_name"
+                    <SortableTh :ordering="ordering" field="label"
                                 @sort="sortBy">
-                        Workflow
+                        Task
                     </SortableTh>
                     <th scope="col">Subject</th>
                     <th scope="col">User</th>
@@ -237,7 +308,8 @@ function subjectHref(subject: any): string | null {
                 </tr>
                 </thead>
                 <tbody>
-                <tr v-for="task in items" :key="task.id"
+                <!-- Keys are unique within a kind of task only -->
+                <tr v-for="task in items" :key="`${task.kind}-${task.id}`"
                     :class="{'table-primary': task.is_running,
                              'table-danger': task.task_state === 'fa'}">
                     <td>
@@ -245,8 +317,9 @@ function subjectHref(subject: any): string | null {
                                         :state="task.task_state"></TaskStateBadge>
                     </td>
                     <td>
-                        <span class="font-monospace small">
-                            {{ task.workflow_name }}
+                        <span :class="{'font-monospace': task.workflow_name != null}"
+                              class="small">
+                            {{ task.label }}
                         </span>
                         <div v-if="task.name" class="small text-muted">
                             {{ task.name }}
@@ -281,7 +354,7 @@ function subjectHref(subject: any): string | null {
                     <td class="small">{{ formatTimestamp(task.task_start_time) }}</td>
                     <td class="text-end small">
                         {{ formatDuration(task.duration) }}
-                        <i v-if="task.is_running" class="fa fa-hourglass-half ms-1"
+                        <i v-if="task.is_running" class="fa-solid fa-hourglass-half ms-1"
                            title="Still running; elapsed time so far"></i>
                     </td>
                     <td class="text-end small">{{ formatBytes(task.task_memory) }}</td>
@@ -295,9 +368,8 @@ function subjectHref(subject: any): string | null {
             </table>
         </div>
 
-        <BPagination :disabled="isLoading" :limit="9" :model-value="currentPage"
-                     :per-page="pageSize" :total-rows="count"
-                     @update:model-value="goToPage">
-        </BPagination>
+        <ShowMore :shown="items.length" :total="count" :step="pageSize"
+                  :loading="isLoadingMore" @more="loadMore"/>
     </BOverlay>
+    </div>
 </template>

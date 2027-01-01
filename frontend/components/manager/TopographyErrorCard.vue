@@ -2,15 +2,10 @@
 
 import axios from "axios";
 
-import {BFormSelect} from "bootstrap-vue-next";
-
 export default {
     name: 'topography-error-card',
-    components: {
-        BFormSelect
-    },
     emits: [
-        'delete:topography',
+        'request:delete',
         'update:topography'
     ],
     props: {
@@ -25,40 +20,15 @@ export default {
     },
     methods: {
         deleteTopography() {
-            axios.delete(this.topographyUrl).then(() => {
-                this.$emit('delete:topography', this.topographyUrl);
-            }).catch(() => {
-                this.$emit('delete:topography', this.topographyUrl);
-            });
+            // TopographyCard sends the request; this card may be replaced
+            // before it completes
+            this.$emit('request:delete');
         },
         forceInspect() {
             axios.post(`${this.topographyUrl}force-inspect/`).then(response => {
                 this.$emit('update:topography', response.data);
             });
         },
-        dataSourceChanged(value) {
-            axios.patch(this.topographyUrl, {'data_source': this.topography.data_source}).then(response => {
-                this.$emit('update:topography', response.data);
-            });
-        }
-    },
-    computed: {
-        channelOptions() {
-            if (this.topography === null) {
-                return [];
-            }
-
-            let options = [];
-            for (const [channelIndex, channelName] of this.topography.channel_names.entries()) {
-                const [name, unit] = channelName;
-                if (unit === null) {
-                    options.push({value: channelIndex, text: name});
-                } else {
-                    options.push({value: channelIndex, text: `${name} (${unit})`});
-                }
-            }
-            return options;
-        }
     }
 };
 </script>
@@ -69,19 +39,12 @@ export default {
             <div class="btn-group btn-group-sm float-end">
                 <button class="btn btn-outline-light text-white"
                         @click="forceInspect">
-                    <i class="fa fa-refresh"></i>
+                    <i class="fa-solid fa-rotate-right"></i>
                 </button>
                 <button class="btn btn-outline-light text-white"
                         @click="deleteTopography">
-                    <i class="fa fa-trash"></i>
+                    <i class="fa-solid fa-trash"></i>
                 </button>
-            </div>
-            <div v-if="topography !== null && topography.data_source !== null && topography.channel_names.length > 0"
-                 class="input-group-sm float-start me-2">
-                <BFormSelect :options="channelOptions"
-                               v-model="topography.data_source"
-                               @change="dataSourceChanged">
-                </BFormSelect>
             </div>
             <div>
                 <h5 class="d-inline">{{ topography.name }}</h5>
@@ -99,6 +62,13 @@ export default {
                 (the refresh button above), or check that the file and its
                 metadata are valid.
             </p>
+            <!-- The data channel, like every field, is changed with Edit and
+                 Save on the page of the measurement -->
+            <a v-if="topography?.channel_names?.length > 1"
+               class="btn btn-outline-light btn-sm mt-2"
+               :href="`/ui/topography/${topography.id}/`">
+                Choose another data channel
+            </a>
         </div>
     </div>
 </template>

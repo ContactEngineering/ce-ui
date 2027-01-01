@@ -1,3 +1,5 @@
+import logging
+
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
@@ -11,6 +13,8 @@ from .identity import (can_sign_in_locally, is_anchor_provider,
 # Re-exported: `signup_providers` used to live here, and the template tag and
 # the tests reach for it under this name.
 __all__ = ["AccountAdapter", "SocialAccountAdapter", "signup_providers"]
+
+_log = logging.getLogger(__name__)
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -54,6 +58,27 @@ class AccountAdapter(DefaultAccountAdapter):
         if provider_of_email(email_address.user, email_address.email) is not None:
             return False
         return leaves_a_way_in(email_address.user, without_email=email_address)
+
+    def send_notification_mail(self, template_prefix, user, *args, **kwargs):
+        """
+        Tell the user about a change to their account, if the mail gets out.
+
+        django-allauth sends these within the request, after the change (a
+        connected identity, a new password) is already stored. A mail server
+        that is down must not turn a change that succeeded into an error page,
+        so the failure is only logged. It is logged as a warning because errors
+        are reported to the admins by mail, over that same server.
+
+        Mails a request exists for, such as the one to reset a password, do not
+        pass through here and still fail visibly.
+        """
+        try:
+            super().send_notification_mail(template_prefix, user, *args, **kwargs)
+        except OSError:  # Includes `smtplib.SMTPException` and timeouts
+            _log.warning(
+                "Could not send the notification mail '%s' to user %s.",
+                template_prefix, user.pk, exc_info=True,
+            )
 
     def save_user(self, request, user, form, commit=True):
         """
