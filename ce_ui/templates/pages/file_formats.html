@@ -1,6 +1,13 @@
 {% extends "app.html" %}
 {% load static i18n %}
 
+{% block title %}Supported surface topography file formats - contact.engineering{% endblock title %}
+
+{% block meta_description %}
+    <meta name="description"
+          content="Open, view and analyze files of profilometers, confocal microscopes, interferometers and AFMs in the browser: LEXT, DATX, VK4, OPD, OPDx, AL3D, PLUX, SUR, X3P and more.">
+{% endblock meta_description %}
+
 {% block extra_css %}
     <style>
         /* Bootstrap pushes the chevron of an accordion button to the right
@@ -52,6 +59,7 @@
                          data-bs-parent="#file-formats">
                         <div class="accordion-body">
                             {{ description|safe }}
+                            <a href="{% url 'file-format' format %}">How to open {{ name }} files</a>
                         </div>
                     </div>
                 </div>

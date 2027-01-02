@@ -48,13 +48,14 @@ def _sitemap_url(request):
 
 
 def robots_txt(request):
-    """Serve robots.txt, pointing at the sitemap of published datasets."""
+    """Serve robots.txt, pointing at the sitemaps."""
     lines = ["User-agent: *"]
     lines.extend(f"Disallow: {path}" for path in _disallowed_paths())
 
+    lines.append("")
+    lines.append(f"Sitemap: {request.build_absolute_uri(reverse('sitemap-pages'))}")
     sitemap_url = _sitemap_url(request)
     if sitemap_url is not None:
-        lines.append("")
         lines.append(f"Sitemap: {sitemap_url}")
 
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain")

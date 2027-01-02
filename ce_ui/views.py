@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 from django.views.generic import (DetailView, ListView, RedirectView,
                                   TemplateView, UpdateView)
+from SurfaceTopography.IO import lookup_reader_by_format
 from termsandconditions.models import TermsAndConditions
 from termsandconditions.views import (AcceptTermsView, GetTermsViewMixin,
                                       TermsView)
@@ -528,6 +529,77 @@ class FileFormatsView(AppView):
                 "active": True,
                 "login_required": False,
             }
+        ]
+        return context
+
+
+# Documentation of SurfaceTopography, the library that reads the files
+FILE_FORMAT_DOCS_URL = (
+    "https://contactengineering.github.io/SurfaceTopography/file-formats/"
+)
+
+# Formats whose structure is described on a page of that documentation
+DOCUMENTED_FILE_FORMATS = {
+    "al3d",
+    "datx",
+    "lext",
+    "mnt",
+    "opd",
+    "opdx",
+    "plux",
+    "sur",
+    "vk",
+    "x3p",
+}
+
+
+class FileFormatView(AppView):
+    """Page on a single file format.
+
+    Somebody who looks for a way to open a file searches for its format. Each
+    format has an address and a title of its own, so that a search engine can
+    answer with the page on that format.
+    """
+
+    template_name = "pages/file_format.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        file_format = self.kwargs["file_format"]
+        for name, identifier, description in get_reader_infos():
+            if identifier == file_format:
+                break
+        else:
+            raise Http404(f"There is no file format '{file_format}'.")
+
+        context["format_name"] = name
+        context["format_identifier"] = identifier
+        context["format_description"] = description
+        context["format_extensions"] = [
+            f".{extension}"
+            for extension in lookup_reader_by_format[identifier].file_extensions()
+        ]
+        context["example_file_name"] = "surface" + (
+            context["format_extensions"] or [""]
+        )[0]
+        context["canonical_url"] = self.request.build_absolute_uri(self.request.path)
+        if identifier in DOCUMENTED_FILE_FORMATS:
+            context["format_docs_url"] = f"{FILE_FORMAT_DOCS_URL}{identifier}/"
+        context["extra_tabs"] = [
+            {
+                "icon": "file",
+                "title": "Supported file formats",
+                "href": reverse("file-formats"),
+                "active": False,
+                "login_required": False,
+            },
+            {
+                "icon": "file",
+                "title": name,
+                "href": self.request.path,
+                "active": True,
+                "login_required": False,
+            },
         ]
         return context
 
