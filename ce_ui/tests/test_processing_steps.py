@@ -3,7 +3,7 @@
 import pytest
 from django.conf import settings
 from topobank.testing.factories import Topography1DFactory, Topography2DFactory
-from topobank_file_processing.steps import ThumbnailStep
+from topobank_file_processing.steps import PyramidStep, ThumbnailStep
 
 
 def test_the_steps_are_listed():
@@ -28,11 +28,10 @@ def test_a_map_gets_its_thumbnail_and_pyramid():
     assert topo.derived_file("squeezed.nc") is not None
     assert topo.derived_file("pyramid.ozx") is not None
     versions = dict(topo.processing_steps.values_list("name", "version"))
-    # The versions of the squeezed datafile and of the thumbnail follow
-    # topobank's steps
+    # The versions follow topobank's steps
     assert set(versions) == {"squeezed", "thumbnail", "pyramid", "metadata"}
     assert versions["thumbnail"] == ThumbnailStep.version
-    assert versions["pyramid"] == "1"
+    assert versions["pyramid"] == PyramidStep.version
 
 
 @pytest.mark.django_db
