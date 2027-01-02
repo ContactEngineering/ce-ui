@@ -21,6 +21,14 @@ Style, in short (keep to it so entries stay uniform):
 
 <!-- towncrier release notes start -->
 
+v1.40.0 (02Jan27)
+-----------------
+
+- ENH: The task dashboard also shows measurement processing and ZIP downloads,
+  and can be filtered by queue
+- ENH: A zoomable map says in its corner when it is still loading data, so that
+  it is clear that what it shows is about to get sharper or to be replaced
+
 v1.39.0 (30Dec26)
 -----------------
 
