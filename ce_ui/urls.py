@@ -13,7 +13,7 @@ from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from topobank_rest_api.views import entry_points
 
-from . import robots, views
+from . import robots, sitemap, views
 from .users import views as users_views
 from .users.decorators import require_orcid_for_routes
 
@@ -70,6 +70,8 @@ urlpatterns = [
     # JavaScript.
     #
     path("robots.txt", robots.robots_txt, name="robots-txt"),
+    # The public pages that describe the site, which that sitemap does not list
+    path("sitemap-pages.xml", sitemap.sitemap_pages, name="sitemap-pages"),
     path(
         "termsandconditions/",
         views.TermsListView.as_view(),
@@ -79,6 +81,11 @@ urlpatterns = [
         "file-formats/",
         views.FileFormatsView.as_view(),
         name="file-formats",
+    ),
+    path(
+        "file-formats/<slug:file_format>/",
+        views.FileFormatView.as_view(),
+        name="file-format",
     ),
     path(
         "search/",

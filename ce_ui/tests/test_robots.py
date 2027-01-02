@@ -43,7 +43,10 @@ def test_robots_txt_is_served_as_plain_text(robots):
 def test_sitemap_is_advertised_with_an_absolute_url(robots):
     sitemap_lines = [line for line in robots if line.startswith("Sitemap: ")]
 
-    assert sitemap_lines == ["Sitemap: http://testserver" + _sitemap_path()]
+    assert sitemap_lines == [
+        "Sitemap: http://testserver/sitemap-pages.xml",
+        "Sitemap: http://testserver" + _sitemap_path(),
+    ]
 
 
 def test_admin_url_is_disallowed(robots, settings):
@@ -69,10 +72,17 @@ def test_sitemap_is_omitted_when_publications_are_not_installed(db, client, mock
     """The publication plugin is optional, see `TOPOBANK_PLUGINS`."""
     from django.urls import NoReverseMatch
 
-    mocker.patch("ce_ui.robots.reverse", side_effect=NoReverseMatch)
+    def reverse_without_plugin(name):
+        if name.startswith("publication:"):
+            raise NoReverseMatch
+        return reverse(name)
+
+    mocker.patch("ce_ui.robots.reverse", side_effect=reverse_without_plugin)
 
     response = client.get("/robots.txt")
 
     assert response.status_code == 200
-    assert "Sitemap:" not in response.content.decode()
+    content = response.content.decode()
+    assert "Sitemap: http://testserver/sitemap-pages.xml" in content
+    assert content.count("Sitemap:") == 1
     assert "User-agent: *" in response.content.decode()

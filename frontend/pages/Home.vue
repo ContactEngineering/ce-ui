@@ -94,7 +94,8 @@ const stats = computed(() => [
                         Read the
                         <a target="_blank"
                            href="https://doi.org/10.1088/2051-672X/ac860a">open-access
-                            paper</a> for more on the platform.
+                            paper</a> for more on the platform, or see the
+                        <a href="/file-formats/">supported file formats</a>.
                     </p>
                 </div>
                 <div class="col-lg-6 home-media">

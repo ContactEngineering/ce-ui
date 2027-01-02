@@ -1,0 +1,73 @@
+{% extends "app.html" %}
+
+{% block title %}Open {{ format_name }}{% if format_extensions %} ({{ format_extensions|join:", " }}){% endif %} files online - contact.engineering{% endblock title %}
+
+{% block meta_description %}
+    <meta name="description"
+          content="View and analyze {{ format_name }} files{% if format_extensions %} ({{ format_extensions|join:', ' }}){% endif %} in the browser for free, or read them in Python with the open-source library SurfaceTopography.">
+{% endblock meta_description %}
+
+{% block head_metadata %}
+    <link rel="canonical" href="{{ canonical_url }}">
+{% endblock head_metadata %}
+
+{% block appcontent %}
+    <div class="container mt-3">
+        {# The breadcrumb shows the name of the page #}
+        <h1 class="visually-hidden">{{ format_name }} files</h1>
+
+        {{ format_description|safe }}
+
+        {% if format_extensions %}
+            <p>
+                Typical file {{ format_extensions|length|pluralize:"extension,extensions" }}:
+                {% for extension in format_extensions %}<code>{{ extension }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.
+                The format is recognized from the content of the file, not from
+                its name.
+            </p>
+        {% endif %}
+
+        <h2 class="h5">View and analyze {{ format_name }} files in the browser</h2>
+        <p>
+            contact.engineering is a free service for surface topography data.
+            It opens {{ format_name }} files without the software of the
+            instrument:
+        </p>
+        <ol>
+            <li><a href="{% url 'account_login' %}">Sign in</a> and create a digital surface twin.</li>
+            <li>Upload your files. Files of different instruments and formats can be combined.</li>
+            <li>
+                View the measurement and compute roughness parameters, the power
+                spectral density, the autocorrelation function or contact
+                properties.
+            </li>
+        </ol>
+        <p>
+            Your data stays private until you share or publish it. To see what
+            others have published, browse the
+            <a href="{% url 'ce_ui:select' %}">public library</a>.
+        </p>
+
+        <h2 class="h5">Read {{ format_name }} files in Python</h2>
+        <p>
+            The reader is part of the open-source library
+            <a href="https://github.com/ContactEngineering/SurfaceTopography">SurfaceTopography</a>,
+            which is installed with <code>pip install SurfaceTopography</code>:
+        </p>
+        <pre><code>from SurfaceTopography import read_topography
+
+topography = read_topography("{{ example_file_name }}", format="{{ format_identifier }}")
+print(topography.nb_grid_pts, topography.physical_sizes, topography.unit)
+heights = topography.heights()</code></pre>
+        {% if format_docs_url %}
+            <p>
+                The documentation of the library describes the
+                <a href="{{ format_docs_url }}">structure of {{ format_name }} files</a>.
+            </p>
+        {% endif %}
+
+        <p>
+            <a href="{% url 'file-formats' %}">All supported file formats</a>
+        </p>
+    </div>
+{% endblock appcontent %}
